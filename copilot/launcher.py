@@ -1,9 +1,9 @@
 """What a game against the computer is made of, for the start window (`copilot gui`,
 copilot/gui.py), so nobody has to remember `copilot play`'s flags (Steven, 2026-11-23):
 
-  mode             the lineup: 1v1 | 1v2 | 1v3 | 2v2 | 2v3 | 2v4 (LINEUPS: the window's +
-                   and x make them, our side two at most; `--mode 3v3`, `4v4` only on the
-                   command line, deviation 352), one only when a map has it (Maps/Teams,
+  mode             the lineup: 1v1 | 1v2 | 1v3 | 2v2 | 2v3 | 2v4 | 3v3 (LINEUPS: the
+                   window's + and x make them, our side three at most; `--mode 4v4` only on
+                   the command line, deviations 352, 357), one only when a map has it (Maps/Teams,
                    copilot maps make-team: lineup_step says why not, or the map it moves to).
                    1v2, 1v3: you alone against two or three computers (deviation 302)
   your race        terran | protoss | zerg | random (SC2 picks when the game starts)
@@ -15,11 +15,12 @@ copilot/gui.py), so nobody has to remember `copilot play`'s flags (Steven, 2026-
   teammate         2v2: the ally is SC2's Computer or the copilot's teammate (`--teammate`,
                    Protoss unless terran is chosen; only the maps with a teammate version,
                    <map>_2v2_teammate); 2v3, 2v4: always the teammate, Terran unless protoss
-                   (deviation 330). The teammate has only a race: terran, protoss or random
-                   (the mode's own); no difficulty or style (deviation 346). The kinds each
-                   lineup takes are config.LINEUP_ALLIES, one teammate at most (MAX_TEAMMATES):
-                   our side's + adds the kind picked in its menu (lineup_step's `kind`,
-                   deviation 353)
+                   (deviation 330); 3v3: the first ally is either (<map>_3v3_teammate), the
+                   second a Computer (deviation 357). The teammate has only a race: terran,
+                   protoss or random (the mode's own); no difficulty or style (deviation 346).
+                   The kinds each lineup takes are config.LINEUP_ALLIES, one teammate at most
+                   (MAX_TEAMMATES): our side's + adds the kind picked in its menu (lineup_step's
+                   `kind`, deviation 353)
   map              the .SC2Map files installed under <SC2PATH>/Maps, at the two folder depths
                    burnysc2's maps.get searches (copilot.preflight.map_files), by base map
                    (map_atlas: FearandFaithLE and its _1v2, _1v3, _2v2, _2v2_teammate); the
@@ -108,9 +109,10 @@ TEAM_MAP_NAME = re.compile(r".+_(\dv\d)")
 TEAMMATE_SUFFIX = "_teammate"  # Maps/Teams/<map>_2v2_teammate: copilot.teams.teammate_map
 MAX_SLOTS = 3  # 4v4: three allies, and three opponents after the first
 # The lineups the start window builds with + and x (Steven, 2026-12-16, deviation 352): our side
-# at most two for now (you and one more: 3v3 and 4v4 are not supported yet), the enemies as many
-# as TEAM_SIDES has with that side (three when you are alone, four with a teammate)
-MAX_OURS = 2
+# at most three (3v3 since deviation 357: you, our teammate or a Computer, and a Computer; 4v4 is
+# not played yet), the enemies as many as TEAM_SIDES has with that side (three when you are
+# alone, four with a teammate)
+MAX_OURS = 3
 LINEUPS = tuple(m for m, (ours, _) in TEAM_SIDES.items() if ours <= MAX_OURS)
 
 
@@ -120,23 +122,24 @@ def lineup(ours: int, theirs: int) -> str:
 
 
 def ally_kind(mode: str, teammate: bool) -> str | None:
-    """Who the ally of `mode` is (config.LINEUP_ALLIES, deviation 353): the kind chosen
-    (`teammate`: the copilot's, else SC2's Computer: the 2v2 switch) when the lineup takes it,
-    else the one it takes (2v3, 2v4: the teammate); None: no ally (1v1, 1v2, 1v3)."""
+    """Who the (first) ally of `mode` is (config.LINEUP_ALLIES, deviation 353): the kind
+    chosen (`teammate`: the copilot's, else SC2's Computer: the 2v2 and 3v3 switch) when the
+    lineup takes it, else the one it takes (2v3, 2v4: the teammate); None: no ally (1v1, 1v2,
+    1v3). A 3v3's second ally is a Computer (deviation 357)."""
     kinds = LINEUP_ALLIES.get(mode, ())
     chosen = TEAMMATE if teammate else COMPUTER
     return chosen if chosen in kinds else (kinds[0] if kinds else None)
 
 
 def kind_chosen(mode: str) -> bool:
-    """Is the ally's kind yours to choose in `mode` (a 2v2: the switch on its row), not the
-    lineup's (2v3, 2v4: always the teammate)."""
+    """Is the (first) ally's kind yours to choose in `mode` (a 2v2, 3v3: the switch on its
+    row), not the lineup's (2v3, 2v4: always the teammate)."""
     return len(LINEUP_ALLIES.get(mode, ())) > 1
 
 
 def teammates_in(mode: str, teammate: bool) -> int:
-    """The copilot's teammates on our side in `mode` (its one ally, when that is the
-    teammate: no lineup of the window has more than one ally yet)."""
+    """The copilot's teammates on our side in `mode` (its first ally, when that is the
+    teammate: the others are Computers, config.MAX_TEAMMATES)."""
     return 1 if ally_kind(mode, teammate) == TEAMMATE else 0
 
 
@@ -203,7 +206,8 @@ class Choices:
     teammate: bool = False
 
     def has_teammate(self) -> bool:
-        """Is the ally the copilot's teammate: 2v3, 2v4 always, 2v2 when chosen."""
+        """Is the (first) ally the copilot's teammate: 2v3, 2v4 always, 2v2 and 3v3 when
+        chosen."""
         return ally_kind(self.mode, self.teammate) == TEAMMATE
 
     def team_allies(self) -> tuple[Slot, ...]:
@@ -237,7 +241,12 @@ class Choices:
             if self.has_teammate():  # only its race (2v3, 2v4 imply --teammate)
                 argv += ["--teammate"] if self.mode not in TEAMMATE_MODES else []
                 race = self.teammate_race()
-                argv += ["--ally", race] if race else []
+                computers = self.team_allies()[1:]  # 3v3: the second ally (deviation 357)
+                if computers:
+                    specs = (race or RANDOM, *(a.spec() for a in computers))
+                    argv += ["--ally", ",".join(specs)]
+                elif race:
+                    argv += ["--ally", race]
             elif self.team_allies():  # 1v2, 1v3: none
                 argv += ["--ally", ",".join(a.spec() for a in self.team_allies())]
             argv += ["--vs", ",".join(o.spec() for o in self.team_opponents())]
@@ -275,8 +284,10 @@ class Choices:
         else:
             allies = ", ".join(a.describe() for a in self.team_allies())
             if self.has_teammate():
-                default = "terran" if self.mode in TEAMMATE_MODES else "protoss"
-                allies = t("describe_teammate", race=self.teammate_race() or default)
+                default = "protoss" if self.mode == "2v2" else "terran"
+                mate = t("describe_teammate", race=self.teammate_race() or default)
+                computers = [a.describe() for a in self.team_allies()[1:]]  # 3v3's second
+                allies = ", ".join((mate, *computers))
             opponents = ", ".join(o.describe() for o in self.team_opponents())
             players = t(
                 "describe_team", mode=self.mode, race=self.race, allies=allies, opponents=opponents
@@ -338,10 +349,11 @@ def team_mode(entry: MapEntry) -> str | None:
 
 
 def is_teammate_version(entry: MapEntry) -> bool:
-    """Maps/Teams/<map>_2v2_teammate: the 2v2 map `copilot play --teammate` plays (deviation
-    346); not a map of its own, so not a 1v1 one either."""
+    """Maps/Teams/<map>_2v2_teammate, <map>_3v3_teammate: the map `copilot play --teammate`
+    plays (deviations 346, 357); not a map of its own, so not a 1v1 one either."""
     stem = entry.name.removesuffix(TEAMMATE_SUFFIX)
-    return stem != entry.name and team_mode(MapEntry(stem, entry.folder)) == "2v2"
+    mode = team_mode(MapEntry(stem, entry.folder))
+    return stem != entry.name and mode is not None and needs_teammate_version(mode, True)
 
 
 def map_base(entry: MapEntry) -> str:
@@ -384,7 +396,7 @@ def maps_for_mode(
     count = starts or start_count
     players = players_in(mode)
     found = [m for m in maps if team_mode(m) == mode and count(m) >= players]
-    if teammate and mode in WITH_TEAMMATE and mode not in TEAMMATE_MODES:  # 2v2 (2v3, 2v4: all are)
+    if needs_teammate_version(mode, teammate):  # 2v2, 3v3 (2v3, 2v4: all are)
         from copilot.teams import teammate_map
 
         names = {m.name for m in maps}
@@ -411,8 +423,9 @@ def available_modes(
 
 
 def needs_teammate_version(mode: str, teammate: bool) -> bool:
-    """A 2v2 with the copilot's teammate plays the map's teammate version (<map>_2v2_teammate);
-    2v3 and 2v4 always have the teammate on their own files."""
+    """A 2v2 or 3v3 with the copilot's teammate plays the map's teammate version
+    (<map>_2v2_teammate, <map>_3v3_teammate: deviation 357); 2v3 and 2v4 always have the
+    teammate on their own files."""
     return teammate and mode in WITH_TEAMMATE and mode not in TEAMMATE_MODES
 
 
@@ -423,15 +436,17 @@ class MapGroup:
 
     base: str
     files: Mapping[str, MapEntry]  # lineup -> its file, as maps_for_mode lists it
-    teammate: MapEntry | None = None  # <base>_2v2_teammate, when installed
+    # lineup -> its teammate version, when installed: <base>_2v2_teammate, <base>_3v3_teammate
+    mates: Mapping[str, MapEntry] = field(default_factory=dict)
 
     def lineups(self) -> tuple[str, ...]:
         return tuple(m for m in LINEUPS if m in self.files)
 
     def file(self, mode: str, teammate: bool = False) -> MapEntry | None:
-        """The file `--map` names for `mode` (a 2v2 with the teammate: its teammate version)."""
+        """The file `--map` names for `mode` (a 2v2 or 3v3 with the teammate: its teammate
+        version)."""
         if needs_teammate_version(mode, teammate):
-            return self.teammate if mode in self.files else None
+            return self.mates.get(mode) if mode in self.files else None
         return self.files.get(mode)
 
     def has(self, mode: str, teammate: bool = False) -> bool:
@@ -479,7 +494,7 @@ def map_atlas(
     table: Table | None = None,
 ) -> Atlas:
     """The maps of every lineup (maps_for_mode: each file's start locations read once), by
-    base map; a base map's 2v2 with its teammate version beside it."""
+    base map; a base map's 2v2 and 3v3 with their teammate versions beside them."""
     count = starts or start_count
     read: dict[str, int] = {}
 
@@ -506,10 +521,13 @@ def map_atlas(
     groups: dict[str, MapGroup] = {}
     names: dict[str, str] = {}
     for base, found in files.items():
-        two = found.get("2v2")
-        mate = by_name.get(f"{two.name}{TEAMMATE_SUFFIX}") if two is not None else None
-        groups[base] = MapGroup(base, found, mate)
-        for entry in (*found.values(), *([mate] if mate is not None else [])):
+        mates = {
+            mode: by_name[f"{entry.name}{TEAMMATE_SUFFIX}"]
+            for mode, entry in found.items()
+            if needs_teammate_version(mode, True) and f"{entry.name}{TEAMMATE_SUFFIX}" in by_name
+        }
+        groups[base] = MapGroup(base, found, mates)
+        for entry in (*found.values(), *mates.values()):
             names[entry.name] = base
     return Atlas(groups, order, names)
 
@@ -588,11 +606,16 @@ def lineup_step(
     version: NO_MATE_MAP). Else it can; when `base` has no such lineup, it switches to the
     nearest map that has (Atlas.nearest: the lineup's `defaults` entry, game.team_maps' or a
     1v1's game.map, else its first). The ally keeps its kind where the new lineup takes it
-    with a map, else it is the lineup's (2v2 to 2v3: the teammate): Step.kind."""
+    with a map, else it is the lineup's (2v2 to 2v3: the teammate): Step.kind, the first
+    ally's. 3v3 (deviation 357): our side's + into it keeps our teammate the first ally and
+    adds the Computer (a teammate added beside a Computer ally comes first); on an x of our
+    side `kind` is who the ally left is (an x of one of a 3v3's two), which stays as it is:
+    a Computer left makes a 2v2, not a 2v3 (its maps take only our teammate)."""
     now_ours, now_theirs = TEAM_SIDES[mode]
     new_ours, new_theirs = now_ours + ours, now_theirs + theirs
     picked = kind is not None and ours > 0
-    chosen = kind if picked and kind is not None else TEAMMATE if teammate else COMPUTER
+    kept = kind is not None and ours < 0  # the ally an x leaves, as it is
+    chosen = kind if kind is not None and ours else TEAMMATE if teammate else COMPUTER
     if ours > 0:  # never fewer enemies than us: a 1v1's + on our side is a 2v2
         new_theirs = max(new_theirs, new_ours)
     elif ours < 0:  # the ally gone: an enemy fewer too when no map has one more (2v2 to 1v1)
@@ -601,7 +624,7 @@ def lineup_step(
                 n
                 for n in range(new_theirs, max(new_ours, 1) - 1, -1)
                 if lineup(new_ours, n) in LINEUPS
-                and ally_fit(atlas, lineup(new_ours, n), chosen)[0]
+                and ally_fit(atlas, lineup(new_ours, n), chosen, kept)[0]
             ),
             new_theirs,
         )
@@ -613,11 +636,15 @@ def lineup_step(
         return Step(target, ONE_TEAMMATE)
     if target not in LINEUPS:
         return Step(target, NO_MAP)
-    if not ally_options(target, chosen, picked):
+    # a 3v3 from a lineup with our teammate: it stays the first ally, the + adds a Computer
+    keep_mate = picked and allies_in(target) > 1 and teammates_in(mode, teammate) > 0
+    first = TEAMMATE if keep_mate else chosen
+    takes = LINEUP_ALLIES.get(target, ())
+    if not ally_options(target, first, picked or kept) or (picked and chosen not in takes):
         return Step(target, KIND_REFUSED)
-    found, who = ally_fit(atlas, target, chosen, picked)
+    found, who = ally_fit(atlas, target, first, picked or kept)
     if not found:
-        mate_only = picked and needs_teammate_version(target, chosen == TEAMMATE)
+        mate_only = picked and needs_teammate_version(target, first == TEAMMATE)
         return Step(target, NO_MATE_MAP if mate_only and atlas.playable(target) else NO_MAP)
     mate = who == TEAMMATE
     here = atlas.groups.get(base or "")
@@ -839,8 +866,10 @@ def initial_choices(
     one opens as it was, a file from before team games as a 1v1."""
     game, them = cfg.game, cfg.game.opponent
     found = atlas if atlas is not None else map_atlas(maps)
-    # the 2v2 teammate, when a 2v2 map has its teammate version (deviation 346)
-    teammate = last.get("teammate") is True and found.playable("2v2", True)
+    # the 2v2 (and 3v3) teammate, when a map has its teammate version (deviations 346, 357)
+    teammate = last.get("teammate") is True and any(
+        found.playable(m, True) for m in LINEUPS if kind_chosen(m)
+    )
     mode = last.get("mode")
     if not (isinstance(mode, str) and mode in LINEUPS and found.playable(mode, teammate)):
         mode = ONE_V_ONE

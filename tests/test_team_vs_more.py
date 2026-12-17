@@ -11,7 +11,17 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fakes import MELEE_SCRIPT, config, economy, namespace, player_table
+from fakes import (
+    MELEE_SCRIPT,
+    SLOWDIVE,
+    SLOWDIVE_IDS,
+    TAIL,
+    StartBot,
+    config,
+    economy,
+    eight_files,
+    namespace,
+)
 from pydantic import ValidationError
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
@@ -112,55 +122,8 @@ def test_the_script_places_our_team_after_the_units() -> None:
     assert PLACE_CALL not in team_script(MELEE_SCRIPT, ((1, 2), (3, 4)), "2v2", True)
 
 
-# Maps/Ladder2026-4v4/Slowdive.SC2Map's start locations, in its Objects' order
-SLOWDIVE = [
-    (46.5, 173.5),
-    (84.5, 210.5),
-    (163.5, 37.5),
-    (201.5, 74.5),
-    (63.5, 210.5),
-    (184.5, 37.5),
-    (45.5, 195.5),
-    (202.5, 52.5),
-]
-
-# Slowdive's start locations' object ids (Maps/Ladder2026-4v4/Slowdive.SC2Map), in SLOWDIVE's
-# order (its Objects' and MapInfo's)
-SLOWDIVE_IDS = [
-    414617346,
-    1361603107,
-    1719166011,
-    823518724,
-    1407610606,
-    1892268691,
-    1861873176,
-    956521652,
-]
 FAR_MAINS = [(46.5, 173.5), (84.5, 210.5), (63.5, 210.5), (45.5, 195.5)]
 OUR_MAINS = [(163.5, 37.5), (201.5, 74.5), (184.5, 37.5), (202.5, 52.5)]
-TAIL = b"after the start block"
-
-
-def eight_files(groups: bool = False) -> dict[str, bytes]:
-    """A source map shaped like Slowdive: its eight start locations in Objects (one line each,
-    as the editor writes them) and in MapInfo after the player table (players 1-8): the ids,
-    the pair bits, four zero counts (`groups`: one start group), then the rest."""
-    lines = "".join(
-        f'    <ObjectPoint Id="{i}" Position="{x},{y},0" Scale="1,1,1" Type="StartLoc" '
-        f'Name="Start Location {k:03d}" Color="0,0,0,0"/>\r\n'
-        for k, (i, (x, y)) in enumerate(zip(SLOWDIVE_IDS, SLOWDIVE, strict=True))
-    )
-    unit = '    <ObjectUnit Id="7" Position="40,40,0" UnitType="MineralField"/>\r\n'
-    objects = f'<PlacedObjects Version="27">\r\n{unit}{lines}</PlacedObjects>\r\n'
-    table = player_table(*range(1, 9))[:-30]
-    starts = struct.pack("<9I", 8, *SLOWDIVE_IDS) + struct.pack("<II", 8, 36)
-    starts += (0b101100010011011000011100001).to_bytes(5, "little")
-    counts = struct.pack("<4I", 1 if groups else 0, 0, 0, 0)
-    return {
-        "MapScript.galaxy": MELEE_SCRIPT.encode(),
-        "Objects": objects.encode(),
-        "MapInfo": table + starts + counts + TAIL,
-    }
 
 
 def map_info_starts(map_info: bytes) -> tuple[list[int], bytes]:
@@ -232,8 +195,8 @@ def test_make_a_2v3_map(tmp_path: Path) -> None:
     assert PLACE_CALL in script and "s[7] = Point(202.5, 52.5);" in script
     assert FAR_STARTS_MARKER in script
     assert start_points(files["Objects"]) == [*FAR_MAINS, (110.5, 202.5)]
-    with pytest.raises(ValueError, match="2v2, 2v3, 2v4"):
-        make_team_map(source, "3v3", tmp_path, teammate=True)
+    with pytest.raises(ValueError, match="2v2, 2v3, 2v4, 3v3"):
+        make_team_map(source, "1v3", tmp_path, teammate=True)
     other = tmp_path / "Ladder" / "Eight.SC2Map"
     mpq.write(other, eight_files())
     with pytest.raises(ValueError, match="no far-side start locations"):
@@ -271,13 +234,6 @@ def test_the_campaign_ai_leaves_the_teammates_workers_alone_on_a_2v4_map() -> No
     assert "    TriggerAddEventTimePeriodic(a, 0.5, c_timeGame);" in lines
     two = team_script(MELEE_SCRIPT, ((1, 2), (3, 4)), "2v2", True)
     assert WORKERS_SCRIPT not in two and 'kind != "SCV" && kind != "Probe"' in two
-
-
-class StartBot:
-    def __init__(self, ours: tuple[float, float], starts: list[tuple[float, float]]) -> None:
-        self.start_location = Point2(ours)
-
-        self.game_info = SimpleNamespace(start_locations=[Point2(p) for p in starts])
 
 
 def test_our_moved_start_is_no_enemy_start() -> None:

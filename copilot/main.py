@@ -265,6 +265,7 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
     if len(opponents) != size:
         raise TeamError(f"--vs: {size} opponents in {mode}, not {len(opponents)}")
     allies = parse_specs(ally_text, difficulty, ai_build)
+    given = len(allies)  # 3v3 with the teammate: one names its race, two its and the Computer's
     if allies and not n_allies:
         raise TeamError(f"--ally: none in {mode} (you alone against {size})")
     if len(allies) == 1:
@@ -273,12 +274,18 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
         allies = [a.model_dump() for a in cfg.game.allies]
     if allies and len(allies) != n_allies:
         raise TeamError(f"--ally: {n_allies} in {mode}, not {len(allies)}")
-    if teammate:  # 2v2: Protoss, 2v3 and 2v4: Terran, unless --ally names the race
-        default = "terran" if mode in TEAMMATE_MODES else "protoss"
+    if teammate:  # 2v2: Protoss, 2v3, 2v4 and 3v3: Terran, unless --ally names the race
+        default = "protoss" if mode == "2v2" else "terran"
         base = allies[0] if allies and ally_text else {"race": default}
         if base.get("race") == "random":
             base = {**base, "race": default}
-        allies = [{**base, "controller": "teammate"}]
+        # 3v3 (deviation 357): the teammate is player 2, the other allies Computers: as --ally
+        # names them (its second spec on), as saved, or random ones
+        if (ally_text and given > 1) or (not ally_text and allies):
+            computers = [{**a, "controller": "computer"} for a in allies[1:]]
+        else:
+            computers = [{"race": "random", "difficulty": difficulty}] * (n_allies - 1)
+        allies = [{**base, "controller": "teammate"}, *computers]
     out.update(mode=mode, opponents=opponents)
     if allies:
         out["allies"] = allies
@@ -541,22 +548,35 @@ def _cmd_maps(args: argparse.Namespace) -> int:
         print(f"could not make it: {e}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
     print(f"made {made}")
+    mode = "" if args.teams == "2v2" else f"--mode {args.teams} "  # --teammate alone: 2v2
     if args.teammate or args.teams in TEAMMATE_MODES:
-        print(f"  player 2 is the copilot's teammate; play it with --teammate --map {made.stem}")
+        print(
+            f"  player 2 is the copilot's teammate; play it with {mode}--teammate --map {made.stem}"
+        )
     else:
-        print(f"  {sides(TEAMS[args.teams])}; play it with --map {made.stem}")
+        print(f"  {sides(TEAMS[args.teams])}; play it with {mode}--map {made.stem}")
     return 0
 
 
 def _cmd_maps_survey(args: argparse.Namespace) -> int:
     """survey: each map's ground read from SC2 once (runs/map-survey/), measured
     (copilot/map_terrain.py), the table saved in config/map_terrain.yaml and printed."""
-    from copilot.config import REPO_ROOT
+    from copilot.config import FAR_ALONE, REPO_ROOT, players_in
     from copilot.game_lock import DEFAULT_SLOTS, EXIT_BUSY, GameLockHeld
     from copilot.map_preview import read_preview, start_points
     from copilot.map_survey import SURVEY_DIR, survey
-    from copilot.map_terrain import Rules, load, measure, read_raw, row, save, with_starts
-    from copilot.team_maps import slots_problem
+    from copilot.map_terrain import (
+        Rules,
+        far_row,
+        load,
+        measure,
+        measure_far,
+        read_raw,
+        row,
+        save,
+        with_starts,
+    )
+    from copilot.team_maps import far_alone_sides, slots_problem
 
     folder = preflight.maps_folder()
     if folder is None:
@@ -592,10 +612,15 @@ def _cmd_maps_survey(args: argparse.Namespace) -> int:
 
         archive = mpyq.MPQArchive(str(files[name]), listfile=False)
         objects = archive.read_file("Objects") or b""
-        terrain = with_starts(load(dump), start_points(objects))
+        points = start_points(objects)
+        terrain = with_starts(load(dump), points)
         info = archive.read_file("MapInfo") or b""
         hosts = [k for k in ("1v2", "1v3") if slots_problem(name, info, k) is None]
         rows[name] = row(measure(terrain), rules, hosts)
+        for mode in (m for m in FAR_ALONE if m in hosts):  # every computer across (358)
+            sides = far_alone_sides(points, name, players_in(mode))
+            if sides is not None:
+                rows[name][f"far_{mode}"] = far_row(measure_far(terrain, *sides), rules)
     save(rows, rules)
     print(_survey_table(rows))
     return 0
@@ -610,6 +635,9 @@ def _survey_table(rows: dict[str, dict[str, Any]]) -> str:
         r = rows[name]
         show = lambda v: "-" if v is None else f"{v:.1f}"  # noqa: E731
         verdict = ", ".join(r["fits"]) if r["fits"] else f"no: {r['not']}"
+        far = r.get("far_1v3")
+        if far:  # deviation 358
+            verdict += f"; 1v3 across: {', '.join(far['fits']) or 'no: ' + far['not']}"
         lines.append(
             f"{name:22s} {r['starts']:>6d} {show(r['nat_width']):>8s} {show(r['main_width']):>6s} "
             f"{show(r['near']):>6s} {r['rocks']:>2d}/{r['starts']:<2d}  {verdict}"

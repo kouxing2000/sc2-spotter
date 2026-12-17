@@ -19,7 +19,9 @@ from copilot.map_terrain import (
     Terrain,
     base_name,
     clearance,
+    far_row,
     measure,
+    measure_far,
     open_for_alone,
     rank,
     read_table,
@@ -155,6 +157,38 @@ def test_the_window_lists_the_maps_that_fit_first() -> None:
     assert shown == ["FearandFaithLE_1v3", "RustBucketLE_1v3", "NewMap_1v3"]  # no Flat128
     open_only = Table({"Flat128": {"fits": []}})
     assert [m.name for m in maps_for_mode(team[:1], "1v3", four, open_only)] == ["Flat128_1v3"]
+
+
+def test_a_1v3_with_every_computer_across_has_its_own_verdict() -> None:
+    """Deviation 358: a 1v3 on six or eight start locations has every computer across, so our
+    side's starts are measured against theirs only (measure_far) and fit `far` when the nearest
+    is at least rules.far_min by ground (far_1v3); the window lists it for 1v3, not for 1v2,
+    and the coach does not call it open."""
+    report = measure_far(terrain(walk(MAIN, RAMP, NATURAL, CHOKE, FAR)), STARTS[:1], STARTS[1:])
+    assert [s.start for s in report.starts] == [0] and report.points == STARTS[:1]
+    near = report.worst()["near"]
+    assert 40.0 < near < 80.0  # our main to the nearer of theirs, by the ramp and the choke
+    assert far_row(report, Rules(far_min=near)) == {
+        "near": round(near, 1),
+        "fits": ["far"],
+        "not": "",
+    }
+    assert far_row(report, Rules())["not"] == f"a computer {near:.0f} away by ground"
+    assert Rules().far_min == 120.0
+    table = Table({"Slowdive": {"fits": [], "far_1v3": {"fits": ["far"]}}})
+    assert table.fits("Slowdive_1v3") is True and table.fits("Slowdive_1v2") is False
+    assert not open_for_alone("1v3", "Slowdive_1v3", table)
+    assert open_for_alone("1v2", "Slowdive_1v2", table)
+    team = [
+        MapEntry(f"{n}_{m}", "Teams")
+        for n in ("Slowdive", "FearandFaithLE")
+        for m in ("1v2", "1v3")
+    ]
+    four = lambda entry: 4  # noqa: E731
+    fits = Table({**table.maps, "FearandFaithLE": {"fits": ["choke"]}})
+    shown = [m.name for m in maps_for_mode(team, "1v3", four, fits)]
+    assert shown == ["Slowdive_1v3", "FearandFaithLE_1v3"]  # in the table's order
+    assert [m.name for m in maps_for_mode(team, "1v2", four, fits)] == ["FearandFaithLE_1v2"]
 
 
 # ---------------------------------------------------------------- the coach's open_map line

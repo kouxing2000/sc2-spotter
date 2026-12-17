@@ -59,7 +59,7 @@ from sc2.position import Point2
 from copilot.config import SUPPORT_TYPES, Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
 from copilot.teams import TOWNHALLS as TOWNHALL_NAMES
-from copilot.teams import describe, enemy_starts
+from copilot.teams import describe, enemy_starts, team_seed
 from copilot.wall_limit import wall_limit
 from scenarios.recording import silent_voice
 from scenarios.sim_army import (
@@ -1069,6 +1069,11 @@ def run_simtest(
         + f"{minutes:g} min, fast",
         flush=True,
     )
+    # 3v3: the seed-th of the map's team_seeds (the Computer allies on our side; deviation 357)
+    team = team_seed(g, seed)
+    sc2_seed = seed if team is None else team
+    if team is not None:
+        print(f"[simtest] 3v3: SC2 seed {team}, the {seed}-th checked one", flush=True)
     cap = cfg.limits.long_wall_s if long else cfg.limits.max_wall_s
     with wall_limit(cap, "simtest (--long)" if long else "simtest"):
         outcome = run_copilot_game(
@@ -1077,7 +1082,7 @@ def run_simtest(
             run_prefix=f"simtest-{g.race}",
             scenario=player,
             game_time_limit=int(end_s) + 1,  # ends it just after the player is done
-            random_seed=seed,
+            random_seed=sc2_seed,
         )
     results = player.report(outcome.error, outcome.summary)
     write_json(outcome.run_dir / "simtest.json", results)

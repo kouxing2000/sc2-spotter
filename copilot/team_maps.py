@@ -19,7 +19,11 @@ ally, enemy, enemy gives 2v2. Start locations stay random: there is no native th
 (PlayerStartLocation only reads it), so our pair may start far apart on a four-corner map.
 
 1v2 and 1v3 (deviation 302): player 1 alone, players 2 and 3 (and 4) allies, every pair across
-enemies; a map with four start locations holds either (a 1v2 leaves one empty).
+enemies; a map with four start locations holds either (a 1v2 leaves one empty). A 1v3 from a map
+with six or eight start locations (deviation 358: the 3v3 and 4v4 ladder maps, whose starts are
+two sides) is made as a 2v3 is: every start location on the far side (far_side_starts) and
+player 1 moved alone to the free start of our side farthest from the Computers (place_funcs,
+`mate` off).
 
 3v3 and 4v4 need maps with 6 and 8 start locations (none in the Melee pack: Flat64, Flat96 and
 Flat128 have 4).
@@ -107,7 +111,7 @@ from itertools import combinations
 from pathlib import Path
 
 from copilot import mpq
-from copilot.config import TEAMMATE_MODES, WITH_TEAMMATE
+from copilot.config import FAR_ALONE, MOVED_MODES, SEEDED_MODES, TEAMMATE_MODES, WITH_TEAMMATE
 from copilot.map_preview import (
     PLAYER_ROW,
     POSITION,
@@ -389,16 +393,107 @@ def _rally_lines() -> list[str]:
 PAIR_NEAR = 36.0
 
 
-def place_funcs(starts: Sequence[tuple[float, float]]) -> list[str]:
+def place_funcs(
+    starts: Sequence[tuple[float, float]],
+    first_enemy: int = 3,
+    mate: bool = True,
+    far: bool | None = None,
+) -> list[str]:
     """Galaxy (deviation 330): our team to the two neighboring start locations (PAIR_NEAR)
-    that no Computer has, farthest from the nearest Computer's start; we keep ours and the
-    teammate its own when that is as good. No such pair: the teammate to the free start
+    that no Computer has, farthest from the nearest enemy's start (players `first_enemy` on;
+    3v3: 4, the Computer ally, player 3, only takes its start: deviation 357); we keep ours and
+    the teammate its own when that is as good. No such pair: the teammate to the free start
     nearest ours, if that is nearer than its own. Player 1's camera follows it. A Computer is
-    never moved (spike S10s)."""
+    never moved (spike S10s). Not `mate` (3v3 with two Computer allies, players 2 and 3): we
+    alone, to the free start farthest from the nearest enemy (PLACE_ONE_MARKER); a 1v3 on six
+    or eight start locations too (`first_enemy` 2, deviation 358). `far`: every start location
+    is on the far side (FAR_STARTS_MARKER; None: 2v3 and 2v4, `first_enemy` 3 with the mate)."""
+    far = (first_enemy == 3 and mate) if far is None else far
+    head = [FAR_STARTS_MARKER] if far else []
+    if not mate:
+        return [*head, *_place_helpers(), *_place_one(starts, first_enemy)]
+    n = len(starts)
+    return [*head, PAIR_MARKER, *_place_helpers(), *_place_pair(starts, first_enemy, n)]
+
+
+PAIR_MARKER = "// our team's starts: the free pair farthest from the Computers (copilot.team_maps)"
+PLACE_ONE_MARKER = (
+    "// our start: the free one farthest from the enemies, by our Computer allies "
+    "(copilot.team_maps)"
+)
+
+
+def _place_one(starts: Sequence[tuple[float, float]], first_enemy: int) -> list[str]:
+    """gf_CopilotPlaceTeam for player 1 alone: every other player's start is taken (2 and 3 are
+    Computer allies), the enemies' (`first_enemy` on) measured."""
     n = len(starts)
     out = [
-        FAR_STARTS_MARKER,
-        "// our team's starts: the free pair farthest from the Computers (copilot.team_maps)",
+        PLACE_ONE_MARKER,
+        "void gf_CopilotPlaceTeam () {",
+        f"    point[{n}] s;",
+        f"    bool[{n}] free;",
+        f"    fixed[{n}] safe;",
+        "    int i;",
+        "    int p;",
+        "    int bi;",
+        "    fixed d;",
+        "    fixed score;",
+        "    fixed best;",
+        "    point ours;",
+        "    unitgroup g1;",
+        "    ours = PlayerStartLocation(1);",
+    ]
+    out += [f"    s[{i}] = Point({x:.1f}, {y:.1f});" for i, (x, y) in enumerate(starts)]
+    out += [
+        "    i = 0;",
+        f"    while (i < {n}) {{",
+        "        free[i] = true;",
+        "        safe[i] = 1000.0;",
+        "        p = 2;",
+        "        while (p <= 15) {",
+        "            if (PlayerStatus(p) == c_playerStatusActive) {",
+        "                d = DistanceBetweenPoints(PlayerStartLocation(p), s[i]);",
+        "                if (d < 2.0) {",
+        "                    free[i] = false;",
+        "                }",
+        f"                if (p >= {first_enemy} && d < safe[i]) {{",
+        "                    safe[i] = d;",
+        "                }",
+        "            }",
+        "            p = p + 1;",
+        "        }",
+        "        i = i + 1;",
+        "    }",
+        "    best = -1.0;",
+        "    bi = -1;",
+        "    i = 0;",
+        f"    while (i < {n}) {{",
+        "        if (free[i]) {",
+        "            score = safe[i];",
+        "            if (DistanceBetweenPoints(s[i], ours) < 2.0) {",
+        "                score = score + 0.5;",
+        "            }",
+        "            if (score > best) {",
+        "                best = score;",
+        "                bi = i;",
+        "            }",
+        "        }",
+        "        i = i + 1;",
+        "    }",
+        "    g1 = UnitGroup(null, 1, RegionEntireMap(), UnitFilter(0, 0, 0, 0), 0);",
+        "    if (bi >= 0 && DistanceBetweenPoints(s[bi], ours) > 2.0) {",
+        "        gf_CopilotMoveGroup(g1, ours, s[bi]);",
+        "        CameraPan(1, s[bi], 0.0, -1, 10.0, false);",
+        "    }",
+        "}",
+        "",
+    ]
+    return out
+
+
+def _place_helpers() -> list[str]:
+    """gf_CopilotFieldNear and gf_CopilotMoveGroup, which both placings use."""
+    return [
         "unit gf_CopilotFieldNear (point p) {",
         "    unitgroup g;",
         "    int i;",
@@ -452,6 +547,12 @@ def place_funcs(starts: Sequence[tuple[float, float]]) -> list[str]:
         "    }",
         "}",
         "",
+    ]
+
+
+def _place_pair(starts: Sequence[tuple[float, float]], first_enemy: int, n: int) -> list[str]:
+    """gf_CopilotPlaceTeam for us and the teammate (place_funcs)."""
+    out = [
         "void gf_CopilotPlaceTeam () {",
         f"    point[{n}] s;",
         f"    bool[{n}] free;",
@@ -484,7 +585,9 @@ def place_funcs(starts: Sequence[tuple[float, float]]) -> list[str]:
         "                if (d < 2.0) {",
         "                    free[i] = false;",
         "                }",
-        "                if (d < safe[i]) {",
+        "                if (d < safe[i]) {"
+        if first_enemy == 3
+        else f"                if (p >= {first_enemy} && d < safe[i]) {{",
         "                    safe[i] = d;",
         "                }",
         "            }",
@@ -573,7 +676,7 @@ def team_script(
         if script.count(anchor) != 1:
             raise ValueError(f"{SCRIPT}: expected one {anchor} (the melee initialization)")
     lines = script.split(newline)
-    if teammate and sum(1 for line in lines if line.startswith(FUNC_ANCHOR)) != 1:
+    if (teammate or starts) and sum(1 for line in lines if line.startswith(FUNC_ANCHOR)) != 1:
         raise ValueError(f"{SCRIPT}: expected one {FUNC_ANCHOR} (the melee initialization)")
     out = []
     for line in lines:
@@ -596,18 +699,28 @@ def team_script(
             out += [line, indent + PLACE_CALL]
         elif teammate and line.startswith(FUNC_ANCHOR):
             bank = bank_funcs(workers=bool(starts))  # 2v3, 2v4: the workers too (S10aa)
-            out += [*DESELECT_FUNCS, *bank, *(place_funcs(starts) if starts else []), line]
+            place = place_funcs(starts, len(teams[0]) + 1) if starts else []
+            out += [*DESELECT_FUNCS, *bank, *place, line]
+        elif starts and line.startswith(FUNC_ANCHOR):  # we alone: 3v3 by two Computer allies,
+            # a 1v3 on six or eight start locations, all of them across (deviation 358)
+            far = kind not in SEEDED_MODES
+            out += [*place_funcs(starts, len(teams[0]) + 1, mate=False, far=far), line]
         else:
             out.append(line)
     return newline.join(out)
 
 
-# 2v3, 2v4 (deviation 349, spike S10z): start locations to add on the far side, per source map,
-# in the order they are needed. A town hall's place (burnysc2's expansion_locations in the game,
-# runs/spikes/s10z-map-game-20261216-162039): Slowdive's two expansions nearest its far mains,
-# 27.2 and 27.7 cells off them, 157 and 152 from our mains. The far side is the one with these
+# 2v3, 2v4 (deviation 349, spike S10z), and 1v3 on six or eight start locations (deviation 358):
+# start locations to add on the far side, per source map, in the order they are needed. A town
+# hall's place (burnysc2's expansion_locations in the game, runs/spikes/s10z-map-game-20261216-
+# 162039; runs/map-survey/<map>.json): Slowdive's two expansions nearest its far mains, 27.2 and
+# 27.7 cells off them, 157 and 152 from our mains; Riptide's 22.0 and 24.4 off, 170 and 140 from
+# ours (a 1v3 adds none: four on each side); Voracity's (three on each side: a 1v3 adds one)
+# 25.0 and 26.1 off, 145 and 143 from ours. The far side is the one with these
 FAR_EXTRA_STARTS: dict[str, tuple[tuple[float, float], ...]] = {
     "Slowdive": ((110.5, 202.5), (67.5, 155.5)),
+    "Riptide": ((40.5, 186.5), (90.5, 181.5)),
+    "Voracity": ((157.5, 106.5), (106.5, 156.5)),
 }
 FAR_STARTS_MARKER = "// every start location is on the far side (copilot.team_maps, S10z)"
 START_TAG = re.compile(rb'[ \t]*<ObjectPoint\b[^>]*\bType="StartLoc"[^>]*>[ \t]*(?:\r?\n)?')
@@ -616,7 +729,8 @@ FIRST_NEW_ID = 1500000001  # the added start locations' object ids (the first on
 
 
 def far_side_starts(files: dict[str, bytes], source_stem: str, players: int) -> list[Point]:
-    """2v3, 2v4: every start location on the far side (the module's docstring). Changes
+    """2v3, 2v4, and 1v3 on six or eight start locations (deviation 358): every start
+    location on the far side (the module's docstring). Changes
     `files`' Objects (our side's StartLoc points out, FAR_EXTRA_STARTS' in) and MapInfo (its
     start list: the same ids; the pair bits that follow it cleared, as in S10z's games).
     ValueError: no far-side starts measured for the map, or a MapInfo this cannot rewrite (one
@@ -626,17 +740,14 @@ def far_side_starts(files: dict[str, bytes], source_stem: str, players: int) -> 
         known = ", ".join(FAR_EXTRA_STARTS)
         raise ValueError(
             f"{source_stem}: no far-side start locations measured for it (spike S10z); "
-            f"a 2v3 or 2v4 map is made from {known}"
+            f"a 2v3 or 2v4 map, or a 1v3 from more than four start locations, is made from "
+            f"{known}"
         )
     objects = files.get("Objects", b"")
     tags = START_TAG.findall(objects)
     starts = [_tag_point(t) for t in tags]
-    across = max(starts, key=lambda p: math.dist(p, extras[0]))  # a start of ours
-    ours = [p for p in starts if math.dist(p, across) < math.dist(p, extras[0])]
-    need = players - (len(starts) - len(ours))
-    if need > len(extras):
-        raise ValueError(f"{source_stem}: {players} players need {need} more far-side starts")
-    added = list(extras[: max(need, 0)])
+    ours, _ = _two_sides(starts, extras)
+    added = _added_starts(starts, ours, extras, source_stem, players)
     nl = b"\r\n" if b"\r\n" in objects else b"\n"
     new_ids = []
     next_id = FIRST_NEW_ID
@@ -658,6 +769,35 @@ def far_side_starts(files: dict[str, bytes], source_stem: str, players: int) -> 
     if "MapInfo" in files:
         files["MapInfo"] = _start_list(files["MapInfo"], source_stem, kept_ids, new_ids)
     return starts
+
+
+def _two_sides(starts: Sequence[Point], extras: Sequence[Point]) -> tuple[list[Point], list[Point]]:
+    """Our side's start locations and the far side's (the one with `extras`)."""
+    across = max(starts, key=lambda p: math.dist(p, extras[0]))  # a start of ours
+    ours = [p for p in starts if math.dist(p, across) < math.dist(p, extras[0])]
+    return ours, [p for p in starts if p not in ours]
+
+
+def _added_starts(
+    starts: Sequence[Point], ours: Sequence[Point], extras: Sequence[Point], name: str, players: int
+) -> list[Point]:
+    need = players - (len(starts) - len(ours))
+    if need > len(extras):
+        raise ValueError(f"{name}: {players} players need {need} more far-side starts")
+    return list(extras[: max(need, 0)])
+
+
+def far_alone_sides(
+    starts: Sequence[Point], source_stem: str, players: int
+) -> tuple[list[Point], list[Point]] | None:
+    """A 1v3 on more start locations than players (deviation 358): our side's start locations
+    (where the map may move you) and the Computers' (the far side's and the ones it adds); None:
+    the map is not made so (four start locations, or none measured: FAR_EXTRA_STARTS)."""
+    extras = FAR_EXTRA_STARTS.get(source_stem)
+    if extras is None or len(starts) <= players:
+        return None
+    ours, far = _two_sides(starts, extras)
+    return ours, [*far, *_added_starts(starts, ours, extras, source_stem, players)]
 
 
 def _tag_point(tag: bytes) -> Point:
@@ -755,8 +895,14 @@ def make_team_map(source: Path, kind: str, maps_dir: Path, teammate: bool = Fals
     if SCRIPT not in files:
         raise ValueError(f"{source.stem}: no {SCRIPT}")
     script = files[SCRIPT].decode("utf-8")
-    # 2v3, 2v4: every start location on the far side; the script keeps the source's
-    objects = far_side_starts(files, source.stem, players) if kind in TEAMMATE_MODES else []
+    # 2v3, 2v4, and a 1v3 on more start locations than players (deviation 358): every start
+    # location on the far side; the script keeps the source's. 3v3: the source's, where the
+    # script moves us (and the teammate) next to the Computer allies
+    objects: list[Point] = []
+    if kind in TEAMMATE_MODES or (kind in FAR_ALONE and starts > players):
+        objects = far_side_starts(files, source.stem, players)
+    elif kind in MOVED_MODES:
+        objects = start_points(files.get("Objects", b""))
     files[SCRIPT] = team_script(script, teams, kind, teammate, objects).encode("utf-8")
     target = maps_dir / TEAMS_FOLDER / f"{team_map_name(source.stem, kind, teammate)}.SC2Map"
     mpq.write(target, files)

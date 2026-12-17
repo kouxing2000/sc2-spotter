@@ -68,19 +68,43 @@ MAX_TEAMMATES = 1  # the copilot plays one teammate: one of ours at most, the ot
 # The kinds of ally each team lineup takes, the start window's + offers (copilot/launcher.py's
 # lineup_step) and TEAMMATE_MODES, WITH_TEAMMATE are made of: a 2v2 either; 2v3 and 2v4 only the
 # teammate (deviation 330: their maps have no start location on our side but ours and the
-# teammate's, deviation 349, so a Computer ally would start among the enemies); 3v3 and 4v4
-# Computers (no teammate there yet). A lineup with no allies (1v1, 1v2, 1v3) is not here.
+# teammate's, deviation 349, so a Computer ally would start among the enemies); 3v3 either, the
+# teammate the first ally (player 2) and one at most (MAX_TEAMMATES; Steven, 2026-12-17, "Both
+# 3v3s first"; deviation 357: you, the teammate and a Computer ally, or you and two Computer
+# allies); 4v4 Computers. A lineup with no allies (1v1, 1v2, 1v3) is not here.
 LINEUP_ALLIES: dict[str, tuple[str, ...]] = {
     "2v2": (TEAMMATE, COMPUTER),
     "2v3": (TEAMMATE,),
     "2v4": (TEAMMATE,),
-    "3v3": (COMPUTER,),
+    "3v3": (TEAMMATE, COMPUTER),
     "4v4": (COMPUTER,),
 }
 # the ally is always the copilot's teammate (deviation 330): 2v3, 2v4
 TEAMMATE_MODES = tuple(m for m, kinds in LINEUP_ALLIES.items() if kinds == (TEAMMATE,))
-# the modes a teammate may play: 2v2, 2v3, 2v4
+# the modes a teammate may play: 2v2, 2v3, 2v4, 3v3
 WITH_TEAMMATE = tuple(m for m, kinds in LINEUP_ALLIES.items() if TEAMMATE in kinds)
+# the modes whose map moves us and the teammate next to each other (deviation 330), so the
+# campaign AI must leave the teammate's workers alone too (deviation 350)
+MOVED_MODES = (*TEAMMATE_MODES, "3v3")
+# you alone against three on a map with more start locations than players (6 and 8: the 3v3 and
+# 4v4 ladder maps; Steven, 2026-12-17, "为什么不能让我多选个六人图或者八人图"; deviation 358): every
+# start location on the far side (FAR_EXTRA_STARTS) and the map moves you to our side, as in a
+# 2v3 (deviations 330, 349). On four start locations a 1v3 map is as it was (deviation 302)
+FAR_ALONE = ("1v3",)
+# the modes whose Computer allies need a checked seed to start on our side (a Computer cannot be
+# moved: spikes S10s, S10y; deviation 357): game.team_seeds
+SEEDED_MODES = ("3v3",)
+# game.team_seeds' default (deviation 357): SC2's random seeds that start the Computer allies on
+# one side of Slowdive and the three enemies on the other, per map (the teammate's map is the
+# lineup with it) and the Computers' races, random or set (spike S10ab: 3 game seconds a seed;
+# runs/spikes/s10ab-ally-seeds-20261217-*). Searched on the melee map: with the teammate random
+# 1-20 (5 good), set 1-22 (4); two Computer allies random 1-42 (3), set 1-19 (2; 20 as with the
+# teammate: set races start alike). All checked again on the made maps. Where SC2 put
+# us does not count: the maps move us (and the teammate) to the allies' side
+TEAM_SEEDS: dict[str, dict[Literal["random", "set"], tuple[int, ...]]] = {
+    "Slowdive_3v3_teammate": {"random": (1, 6, 12, 13, 14), "set": (13, 14, 19, 20)},
+    "Slowdive_3v3": {"random": (24, 38, 41), "set": (14, 19, 20)},
+}
 TEAMMATE_RACES = ("protoss", "terran")
 
 
@@ -248,6 +272,21 @@ class GameConfig(_Strict):
             # put in the other main of ours, team_maps.py)
             "2v3": "Slowdive_2v3",
             "2v4": "Slowdive_2v4",
+            # 3v3 on the same eight-start map: SC2's seed puts the Computer allies on one side
+            # and the enemies on the other (team_seeds; deviation 357)
+            "3v3": "Slowdive_3v3",
+        }
+    )
+    # 3v3: SC2's random seeds that start the Computer allies on our side and every enemy across
+    # the map, per map and per the Computers' races (the teammate's slot aside): "random" (every
+    # one random) or "set" (every one's race set) (deviation 357, spike S10ab: a Computer cannot
+    # be moved, S10s and S10y; the seed and that fix the starts, S10u). A game with no seed given
+    # takes one at random, a simtest the --seed-th; none for the map and races (a mix of random
+    # and set): SC2's own random starts, and `copilot play` says a Computer may start on the
+    # wrong side
+    team_seeds: dict[str, dict[Literal["random", "set"], list[int]]] = Field(
+        default_factory=lambda: {
+            k: {r: list(s) for r, s in v.items()} for k, v in TEAM_SEEDS.items()
         }
     )
     # The computers' style in a mode when none is given (--ai-build, a --vs spec): 1v2, 1v3
@@ -348,6 +387,12 @@ class GameConfig(_Strict):
                 raise ValueError(
                     f"game.allies: a teammate only in {', '.join(WITH_TEAMMATE)}, not {self.mode}"
                 )
+            first, *rest = self.allies
+            if first.controller != "teammate" or any(a.controller == "teammate" for a in rest):
+                raise ValueError(
+                    "game.allies: one teammate, the first ally (player 2); the others are "
+                    "Computers (deviation 357)"
+                )
             race = self.allies[0].race
             if race not in TEAMMATE_RACES:
                 raise ValueError(
@@ -358,7 +403,7 @@ class GameConfig(_Strict):
 
     @property
     def has_teammate(self) -> bool:
-        """The ally is the copilot's teammate (2v2), not a Computer."""
+        """An ally is the copilot's teammate (2v2: the ally; 3v3: the first), not a Computer."""
         return any(a.controller == "teammate" for a in self.allies)
 
     def lineup(self) -> tuple[list[OpponentConfig], list[OpponentConfig]]:

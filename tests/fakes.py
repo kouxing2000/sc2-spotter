@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import argparse
+import struct
 from collections.abc import Callable, Hashable, Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import yaml
 from sc2.ids.ability_id import AbilityId
+from sc2.position import Point2
 
 from copilot.coach.build_tracker import BuildOrder, BuildStep, load_build
 from copilot.coach.facts import GameFacts
@@ -1148,3 +1151,61 @@ def fake_play_games(monkeypatch: Any, run_game: Callable[..., Any]) -> None:
         )
 
     monkeypatch.setattr(runner, "play_games", play_games)
+
+
+# ---------------------------------------------------------------- Slowdive (2v3, 2v4, 3v3)
+
+# Maps/Ladder2026-4v4/Slowdive.SC2Map's start locations, in its Objects' order
+SLOWDIVE = [
+    (46.5, 173.5),
+    (84.5, 210.5),
+    (163.5, 37.5),
+    (201.5, 74.5),
+    (63.5, 210.5),
+    (184.5, 37.5),
+    (45.5, 195.5),
+    (202.5, 52.5),
+]
+
+# Slowdive's start locations' object ids (Maps/Ladder2026-4v4/Slowdive.SC2Map), in SLOWDIVE's
+# order (its Objects' and MapInfo's)
+SLOWDIVE_IDS = [
+    414617346,
+    1361603107,
+    1719166011,
+    823518724,
+    1407610606,
+    1892268691,
+    1861873176,
+    956521652,
+]
+TAIL = b"after the start block"
+
+
+def eight_files(groups: bool = False) -> dict[str, bytes]:
+    """A source map shaped like Slowdive: its eight start locations in Objects (one line each,
+    as the editor writes them) and in MapInfo after the player table (players 1-8): the ids,
+    the pair bits, four zero counts (`groups`: one start group), then the rest."""
+    lines = "".join(
+        f'    <ObjectPoint Id="{i}" Position="{x},{y},0" Scale="1,1,1" Type="StartLoc" '
+        f'Name="Start Location {k:03d}" Color="0,0,0,0"/>\r\n'
+        for k, (i, (x, y)) in enumerate(zip(SLOWDIVE_IDS, SLOWDIVE, strict=True))
+    )
+    unit = '    <ObjectUnit Id="7" Position="40,40,0" UnitType="MineralField"/>\r\n'
+    objects = f'<PlacedObjects Version="27">\r\n{unit}{lines}</PlacedObjects>\r\n'
+    table = player_table(*range(1, 9))[:-30]
+    starts = struct.pack("<9I", 8, *SLOWDIVE_IDS) + struct.pack("<II", 8, 36)
+    starts += (0b101100010011011000011100001).to_bytes(5, "little")
+    counts = struct.pack("<4I", 1 if groups else 0, 0, 0, 0)
+    return {
+        "MapScript.galaxy": MELEE_SCRIPT.encode(),
+        "Objects": objects.encode(),
+        "MapInfo": table + starts + counts + TAIL,
+    }
+
+
+class StartBot:
+    def __init__(self, ours: tuple[float, float], starts: list[tuple[float, float]]) -> None:
+        self.start_location = Point2(ours)
+
+        self.game_info = SimpleNamespace(start_locations=[Point2(p) for p in starts])

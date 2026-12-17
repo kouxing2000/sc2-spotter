@@ -278,8 +278,8 @@ def _same_orders(a: Phase, b: Phase) -> bool:
 def read_map_points(bot: BotAI) -> dict[str, Point]:
     """TARGETS from the map at the start: the expansions nearest each main are its natural
     and third (straight distance); the enemy main is the nearest enemy start (2v2: the allies'
-    starts left out; 2v3, 2v4: across the map; copilot/teams.py); its mineral line the middle
-    of the fields near it."""
+    starts left out; 2v3, 2v4, 3v3: across the map; copilot/teams.py); its mineral line the
+    middle of the fields near it. The ally main: the allied town hall nearest ours."""
     from copilot.teams import ALLY, enemy_main_start, enemy_starts
     from copilot.teams import TOWNHALLS as HALLS
 
@@ -321,8 +321,8 @@ def read_map_points(bot: BotAI) -> dict[str, Point]:
         for u in bot.all_units
         if u.alliance == ALLY and u.is_structure and u.type_id.name in HALLS
     ]
-    if allies:
-        out["ally_main"] = allies[0]
+    if allies:  # 3v3: two allies; the nearer one's (deviation 357)
+        out["ally_main"] = min(allies, key=lambda a: distance(a, ours))
     return out
 
 

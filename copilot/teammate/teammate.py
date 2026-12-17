@@ -52,11 +52,11 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
 from copilot.compat import raw_request
-from copilot.config import TEAMMATE_MODES, Config, TeammateConfig
+from copilot.config import MOVED_MODES, Config, TeammateConfig
 from copilot.lease.ledger import CommandLedger, CommandSink
 from copilot.lease.models import Command
 from copilot.snapshot import ObservedCommand, ObservedError
-from copilot.team_maps import LEND_ABOVE, bank_marker
+from copilot.team_maps import LEND_ABOVE, TEAMMATE_PLAYER, bank_marker
 from copilot.teammate import plan as P
 from copilot.teammate.army import ArmyBrain, Plan, Seen, army_orders, center, pushing
 from copilot.teammate.bank import Bank, allowance
@@ -184,7 +184,7 @@ class Teammate:
         race = cfg.game.allies[0].race if cfg.game.allies else "protoss"
         self.kit: Kit = KITS.get(race, PROTOSS)
         self.cfg = race_config(cfg.teammate, self.kit)
-        self.vs_more = cfg.game.mode in TEAMMATE_MODES  # 2v3, 2v4
+        self.vs_more = cfg.game.mode in MOVED_MODES  # 2v3, 2v4, 3v3 (deviation 357)
         role = cfg.teammate.role
         self.defends = role == "defend" or (role == "auto" and self.kit is TERRAN)
         self._sink_emit: EventSink = emit or (lambda kind, **fields: None)
@@ -1005,9 +1005,7 @@ class Teammate:
         over: in Steven's 2v4 of 2026-12-16 its SCVs stood idle at the dry main from 18:20
         (deviation 350)."""
         halls = [
-            u
-            for u in bot.all_units
-            if u.alliance == ALLY and u.type_id in self.kit.halls and u.is_ready
+            u for u in bot.all_units if is_its(u) and u.type_id in self.kit.halls and u.is_ready
         ]
         fields = list(bot.mineral_field)
         for hall in sorted(halls, key=lambda h: h.position.distance_to(unit.position)):
@@ -1169,7 +1167,7 @@ class Teammate:
         enemies = [(p.x, p.y) for p in enemy_starts(bot)]
         steven = (bot.start_location.x, bot.start_location.y)
         if self.vs_more:
-            # 2v3, 2v4: SC2's list has every start not ours; the empty ones by us (Steven takes
+            # 2v3, 2v4, 3v3: SC2's list has every start not ours; the empty ones by us (Steven takes
             # them as bases: it never expanded, first 2v3 simtest with seed 12) are no enemy's.
             # One far along our side may be (2v4, deviation 334): OUR_SIDE
             main = self.main
@@ -1853,15 +1851,21 @@ def _overlap(
     return a[0] < b[2] + gap and b[0] < a[2] + gap and a[1] < b[3] + gap and b[1] < a[3] + gap
 
 
+def is_its(u: Any) -> bool:
+    """Player 2's: an ally's unit that is the teammate's, not a Computer ally's (3v3: player 3
+    is one; deviation 357)."""
+    return bool(u.alliance == ALLY and u.owner_id == TEAMMATE_PLAYER)
+
+
 def split_bank(units: Any) -> tuple[list[Any], dict[str, int], dict[str, int]]:
     """Player 2's units; what its markers show (copilot/team_maps.py: "minerals" and "gas",
     S10m, and "gate", S10p: life - 1); and the markers' tags. The markers are left out of the
-    units."""
+    units, and so are a Computer ally's (deviation 357)."""
     mine: list[Any] = []
     bank: dict[str, int] = {}
     tags: dict[str, int] = {}
     for u in units:
-        if u.alliance != ALLY:
+        if not is_its(u):
             continue
         kind = bank_marker(u.health_max)
         if kind is None:

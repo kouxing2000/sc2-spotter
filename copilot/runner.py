@@ -135,11 +135,11 @@ def run_copilot_game(
     game against the configured Computers (1v1: the opponent; 2v2: an ally and two; 1v2, 1v3:
     two or three), and each game `!restart` starts after it when `restartable` (the last
     game's outcome, the others in its `earlier`)."""
-    from copilot.config import TEAMMATE_MODES, players_in
-    from copilot.teams import map_problem
+    from copilot.config import players_in
+    from copilot.teams import game_starts_risk, map_problem, starts_warning, team_seed
 
-    if players_in(cfg.game.mode) > 4 and cfg.game.mode not in TEAMMATE_MODES:
-        # 3v3, 4v4: no map for them yet, whatever the map (2v3, 2v4: the 4v4 maps)
+    if players_in(cfg.game.mode) > 6:
+        # 4v4: not played yet, whatever the map (deviation 357: 3v3 first)
         problem = map_problem(cfg.game.mode, cfg.game.map, None)
     else:
         report = require(cfg.game.map)
@@ -157,6 +157,11 @@ def run_copilot_game(
     # GameLockHeld: no game slot free on this machine; SC2 is not started. A person's game or
     # a realtime one (it measures step time) runs alone; unattended fast tests share slots.
     exclusive = interactive or realtime
+    if random_seed is None:  # 3v3: a seed that starts the Computer allies on our side
+        random_seed = team_seed(cfg.game)
+    risk = game_starts_risk(cfg.game, random_seed)
+    if risk is not None:  # no checked seed: one may start on the wrong side (deviation 357)
+        print(f"[copilot] {starts_warning(risk, cfg.game.mode, cfg.game.language)}", flush=True)
     request = GameRequest(
         cfg,
         realtime,
@@ -224,6 +229,10 @@ class Session:
             interactive=request.interactive,
             restartable=request.restartable,
         )
+        # 3v3 on a checked seed: every enemy across the map (deviation 357)
+        from copilot.teams import game_starts_risk
+
+        bot.checked_starts = game_starts_risk(cfg.game, request.random_seed) is None
         print(f"\n{RUN_FOLDER_LINE}{run_dir}", flush=True)
         if request.random_seed is not None:
             print(f"[copilot] SC2 seed {request.random_seed}", flush=True)
