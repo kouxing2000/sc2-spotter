@@ -46,7 +46,7 @@ END_S = 64
 FAR = 120.0  # the far side: Slowdive's sides 179 or more apart, Riptide's 137, Voracity's 162
 MOVED = 3.0  # our town hall this close to a start location of our side: the map moved us
 WORKERS_MIN = 14  # of 12 at the start; S10z's Computers had 15-17 at 60 s
-BUILDINGS_MIN = 2
+BUILDINGS_MIN = 1  # its town hall: at 64 s one Computer on Slowdive had built nothing else yet
 ENEMY = 4  # Unit.alliance of an enemy (s2clientprotocol Alliance.Enemy)
 WORKERS = frozenset({"SCV", "PROBE", "DRONE"})
 
@@ -108,6 +108,10 @@ class Watch:
             },
             "workers": {
                 str(p): sum(1 for u in units if _name(u) in WORKERS)
+                for p, units in sorted(enemies.items())
+            },
+            "hall_types": {
+                str(p): sorted({_name(u) for u in units if _name(u) in TOWNHALLS})
                 for p, units in sorted(enemies.items())
             },
             "buildings": {
