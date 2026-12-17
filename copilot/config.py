@@ -59,7 +59,7 @@ TEAM_SIDES: dict[str, tuple[int, int]] = {
 }
 TEAM_MODES = tuple(m for m in TEAM_SIDES if m != "1v1")  # default_builds keys beside the races
 TEAMMATE_MODES = ("2v3", "2v4")  # the ally is always the copilot's teammate (deviation 330)
-# the modes a teammate may play. 3v3 (Steven, 2026-12-17, "Both 3v3s first"; deviation 355):
+# the modes a teammate may play. 3v3 (Steven, 2026-12-17, "Both 3v3s first"; deviation 357):
 # you, the teammate and a Computer ally, or you and two Computer allies; the teammate is
 # always the first ally (player 2), the others are Computers
 WITH_TEAMMATE = ("2v2", *TEAMMATE_MODES, "3v3")
@@ -67,9 +67,9 @@ WITH_TEAMMATE = ("2v2", *TEAMMATE_MODES, "3v3")
 # campaign AI must leave the teammate's workers alone too (deviation 350)
 MOVED_MODES = (*TEAMMATE_MODES, "3v3")
 # the modes whose Computer allies need a checked seed to start on our side (a Computer cannot be
-# moved: spikes S10s, S10y; deviation 355): game.team_seeds
+# moved: spikes S10s, S10y; deviation 357): game.team_seeds
 SEEDED_MODES = ("3v3",)
-# game.team_seeds' default (deviation 355): SC2's random seeds that start the Computer allies on
+# game.team_seeds' default (deviation 357): SC2's random seeds that start the Computer allies on
 # one side of Slowdive and the three enemies on the other, per map (the teammate's map is the
 # lineup with it) and the Computers' races, random or set (spike S10ab: 3 game seconds a seed;
 # runs/spikes/s10ab-ally-seeds-20261217-*). Searched on the melee map: with the teammate random
@@ -248,13 +248,13 @@ class GameConfig(_Strict):
             "2v3": "Slowdive_2v3",
             "2v4": "Slowdive_2v4",
             # 3v3 on the same eight-start map: SC2's seed puts the Computer allies on one side
-            # and the enemies on the other (team_seeds; deviation 355)
+            # and the enemies on the other (team_seeds; deviation 357)
             "3v3": "Slowdive_3v3",
         }
     )
     # 3v3: SC2's random seeds that start the Computer allies on our side and every enemy across
     # the map, per map and per the Computers' races (the teammate's slot aside): "random" (every
-    # one random) or "set" (every one's race set) (deviation 355, spike S10ab: a Computer cannot
+    # one random) or "set" (every one's race set) (deviation 357, spike S10ab: a Computer cannot
     # be moved, S10s and S10y; the seed and that fix the starts, S10u). A game with no seed given
     # takes one at random, a simtest the --seed-th; none for the map and races (a mix of random
     # and set): SC2's own random starts, and `copilot play` says a Computer may start on the
@@ -366,7 +366,7 @@ class GameConfig(_Strict):
             if first.controller != "teammate" or any(a.controller == "teammate" for a in rest):
                 raise ValueError(
                     "game.allies: one teammate, the first ally (player 2); the others are "
-                    "Computers (deviation 355)"
+                    "Computers (deviation 357)"
                 )
             race = self.allies[0].race
             if race not in TEAMMATE_RACES:

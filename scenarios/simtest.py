@@ -1069,7 +1069,7 @@ def run_simtest(
         + f"{minutes:g} min, fast",
         flush=True,
     )
-    # 3v3: the seed-th of the map's team_seeds (the Computer allies on our side; deviation 355)
+    # 3v3: the seed-th of the map's team_seeds (the Computer allies on our side; deviation 357)
     team = team_seed(g, seed)
     sc2_seed = seed if team is None else team
     if team is not None:

@@ -279,7 +279,7 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
         base = allies[0] if allies and ally_text else {"race": default}
         if base.get("race") == "random":
             base = {**base, "race": default}
-        # 3v3 (deviation 355): the teammate is player 2, the other allies Computers: as --ally
+        # 3v3 (deviation 357): the teammate is player 2, the other allies Computers: as --ally
         # names them (its second spec on), as saved, or random ones
         if (ally_text and given > 1) or (not ally_text and allies):
             computers = [{**a, "controller": "computer"} for a in allies[1:]]

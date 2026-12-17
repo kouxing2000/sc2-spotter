@@ -731,7 +731,7 @@ def test_a_dry_base_sends_its_workers_on_to_the_next_one() -> None:
 
 
 def test_a_computer_allys_units_are_not_its_own() -> None:
-    """3v3 (deviation 355): player 3 is a Computer ally, an ally to us as player 2 is. Its units
+    """3v3 (deviation 357): player 3 is a Computer ally, an ally to us as player 2 is. Its units
     are not the teammate's to command, its town halls not the teammate's to mine at; the
     copilot still counts them among the allies (enemy starts, creep)."""
     bot = FakeBot()

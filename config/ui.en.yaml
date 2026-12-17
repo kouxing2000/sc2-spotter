@@ -22,7 +22,7 @@ note_Air: "goes for air units"
 random_starts: "start locations are random: your ally may spawn across the map"
 # 2v3, 2v4 (deviations 330, 349) and 1v2, 1v3 (deviation 315): how their start locations are given
 teammate_starts: "every start location is across the map: all the computers start there, and the map moves you and the teammate to two neighboring mains on your side"
-# 3v3 with no checked seed (deviation 355, copilot/teams.py starts_risk): `copilot play`
+# 3v3 with no checked seed (deviation 357, copilot/teams.py starts_risk): `copilot play`
 starts_mixed: "{mode}: the computers mix random and set races, and no checked seed fits that: SC2 places them, and an enemy may start on your side. Make them all random or all set for checked starts"
 starts_unchecked: "{mode}: no checked seed for this map, these races and this seed: SC2 places the computers, and an enemy may start on your side"
 alone_maps: "only the maps you can hold: a choke, rocks in the way or an island"

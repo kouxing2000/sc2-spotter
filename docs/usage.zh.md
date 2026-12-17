@@ -137,7 +137,7 @@ uv run copilot play --mode 2v3 --race terran --ally protoss            # 反过�
 
 ## 3v3
 
-你和两个盟友打三个电脑，地图是 Slowdive（Steven 2026-12-17：“两个 3v3 先做”；偏差 355）。盟友可以是我们的队友加一个电脑，也可以是两个电脑。
+你和两个盟友打三个电脑，地图是 Slowdive（Steven 2026-12-17：“两个 3v3 先做”；偏差 357）。盟友可以是我们的队友加一个电脑，也可以是两个电脑。
 
 ```powershell
 uv run copilot play --mode 3v3 --teammate --race protoss --vs random    # 你、队友（人族）和一个电脑盟友

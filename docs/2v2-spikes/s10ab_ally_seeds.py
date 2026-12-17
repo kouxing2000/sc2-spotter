@@ -22,7 +22,7 @@ Answers (runs/spikes/s10ab-ally-seeds-20261217-*): with the teammate random 1, 6
 24-42), set 14, 19 (of 1-19; set races start alike in both lineups, so 20 too). Each again on
 the made maps (--map, --seeds): all good, and the maps moved us (and the teammate) within
 22-42 cells of the allies, 179-190 from the nearest enemy. The table: copilot/config.py
-TEAM_SEEDS (deviation 355).
+TEAM_SEEDS (deviation 357).
 Stops starting games after WALL_S of wall time (the 4-minute rule).
 Run from the worktree, with no other SC2 running:
   .venv\\Scripts\\python.exe docs\\2v2-spikes\\s10ab_ally_seeds.py LINEUP FIRST_SEED [--them fixed]

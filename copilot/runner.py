@@ -139,7 +139,7 @@ def run_copilot_game(
     from copilot.teams import game_starts_risk, map_problem, starts_warning, team_seed
 
     if players_in(cfg.game.mode) > 6:
-        # 4v4: not played yet, whatever the map (deviation 355: 3v3 first)
+        # 4v4: not played yet, whatever the map (deviation 357: 3v3 first)
         problem = map_problem(cfg.game.mode, cfg.game.map, None)
     else:
         report = require(cfg.game.map)
@@ -160,7 +160,7 @@ def run_copilot_game(
     if random_seed is None:  # 3v3: a seed that starts the Computer allies on our side
         random_seed = team_seed(cfg.game)
     risk = game_starts_risk(cfg.game, random_seed)
-    if risk is not None:  # no checked seed: one may start on the wrong side (deviation 355)
+    if risk is not None:  # no checked seed: one may start on the wrong side (deviation 357)
         print(f"[copilot] {starts_warning(risk, cfg.game.mode, cfg.game.language)}", flush=True)
     request = GameRequest(
         cfg,
@@ -229,7 +229,7 @@ class Session:
             interactive=request.interactive,
             restartable=request.restartable,
         )
-        # 3v3 on a checked seed: every enemy across the map (deviation 355)
+        # 3v3 on a checked seed: every enemy across the map (deviation 357)
         from copilot.teams import game_starts_risk
 
         bot.checked_starts = game_starts_risk(cfg.game, request.random_seed) is None

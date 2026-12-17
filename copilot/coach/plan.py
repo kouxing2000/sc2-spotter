@@ -321,7 +321,7 @@ def read_map_points(bot: BotAI) -> dict[str, Point]:
         for u in bot.all_units
         if u.alliance == ALLY and u.is_structure and u.type_id.name in HALLS
     ]
-    if allies:  # 3v3: two allies; the nearer one's (deviation 355)
+    if allies:  # 3v3: two allies; the nearer one's (deviation 357)
         out["ally_main"] = min(allies, key=lambda a: distance(a, ours))
     return out
 

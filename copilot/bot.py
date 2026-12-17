@@ -103,7 +103,7 @@ class CopilotBot(BotAI):
         # (the runner times a restart from the one to the other's)
         self.restart_asked_at: float | None = None
         self.first_step_at: float | None = None
-        # 3v3: the game's seed is a checked one (the runner sets it; deviation 355)
+        # 3v3: the game's seed is a checked one (the runner sets it; deviation 357)
         self.checked_starts = False
         self.hotkeys: HotkeyListener | None = None
         self.cfg = cfg
@@ -176,10 +176,10 @@ class CopilotBot(BotAI):
     async def on_start(self) -> None:
         if self.requested_race == RANDOM:
             self.take_assigned_race()
-        if self.cfg.game.mode in MOVED_MODES:  # the map may have moved us (deviations 330, 355)
+        if self.cfg.game.mode in MOVED_MODES:  # the map may have moved us (deviations 330, 357)
             from copilot.teams import forget_own_start
 
-            # 3v3 on a checked seed: our side's empty starts are no enemy's (deviation 355)
+            # 3v3 on a checked seed: our side's empty starts are no enemy's (deviation 357)
             whole = self.cfg.game.mode in SEEDED_MODES and self.checked_starts
             forget_own_start(self, whole_side=whole)
         self.client.game_step = self.cfg.game.game_step

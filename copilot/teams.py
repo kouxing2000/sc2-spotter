@@ -172,7 +172,7 @@ def read_team_map_full(path: Path) -> tuple[str | None, bytes, bool, bool]:
     if kind in TEAMMATE_MODES:  # 2v3, 2v4: every start on the far side, its workers left alone
         current = current and FAR_STARTS_MARKER in script and WORKERS_SCRIPT in script
     elif kind in MOVED_MODES:  # 3v3: we (and the teammate, its workers left alone) are moved
-        mate = TEAMMATE_MARKER in script  # next to the Computer allies (deviation 355)
+        mate = TEAMMATE_MARKER in script  # next to the Computer allies (deviation 357)
         placed = PLACE_CALL in script and (PAIR_MARKER if mate else PLACE_ONE_MARKER) in script
         current = placed and (not mate or (current and WORKERS_SCRIPT in script))
     return kind, info, TEAMMATE_MARKER in script, current
@@ -199,10 +199,10 @@ def map_problem(
                 "our ally; play 1v1 on a melee map (Simple64...)"
             )
         return None
-    if players > 6:  # 4v4: not yet (Steven, 2026-12-17: 3v3 first; deviation 355)
+    if players > 6:  # 4v4: not yet (Steven, 2026-12-17: 3v3 first; deviation 357)
         return (
             f"{mode} is not played yet: its Computer allies need checked seeds (team_seeds), "
-            "which only 3v3 has (deviation 355)"
+            "which only 3v3 has (deviation 357)"
         )
     if kind != mode:
         what = f"a {kind} team map" if kind else "a melee map: SC2 would play it free-for-all"
@@ -239,7 +239,7 @@ def map_problem(
     if mode in SEEDED_MODES and not teammate and not is_teammate and not current:
         source = map_name.rsplit("_", 1)[0]
         return (
-            f"{map_name} was made before 2026-12-17 10:00 (deviation 355): it does not move you "
+            f"{map_name} was made before 2026-12-17 10:00 (deviation 357): it does not move you "
             "next to your Computer allies; make it again with "
             f"`copilot maps make-team {source} {mode}`"
         )
@@ -282,7 +282,7 @@ def checked_seeds(
     mode: str, map_name: str, races: Sequence[str], team_seeds: Mapping[str, Any]
 ) -> list[int]:
     """3v3: the map's seeds that start the Computer allies on one side of the map and every
-    enemy on the other (deviation 355, spike S10ab); [] for another mode, a mix of random and
+    enemy on the other (deviation 357, spike S10ab); [] for another mode, a mix of random and
     set races, or a map and races with none checked."""
     kind = seed_kind(races)
     if mode not in SEEDED_MODES or kind is None:
@@ -372,7 +372,7 @@ def forget_own_start(bot: BotAI, whole_side: bool = False) -> bool:
     SC2's, which leave out only where SC2 put us: our new spot is dropped from them if it is
     there (on a 2v3 or 2v4 map made before deviation 349 it can be; since then our side has no
     start location). `whole_side` (3v3 on a checked seed: every enemy across the map, deviation
-    355): every start on our side too, so the enemy main, the plan's targets and scouting never
+    357): every start on our side too, so the enemy main, the plan's targets and scouting never
     aim at an empty start next door. True if any was dropped."""
     ours = bot.start_location
     if ours is None:
@@ -507,7 +507,7 @@ def nearest_enemy_start(bot: BotAI, point: Point2 | Point) -> Point2 | None:
 
 def enemy_main_start(bot: Any) -> Point2 | None:
     """The plan's enemy main: the enemy start nearest our main. 2v3, 2v4, 3v3 (deviations 349,
-    355): the nearest across the map. In 2v3 and 2v4 every start location is there since
+    357): the nearest across the map. In 2v3 and 2v4 every start location is there since
     deviation 349, and SC2's list still has the far start the teammate left; on a map made
     before, an empty start on our side could be taken for it (Steven's 2v4,
     runs/20261216-134841: (202.5, 52.5), the teammate's old start). In 3v3 our side keeps its
@@ -516,7 +516,7 @@ def enemy_main_start(bot: Any) -> Point2 | None:
     if ours is None:
         return None
     cfg = getattr(bot, "cfg", None)
-    if cfg is None or cfg.game.mode not in MOVED_MODES:  # 3v3 too (deviation 355)
+    if cfg is None or cfg.game.mode not in MOVED_MODES:  # 3v3 too (deviation 357)
         return nearest_enemy_start(bot, ours)
     starts = enemy_starts(bot)
     across = far_side(point(ours), [point(p) for p in starts])

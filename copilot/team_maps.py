@@ -394,7 +394,7 @@ def place_funcs(
 ) -> list[str]:
     """Galaxy (deviation 330): our team to the two neighboring start locations (PAIR_NEAR)
     that no Computer has, farthest from the nearest enemy's start (players `first_enemy` on;
-    3v3: 4, the Computer ally, player 3, only takes its start: deviation 355); we keep ours and
+    3v3: 4, the Computer ally, player 3, only takes its start: deviation 357); we keep ours and
     the teammate its own when that is as good. No such pair: the teammate to the free start
     nearest ours, if that is nearer than its own. Player 1's camera follows it. A Computer is
     never moved (spike S10s). Not `mate` (3v3 with two Computer allies, players 2 and 3): we

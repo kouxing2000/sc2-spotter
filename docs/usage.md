@@ -136,7 +136,7 @@ uv run copilot play --mode 2v3 --race terran --ally protoss            # the oth
 
 ## 3v3
 
-You and two allies against three computers on Slowdive (Steven, 2026-12-17: "Both 3v3s first"; deviation 355). The allies are either our teammate and a computer, or two computers.
+You and two allies against three computers on Slowdive (Steven, 2026-12-17: "Both 3v3s first"; deviation 357). The allies are either our teammate and a computer, or two computers.
 
 ```powershell
 uv run copilot play --mode 3v3 --teammate --race protoss --vs random    # you, the teammate (Terran) and a computer ally

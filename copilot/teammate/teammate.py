@@ -184,7 +184,7 @@ class Teammate:
         race = cfg.game.allies[0].race if cfg.game.allies else "protoss"
         self.kit: Kit = KITS.get(race, PROTOSS)
         self.cfg = race_config(cfg.teammate, self.kit)
-        self.vs_more = cfg.game.mode in MOVED_MODES  # 2v3, 2v4, 3v3 (deviation 355)
+        self.vs_more = cfg.game.mode in MOVED_MODES  # 2v3, 2v4, 3v3 (deviation 357)
         role = cfg.teammate.role
         self.defends = role == "defend" or (role == "auto" and self.kit is TERRAN)
         self._sink_emit: EventSink = emit or (lambda kind, **fields: None)
@@ -1853,14 +1853,14 @@ def _overlap(
 
 def is_its(u: Any) -> bool:
     """Player 2's: an ally's unit that is the teammate's, not a Computer ally's (3v3: player 3
-    is one; deviation 355)."""
+    is one; deviation 357)."""
     return bool(u.alliance == ALLY and u.owner_id == TEAMMATE_PLAYER)
 
 
 def split_bank(units: Any) -> tuple[list[Any], dict[str, int], dict[str, int]]:
     """Player 2's units; what its markers show (copilot/team_maps.py: "minerals" and "gas",
     S10m, and "gate", S10p: life - 1); and the markers' tags. The markers are left out of the
-    units, and so are a Computer ally's (deviation 355)."""
+    units, and so are a Computer ally's (deviation 357)."""
     mine: list[Any] = []
     bank: dict[str, int] = {}
     tags: dict[str, int] = {}

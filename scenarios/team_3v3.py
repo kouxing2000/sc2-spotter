@@ -1,5 +1,5 @@
 """team_3v3: the two 3v3 lineups on Slowdive (Steven, 2026-12-17, "Both 3v3s first";
-deviation 355).
+deviation 357).
 
   teammate   you, the copilot's Terran teammate (player 2) and a Computer ally (player 3)
              against three Computers, on Slowdive_3v3_teammate

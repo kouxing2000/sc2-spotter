@@ -349,7 +349,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.team_3v3",
         "3v3 on Slowdive, one short game per lineup on a checked seed: you, the teammate and a "
         "Computer ally, then you and two Computer allies; allies on our side, enemies across, the "
-        "teammate commands only its own units (deviation 355)",
+        "teammate commands only its own units (deviation 357)",
     ),
     "teammate_dry": (
         "scenarios.teammate_dry",

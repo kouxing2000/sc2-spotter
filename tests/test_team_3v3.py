@@ -1,4 +1,4 @@
-"""3v3 (Steven, 2026-12-17, "Both 3v3s first"; deviation 355): you, the copilot's teammate and a
+"""3v3 (Steven, 2026-12-17, "Both 3v3s first"; deviation 357): you, the copilot's teammate and a
 Computer ally, or you and two Computer allies, against three Computers on Slowdive. A Computer
 cannot be moved (spikes S10s, S10y), so SC2's checked seeds (team_seeds, spike S10ab) start the
 Computer allies on one side and the enemies on the other; the teammate's map moves us and the

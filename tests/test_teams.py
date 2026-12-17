@@ -243,7 +243,7 @@ def test_the_map_a_mode_needs(tmp_path: Path) -> None:
     assert "a melee map" in str(teams.map_problem("2v2", "Flat64", plain))
     assert "makes player 2, the opponent, our ally" in str(teams.map_problem("1v1", "x", two))
     assert "is a 2v2 team map" in str(teams.map_problem("3v3", "Flat64_2v2", two))
-    assert "not played yet" in str(teams.map_problem("4v4", "x", None))  # deviation 355
+    assert "not played yet" in str(teams.map_problem("4v4", "x", None))  # deviation 357
 
 
 def test_a_team_map_without_slots_for_everyone_is_refused_before_sc2(tmp_path: Path) -> None:
