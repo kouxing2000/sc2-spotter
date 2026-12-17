@@ -21,8 +21,8 @@ note_Macro: "先发展经济，打后期"
 note_Air: "出空军"
 no_team_map: "还没有组队地图"
 random_starts: "出生点是随机的：盟友可能出生在地图另一边"
-# 2v3, 2v4 (deviation 330) and 1v2, 1v3 (deviation 315): how their start locations are given
-teammate_starts: "地图开局时把你和队友挪到相邻、离电脑最远的出生点"
+# 2v3, 2v4 (deviations 330, 349) and 1v2, 1v3 (deviation 315): how their start locations are given
+teammate_starts: "出生点都在地图对面：电脑全在那边出生，开局时地图把你和队友挪到这边两个相邻的主基地"
 alone_maps: "只列守得住的图：有路口、石头挡路或岛图"
 # the coach build list
 build_none: "不跟开局（教练照样提醒：人口、空闲农民……）"

@@ -757,7 +757,7 @@ def test_the_copilots_teammate_in_a_team_game(
     argv = window.argv()
     assert "--teammate" not in argv and argv[argv.index("--ally") + 1] == "terran"
     assert argv[argv.index("--vs") + 1].count(",") == 2  # three Computers
-    assert "neighboring starts" in str(window.map_note.cget("text"))
+    assert "all the computers start there" in str(window.map_note.cget("text"))
     window.mode.set("2v2")
     window.refresh_mode()
     assert window.map_entries[window.map.current()].value == "Flat64_2v2"

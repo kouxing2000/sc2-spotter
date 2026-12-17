@@ -1571,7 +1571,7 @@ class LauncherWindow:
             note += f"\n{blank_text(preview, lang)}"
         mode = self.mode.get()
         if mode in TEAMMATE_MODES:  # the map moves you and the teammate (deviation 330)
-            note += f"\n{t('teammate_starts')}"
+            note += f"\n{t('teammate_starts')}"  # the computers across (deviation 349)
         elif mode in ALONE:  # the maps you can hold only (deviation 315)
             note += f"\n{t('alone_maps')}"
         elif mode != ONE_V_ONE:  # the API cannot fix them (copilot/team_maps.py)
