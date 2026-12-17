@@ -2330,6 +2330,11 @@ class TeammateArmyConfig(_Strict):
     # join_until, and goes home when his army does (deviation 332)
     join_above: float = Field(default=1.2, ge=0.0)
     join_until: float = Field(default=0.8, ge=0.0)
+    # ... and attacks on its own from push_supply of supply used (near max) until its army out
+    # is below push_until supply, then home to rebuild (deviation 351, Steven 2026-12-16:
+    # "跟我打+满人口自己推"; his 2v4 ended at 200/200, every tank sieged at home)
+    push_supply: float = Field(default=190.0, ge=0.0, le=200.0)
+    push_until: float = Field(default=60.0, ge=0.0)
 
 
 class TeammateStep(_Strict):
@@ -2396,6 +2401,11 @@ class TeammateTerranConfig(_Strict):
     # from the front and from the tank takes it out of siege mode to go there
     siege_spot_radius: float = Field(default=2.5, gt=0.0)
     unsiege_at: float = Field(default=16.0, gt=0.0)
+    # while it is out with the army (a join or a push; deviation 351) this many tanks stay at
+    # the front (the ones that were; for a lost one the tank nearest the front); the rest go
+    # along, sieging where an enemy on the ground is in range and out of siege mode once none
+    # is within unsiege_at
+    home_tanks: int = Field(default=4, ge=0)
 
 
 class TeammateConfig(_Strict):

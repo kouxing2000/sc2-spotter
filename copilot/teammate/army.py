@@ -31,10 +31,11 @@ low_hp_retreat, unseen_fire) gets real fights:
            tanks the copilot sieged at home, never came within arrive_radius, and nothing told
            it where the rest was
   gather   else: idle army to the rally (the natural, toward the map center)
-  hold     (the teammate as defender, `hold`; deviation 332) it never attacks on its own: it
-           attacks only while `join` (the ally's army is out and winning, copilot/teammate/
-           teammate.py), toward the enemy base nearest the ally's army, with attack_min_supply
-           or more, and comes back to the rally once `join` ends
+  hold     (the teammate as defender, `hold`; deviation 332) it attacks only while `join`
+           (the ally's army is out and winning, copilot/teammate/teammate.py), toward the enemy
+           base nearest the ally's army, or while `push` (near max supply, `pushing`; deviation
+           351, Steven 2026-12-16: "跟我打+满人口自己推"), with attack_min_supply or more, and
+           comes back to the rally once neither holds. Defending a base still comes first
 
 Orders go to every army unit when the plan changes (a new phase or target); otherwise only to
 idle units, so a unit the copilot is micro-managing in a fight is not taken back every look.
@@ -199,6 +200,17 @@ def count_mix(
     return have
 
 
+def pushing(
+    was: bool, supply_used: float, army_supply: float, push_supply: float, push_until: float
+) -> bool:
+    """(the defender; deviation 351) Whether it attacks on its own: from push_supply of supply
+    used (near max: Steven's 2v4 of 2026-12-16 ended at 200/200 with 47 tanks trained and every
+    one sieged at home) until its army out is below push_until supply (home to rebuild)."""
+    if was:
+        return army_supply >= push_until
+    return supply_used >= push_supply and army_supply >= push_until
+
+
 class ArmyBrain:
     def __init__(self, cfg: ArmyConfig) -> None:
         self.cfg = cfg
@@ -210,6 +222,7 @@ class ArmyBrain:
         self.attacks = 0
         self.retreats = 0
         self.defends = 0
+        self.why_out = ""  # (hold) why it attacks: "with the ally" or "push near max"
 
     def decide(
         self,
@@ -225,6 +238,7 @@ class ArmyBrain:
         hunt: Sequence[Point] = (),
         hold: bool = False,
         join: bool = False,
+        push: bool = False,
     ) -> Plan:
         """What the army does now. `targets`: where the enemy may be (known town halls first,
         then the enemy starts); `ally_army`: the ally's army's center when it is out;
@@ -278,11 +292,14 @@ class ArmyBrain:
         ready = supply >= c.attack_supply or (
             c.attack_time_s is not None and t >= c.attack_time_s and supply >= c.attack_min_supply
         )
-        if hold:  # the defender: only with the ally's winning army (deviation 332)
-            ready = join and supply >= c.attack_min_supply
-            if self.phase == "attack" and not join:
-                self.phase, self.target = "gather", None
-                return self._plan("attack", rally, "gather", "back to hold: the ally went home")
+        if hold:  # the defender: with the ally's winning army (deviation 332), or near max (351)
+            ready = (join or push) and supply >= c.attack_min_supply
+            if self.phase == "attack" and not (join or push):
+                why = "the ally went home" if self.why_out == "with the ally" else "rebuild"
+                self.phase, self.target, self.why_out = "gather", None, ""
+                return self._plan("attack", rally, "gather", f"back to hold: {why}")
+            if join or push:
+                self.why_out = "with the ally" if join else "push near max"
         if self.phase == "gather" and ready and targets:
             self.phase, self.since = "attack", t
             self.target = self._pick(targets, ally_army or here)
@@ -300,6 +317,8 @@ class ArmyBrain:
                         return self._plan("attack", rally, "gather", "nothing left to attack")
                     self.target = self._pick(rest, here)
                 why = f"army supply {supply:.0f}"
+                if hold:
+                    why = f"{self.why_out}, {why}"
                 if not buildings and not self._unvisited(targets):
                     why = "looking for their other bases"
                 return self._plan("attack", self.target, "attack", why)

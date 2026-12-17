@@ -460,6 +460,46 @@ def test_a_defender_attacks_only_with_the_allys_winning_army() -> None:
     assert brain.decide(18.0, big, near, [HOME], RALLY, [ENEMY], hold=True).phase == "defend"
 
 
+def test_a_defender_pushes_on_its_own_near_max() -> None:
+    """Deviation 351 (Steven, 2026-12-16: "跟我打+满人口自己推"): his 2v4 ended at 200/200
+    with 47 tanks, every one sieged at home. From push_supply of supply used it attacks on its
+    own, until its army out is below push_until; then home to rebuild. A threat at a base still
+    comes first, and a lost fight still sends it back (retreat)."""
+    from copilot.teammate.army import pushing
+
+    assert not pushing(False, 189, 150, 190, 60)  # not near max yet
+    assert pushing(False, 190, 150, 190, 60)
+    assert not pushing(False, 195, 40, 190, 60)  # near max on workers alone: no army to push
+    assert pushing(True, 150, 61, 190, 60)  # once out, it stays out as supply drops
+    assert not pushing(True, 150, 59, 190, 60)  # below push_until: home
+    cfg = ArmyConfig(attack_supply=10, attack_time_s=None, attack_min_supply=6, regroup_s=5)
+    brain = ArmyBrain(cfg)
+    big = army(20)
+    go = brain.decide(10.0, big, [], [HOME], RALLY, [ENEMY], hold=True, push=True)
+    assert (go.phase, go.target) == ("attack", ENEMY) and "push near max" in go.reason
+    near = [Seen((22.0, 22.0), 100.0)]  # a threat at its base: defend, pushing or not
+    assert brain.decide(12.0, big, near, [HOME], RALLY, [ENEMY], hold=True, push=True).phase == (
+        "defend"
+    )
+    again = brain.decide(14.0, big, [], [HOME], RALLY, [ENEMY], hold=True, push=True)
+    assert again.phase == "attack"
+    there = army(4, (98.0, 98.0))  # losing at the target: back, the regroup, then out again
+    strong = [Seen((100.0, 100.0), 1000.0)]  # 400 < retreat_below 0.6 of 1000
+    lost = brain.decide(16.0, there, strong, [HOME], RALLY, [ENEMY], hold=True, push=True)
+    assert lost.phase == "retreat"
+    assert brain.decide(18.0, big, [], [HOME], RALLY, [ENEMY], hold=True, push=True).phase == (
+        "retreat"
+    )
+    out = brain.decide(22.0, big, [], [HOME], RALLY, [ENEMY], hold=True, push=True)
+    assert out.phase == "attack"
+    home = brain.decide(24.0, big, [], [HOME], RALLY, [ENEMY], hold=True, push=False)
+    assert (home.phase, home.target) == ("gather", RALLY) and "rebuild" in home.reason
+    joined = brain.decide(
+        26.0, big, [], [HOME], RALLY, [ENEMY], [], (90.0, 90.0), hold=True, join=True
+    )
+    assert joined.phase == "attack" and "with the ally" in joined.reason
+
+
 def test_building_spots_that_keep_failing_are_left_out() -> None:
     """Steven's 2v3 game (2026-12-16, runs/20261216-105245): from 9:20 on, the 24 nearest
     depot spots all failed (CantBuildLocationInvalid) every 6 s, and the teammate sat at

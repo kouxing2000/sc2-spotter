@@ -640,6 +640,11 @@ def terran_data() -> Any:
         (UnitTypeId.REFINERY.value, "Refinery", [data_pb2.Structure]),
         (UnitTypeId.SCV.value, "SCV", [data_pb2.Mechanical]),
         (UnitTypeId.MINERALFIELD.value, "MineralField", [data_pb2.Structure]),
+        (UnitTypeId.SIEGETANK.value, "SiegeTank", [data_pb2.Armored]),
+        (UnitTypeId.SIEGETANKSIEGED.value, "SiegeTankSieged", [data_pb2.Armored]),
+        (UnitTypeId.MARINE.value, "Marine", [data_pb2.Biological]),
+        (UnitTypeId.ZERGLING.value, "Zergling", [data_pb2.Biological]),
+        (UnitTypeId.HATCHERY.value, "Hatchery", [data_pb2.Structure]),
     ):
         proto = data_pb2.UnitTypeData(unit_id=unit_id, name=name, attributes=attributes)
         data.units[unit_id] = UnitTypeData(data, proto)  # type: ignore[arg-type]
@@ -666,10 +671,11 @@ class Base:
 
         self.next_tag += 1
         field = kind == UnitTypeId.MINERALFIELD
+        alliance = fields.pop("alliance", raw_pb2.Neutral if field else raw_pb2.Ally)
         proto = raw_pb2.Unit(
             tag=self.next_tag,
             unit_type=kind.value,
-            alliance=raw_pb2.Neutral if field else raw_pb2.Ally,
+            alliance=alliance,
             pos=common_pb2.Point(x=x, y=y),
             build_progress=1.0,
             mineral_contents=900 if field else 0,
@@ -679,7 +685,7 @@ class Base:
         self.bot.all_units.append(unit)  # a field too: an order's target (the sink looks there)
         if field:
             self.bot.mineral_field.append(unit)  # type: ignore[attr-defined]
-        if not field:
+        if alliance == raw_pb2.Ally:
             self.mate.tags = self.mate.tags | {unit.tag}
         return unit
 
@@ -821,3 +827,158 @@ def test_a_rally_on_a_field_mined_out_is_set_again() -> None:
     b.step(4.0)
     b.mate._rally(b.bot, [main])
     assert b.sent()[-1] == (main.tag, rally, natural.tag)
+
+
+# ---------------------------------------------------------------- its attacks (deviation 351)
+
+
+class Front(Base):
+    """A Terran teammate at (30, 30) with tanks and marines, Steven's army at an enemy base."""
+
+    def __init__(self, tanks: int = 6) -> None:
+        super().__init__()
+        bot: Any = self.bot
+        bot.game_info = SimpleNamespace(map_center=Point2((64.0, 64.0)))
+        bot.enemy_start_locations = [Point2((110.0, 110.0))]
+        supply = {UnitTypeId.SIEGETANK: 3, UnitTypeId.SIEGETANKSIEGED: 3}
+        bot.calculate_supply_cost = lambda kind: supply.get(kind, 1)
+        bot.calculate_unit_value = lambda kind: SimpleNamespace(minerals=100, vespene=0)
+        self.hall = self.add(UnitTypeId.COMMANDCENTER, 30.0, 30.0)
+        self.tanks = [self.add(UnitTypeId.SIEGETANK, 36.0 + i, 40.0) for i in range(tanks)]
+        # 12 marines and 2 tanks out: 18 supply, attack_min_supply 16 (a join attacks)
+        self.marines = [self.add(UnitTypeId.MARINE, 40.0, 36.0 + i * 0.5) for i in range(12)]
+        self.steven: list[Unit] = []
+        self.enemy: list[Unit] = []
+
+    def steven_at_their_base(self) -> None:
+        """His 10 marines at an enemy hatchery with 2 zerglings: out and winning (a join)."""
+        self.steven = [
+            self.add(UnitTypeId.MARINE, 100.0 + i * 0.5, 100.0, alliance=raw_pb2.Self)
+            for i in range(10)
+        ]
+        self.enemy = [
+            self.add(UnitTypeId.HATCHERY, 104.0, 100.0, alliance=raw_pb2.Enemy),
+            self.add(UnitTypeId.ZERGLING, 103.0, 101.0, alliance=raw_pb2.Enemy),
+            self.add(UnitTypeId.ZERGLING, 103.0, 99.0, alliance=raw_pb2.Enemy),
+        ]
+
+    def look(self, t: float) -> list[tuple[int, AbilityId, Any]]:
+        """One army look: (unit, ability, target point) of what went out."""
+        bot: Any = self.bot
+        mine = self.mine()
+        theirs = [u for u in bot.all_units if u.alliance == raw_pb2.Enemy]
+        bot.enemy_units = [u for u in theirs if not u.is_structure]
+        bot.enemy_structures = [u for u in theirs if u.is_structure]
+        ours = [u for u in bot.all_units if u.alliance == raw_pb2.Self]
+        bot.units = [u for u in ours if not u.is_structure]
+        bot.townhalls = [u for u in ours if u.type_id == UnitTypeId.COMMANDCENTER]
+        before = len(bot.done)
+        self.step(t)
+        self.mate._army(bot, t, mine)
+        return [
+            (c.unit.tag, c.ability, (c.target.x, c.target.y) if hasattr(c.target, "x") else None)
+            for c in bot.done[before:]
+        ]
+
+
+def test_with_a_join_its_tanks_go_out_but_the_home_ones() -> None:
+    """Steven's 2v4 of 2026-12-16 (runs/20261216-194747): 47 tanks trained, every one sieged at
+    home; only marines joined his attacks. Now while it joins, all tanks but terran.home_tanks
+    (the oldest) go out with the army, attack-moving to the target; when the join ends they come
+    back to their spots at the front. The home tanks are the ones nearest the front, and stay
+    the same ones (the game reuses tags: new tanks may have lower ones)."""
+    f = Front(tanks=6)
+    assert f.mate.cfg.terran.home_tanks == 4
+    f.look(0.0)  # at home: every tank to its spot at the front, no attack
+    assert not f.mate.out
+    f.steven_at_their_base()
+    sent = f.look(2.0)
+    assert f.mate.joined and f.mate.out and f.mate.plan is not None
+    target = f.mate.plan.target
+    assert f.mate.plan.phase == "attack" and target is not None
+    field = {u.tag for u in f.tanks[4:]}
+    assert f.mate.home_tank_tags == {u.tag for u in f.tanks[:4]}
+    attacks = {
+        tag for tag, ability, at in sent if ability == AbilityId.ATTACK_ATTACK and at == target
+    }
+    assert field <= attacks and not attacks & f.mate.home_tank_tags
+    assert {u.tag for u in f.marines} <= attacks
+    assert f.mate.stats["tanks_out"] == 1 and f.mate.stats["tank_moves_out"] == 2
+    for u in f.steven:  # his army went home: the join ends, the tanks come back
+        f.bot.all_units.remove(u)
+    sent = f.look(4.0)
+    assert not f.mate.joined and not f.mate.out and f.mate.stats["tanks_home"] == 1
+    assert not any(tag in field and ability == AbilityId.ATTACK_ATTACK for tag, ability, _ in sent)
+    assert any(tag in field and ability == AbilityId.MOVE_MOVE for tag, ability, _ in sent)
+    home = f.mate.home_tank_tags
+    f.next_tag = 0  # a new tank with a lower tag than all: not a home tank
+    f.add(UnitTypeId.SIEGETANK, 80.0, 80.0)
+    f.look(6.0)
+    assert f.mate.home_tank_tags == home
+    f.bot.all_units.remove(f.tanks[0])  # a home tank lost: the nearest of the rest instead
+    f.look(8.0)
+    assert f.mate.home_tank_tags == (home - {f.tanks[0].tag}) | {f.tanks[4].tag}
+
+
+def test_tanks_out_siege_where_enemies_are_in_range() -> None:
+    """Out with the army a tank sieges where an enemy on the ground (a unit or a building) is
+    within SIEGE_RANGE; sieged, it leaves siege mode once none is within terran.unsiege_at;
+    otherwise it attack-moves with the army, sent again only once it stops coming nearer."""
+    from copilot.teammate.teammate import TANK_REORDER_S
+
+    f = Front(tanks=0)
+    target = (100.0, 100.0)
+    rolling = f.add(UnitTypeId.SIEGETANK, 50.0, 50.0)
+    in_range = f.add(UnitTypeId.SIEGETANK, 88.0, 100.0)
+    sieged_busy = f.add(UnitTypeId.SIEGETANKSIEGED, 90.0, 96.0)
+    sieged_clear = f.add(UnitTypeId.SIEGETANKSIEGED, 60.0, 60.0)
+    ground = [(100.0, 100.0)]  # 12 from in_range, 10.8 from sieged_busy
+    f.step(10.0)
+    f.mate._field_tanks(10.0, [rolling, in_range, sieged_busy, sieged_clear], target, ground)
+    got = {c.unit.tag: c.ability for c in f.bot.done}
+    assert got == {
+        rolling.tag: AbilityId.ATTACK_ATTACK,
+        in_range.tag: AbilityId.SIEGEMODE_SIEGEMODE,
+        sieged_clear.tag: AbilityId.UNSIEGE_UNSIEGE,
+    }
+    assert f.mate.stats["tank_sieges_out"] == 1 and f.mate.stats["tank_unsieges_out"] == 1
+    f.step(10.0 + TANK_REORDER_S)  # rolling on, coming nearer: its attack-move not again
+    f.bot.all_units.remove(rolling)
+    rolling = f.add(UnitTypeId.SIEGETANK, 56.0, 56.0)
+    f.mate._field_tanks(10.0 + TANK_REORDER_S, [rolling], target, ground)
+    assert len(f.bot.done) == 4  # a new tag: a new tank, its first order
+    f.step(11.0 + 2 * TANK_REORDER_S)
+    f.mate._field_tanks(11.0 + 2 * TANK_REORDER_S, [rolling], target, ground)
+    assert len(f.bot.done) == 5  # stuck there TANK_REORDER_S: again
+
+
+def test_near_max_it_pushes_with_everything_but_the_home_tanks() -> None:
+    """From army.push_supply of supply used it attacks on its own (no join), tanks out but the
+    home ones; once its army out is below army.push_until it comes home to rebuild."""
+    f = Front(tanks=6)
+    a = f.mate.cfg.army
+    assert (a.push_supply, a.push_until) == (190.0, 60.0)
+    f.mate.economy = economy(supply_used=150)
+    f.look(0.0)
+    assert not f.mate.pushing and not f.mate.out
+    for i in range(20):  # 32 marines and 2 tanks out: 38 supply, below push_until
+        f.marines.append(f.add(UnitTypeId.MARINE, 42.0, 36.0 + i * 0.5))
+    f.mate.economy = economy(supply_used=191)
+    f.look(2.0)
+    assert not f.mate.pushing  # near max but its army out is below push_until
+    for i in range(30):
+        f.marines.append(f.add(UnitTypeId.MARINE, 44.0, 36.0 + i * 0.5))
+    sent = f.look(4.0)
+    assert f.mate.pushing and f.mate.out and not f.mate.joined
+    assert f.mate.plan is not None and "push near max" in f.mate.plan.reason
+    out = {tag for tag, ability, _ in sent if ability == AbilityId.ATTACK_ATTACK}
+    assert {u.tag for u in f.tanks[4:]} <= out and not out & f.mate.home_tank_tags
+    assert f.mate.stats["pushes"] == 1
+    assert f.mate.status_text().startswith("MATE: attack (push) |")
+    assert f.events[-1][0] == "teammate_tanks_out"
+    assert any(kind == "teammate_push" and e["pushing"] for kind, e in f.events)
+    for u in f.marines[:40]:  # most of its army lost: below push_until, home
+        f.bot.all_units.remove(u)
+    f.look(6.0)
+    assert not f.mate.pushing and not f.mate.out and f.mate.stats["push_ends"] == 1
+    assert f.mate.status_text().startswith("MATE: gather")

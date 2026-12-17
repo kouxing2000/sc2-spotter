@@ -58,7 +58,7 @@ from copilot.lease.models import Command
 from copilot.snapshot import ObservedCommand, ObservedError
 from copilot.team_maps import LEND_ABOVE, bank_marker
 from copilot.teammate import plan as P
-from copilot.teammate.army import ArmyBrain, Plan, Seen, army_orders, center
+from copilot.teammate.army import ArmyBrain, Plan, Seen, army_orders, center, pushing
 from copilot.teammate.bank import Bank, allowance
 from copilot.teammate.kit import ADDON_OFFSET, KITS, PROTOSS, TERRAN, Kit
 from copilot.teams import ALLY, TOWNHALLS, enemy_starts, free_bases
@@ -103,6 +103,7 @@ AIR_IGNORED = frozenset({"OVERLORD", "OVERLORDTRANSPORT", "OVERSEER", "OBSERVER"
 TANKS = frozenset({UnitTypeId.SIEGETANK, UnitTypeId.SIEGETANKSIEGED})
 SIEGE_RANGE = 13.0
 JOIN_NEAR = 20.0  # Steven's army this near an enemy building or army: at it (join)
+HOME_BASE = 6.0  # a base of the map this near a town hall of ours or Steven's: not hunted
 
 # a Terran building's half size (its center to its edge); a production building's add-on
 # makes it 2 wider on the right (kit.ADDON_OFFSET)
@@ -238,6 +239,9 @@ class Teammate:
         self.bunkered: dict[int, set[int]] = {}  # bunker tag -> the marines sent into it
         self.air_seen = False
         self.joined = False  # (a defender) with Steven's attack now
+        self.pushing = False  # (a defender) attacking on its own near max supply (deviation 351)
+        self.out = False  # (a defender) its army out: a join or a push, the brain attacking
+        self.home_tank_tags: frozenset[int] = frozenset()  # tanks kept at the front when out
         self.hold: Point | None = None  # (a defender) the front: tanks siege around it
         # a tank's last order: ((ability, point), when); with a move, (its gap to the point,
         # when the tank last came TANK_PROGRESS nearer)
@@ -1438,35 +1442,53 @@ class Teammate:
         ]
         if not army:
             return
-        # a defender's tanks hold the front (_tanks); the rest takes the brain's orders
-        tanks = [u for u in army if u.type_id in TANKS] if self.defends else []
-        movers = [u for u in army if u.type_id not in TANKS] if self.defends else army
-        moving = {u.tag for u in movers}
-        ours = []
+        # a defender's tanks hold the front (_tanks); out with the army (a join or a push,
+        # deviation 351) all but home_tanks go along (_field_tanks). The rest takes the brain's
+        # orders
+        tanks = sorted((u for u in army if u.type_id in TANKS), key=lambda u: u.tag)
+        tanks = tanks if self.defends else []
+        rally = self._rally_point(bot, mine)
+        home = self._home_tanks(tanks, rally)
+        field = [u for u in tanks if u.tag not in self.home_tank_tags]
+        others = [u for u in army if u.type_id not in TANKS] if self.defends else army
+        if self.defends:
+            self._push(bot, others + field)
+        steven_out, steven_army = self._steven_out(bot)
+        join = self._join(bot, steven_out, steven_army, enemies) if self.defends else False
+        movers = others + (field if join or self.pushing else [])
+        idle: dict[int, bool] = {}
         for u in army:
             here = _p(u)
             last = self.last_pos.get(u.tag)
-            idle = last is not None and _gap(last, here) < STILL
+            idle[u.tag] = last is not None and _gap(last, here) < STILL
             self.last_pos[u.tag] = here
-            if u.tag in moving:
-                value = self._value(bot, u.type_id)
-                ours.append(Seen(here, value, bot.calculate_supply_cost(u.type_id), idle))
+        ours = [  # in the order of movers: the orders index them
+            Seen(
+                _p(u),
+                self._value(bot, u.type_id),
+                bot.calculate_supply_cost(u.type_id),
+                idle[u.tag],
+            )
+            for u in movers
+        ]
         alive = {u.tag for u in army}
         self.last_pos = {k: v for k, v in self.last_pos.items() if k in alive}
         homes = [_p(u) for u in mine if u.is_structure and u.type_id.name in TOWNHALLS]
         steven_homes = [_p(h) for h in bot.townhalls]
-        steven_out = [
-            Seen(_p(u), self._value(bot, u.type_id))
-            for u in bot.units
-            if not u.is_structure
-            and u.type_id.name not in workers
-            and all(_gap(_p(u), h) > ALLY_OUT for h in steven_homes)
-        ]
-        steven_army = center(steven_out) if len(steven_out) >= 3 else None
         known = [_p(s) for s in bot.enemy_structures if s.type_id.name in TOWNHALLS]
         targets = known + [(p.x, p.y) for p in enemy_starts(bot)]
-        rally = self._rally_point(bot, mine)
-        join = self._join(bot, steven_out, steven_army, enemies) if self.defends else False
+        # every known enemy building and the map's other bases, as the simulated player's:
+        # where an attack goes on once the targets are looked at (without them a push at the
+        # end of scenario teammate_attack went home and out again every look, 2026-12-16)
+        buildings = [
+            _p(s) for s in bot.enemy_structures if not s.type_id.name.startswith("CREEPTUMOR")
+        ]
+        taken = [*homes, *steven_homes]
+        hunt = [
+            (float(b.x), float(b.y))
+            for b in getattr(bot, "expansion_locations_list", [])
+            if all(_gap((float(b.x), float(b.y)), h) > HOME_BASE for h in taken)
+        ]
         plan = self.brain.decide(
             t,
             ours,
@@ -1476,8 +1498,11 @@ class Teammate:
             targets,
             steven_homes,
             steven_army,
+            buildings,
+            hunt,
             hold=self.defends,
             join=join,
+            push=self.pushing,
         )
         if self.plan is None or (plan.phase, plan.target) != (self.plan.phase, self.plan.target):
             self._emit(
@@ -1495,9 +1520,87 @@ class Teammate:
                 else Command.move_to(order.target)
             )
             for i in order.units:
-                self._issue(movers[i].tag, command, f"army:{plan.phase}")
-        if tanks:
+                if movers[i].type_id not in TANKS:  # tanks: _field_tanks
+                    self._issue(movers[i].tag, command, f"army:{plan.phase}")
+        out = bool(field) and plan.phase == "attack" and plan.target is not None
+        if out != self.out:
+            self.stats["tanks_out" if out else "tanks_home"] += 1
+            self._emit("teammate_tanks_out", out=out, field=len(field), home=len(home))
+        self.out = out
+        if out and plan.target is not None:
+            ground = [
+                _p(e)
+                for e in [*bot.enemy_units, *bot.enemy_structures]
+                if not e.is_flying and e.type_id.name not in SKIP_GROUND
+            ]
+            self._tanks(t, mine, home, plan, rally)
+            self._field_tanks(t, field, plan.target, ground)
+        elif tanks:
             self._tanks(t, mine, tanks, plan, rally)
+        alive = {u.tag for u in tanks}
+        self.tank_orders = {k: v for k, v in self.tank_orders.items() if k in alive}
+        self.tank_progress = {k: v for k, v in self.tank_progress.items() if k in alive}
+
+    def _home_tanks(self, tanks: list[Any], front: Point) -> list[Any]:
+        """The tanks that stay at the front when it is out (terran.home_tanks): the ones that
+        were, and in place of a lost one the tank nearest the front. Not by tag: the game reuses
+        tags, and the 12 tanks made in scenario teammate_attack took the home tanks' places."""
+        n = self.cfg.terran.home_tanks
+        home = [u for u in tanks if u.tag in self.home_tank_tags][:n]
+        rest = sorted(
+            (u for u in tanks if u.tag not in self.home_tank_tags), key=lambda u: _gap(_p(u), front)
+        )
+        home += rest[: n - len(home)]
+        self.home_tank_tags = frozenset(u.tag for u in home)
+        return sorted(home, key=lambda u: u.tag)
+
+    def _steven_out(self, bot: Any) -> tuple[list[Seen], Point | None]:
+        """Steven's army out of his bases (beyond ALLY_OUT of his town halls), and its center
+        once 3 or more units are out."""
+        workers = {"SCV", "PROBE", "DRONE", "MULE"}
+        homes = [_p(h) for h in bot.townhalls]
+        out = [
+            Seen(_p(u), self._value(bot, u.type_id))
+            for u in bot.units
+            if not u.is_structure
+            and u.type_id.name not in workers
+            and all(_gap(_p(u), h) > ALLY_OUT for h in homes)
+        ]
+        return out, (center(out) if len(out) >= 3 else None)
+
+    def _push(self, bot: Any, army: list[Any]) -> None:
+        """(a defender) Whether it attacks on its own now: near max supply (army.push_supply)
+        until its army out (all but the home tanks) is below army.push_until (deviation 351)."""
+        a, e = self.cfg.army, self.economy
+        if e is None:
+            return
+        supply = sum(bot.calculate_supply_cost(u.type_id) for u in army)
+        was = self.pushing
+        self.pushing = pushing(was, e.supply_used, supply, a.push_supply, a.push_until)
+        if self.pushing != was:
+            self.stats["pushes" if self.pushing else "push_ends"] += 1
+            self._emit(
+                "teammate_push", pushing=self.pushing, supply=e.supply_used, army=round(supply)
+            )
+
+    def _field_tanks(self, t: float, tanks: list[Any], target: Point, ground: list[Point]) -> None:
+        """(a defender, out with the army; deviation 351) Its tanks but the home ones go along:
+        one with an enemy on the ground (a unit or a building) within SIEGE_RANGE sieges where
+        it is; sieged, it leaves siege mode once none is within terran.unsiege_at; otherwise it
+        attack-moves to the target with the army."""
+        c = self.cfg.terran
+        for u in tanks:
+            here = _p(u)
+            near = min((_gap(here, g) for g in ground), default=math.inf)
+            if u.type_id == UnitTypeId.SIEGETANKSIEGED:
+                if near <= c.unsiege_at:
+                    continue
+                command = Command(AbilityId.UNSIEGE_UNSIEGE.value)
+            elif near <= SIEGE_RANGE:
+                command = Command(AbilityId.SIEGEMODE_SIEGEMODE.value)
+            else:
+                command = Command.attack_move_to(target)
+            self._tank_order(t, u, here, command, "tank_out")
 
     def _join(
         self, bot: Any, steven_out: list[Seen], steven_army: Point | None, enemies: list[Seen]
@@ -1573,32 +1676,33 @@ class Teammate:
                 command = Command.move_to(spot)
             else:
                 command = Command(AbilityId.SIEGEMODE_SIEGEMODE.value)
-            if command is None:
-                continue
-            key = (command.ability_id, command.target_point)
-            last = self.tank_orders.get(u.tag)
-            same = last is not None and last[0] == key
-            if same and command.ability_id == AbilityId.MOVE_MOVE.value and command.target_point:
-                # the game drops a move the tank already has, with no echo (S10x: our orders
-                # to its units are not in the observation): again only once it stops coming
-                # nearer (stuck, or the order lost)
-                gap = _gap(here, command.target_point)
-                best, since = self.tank_progress.get(u.tag, (gap, t))
-                if gap <= best - TANK_PROGRESS:
-                    best, since = gap, t
-                self.tank_progress[u.tag] = (best, since)
-                if t - since < TANK_REORDER_S:
-                    continue
-            elif same and last is not None and t - last[1] < TANK_REORDER_S:
-                continue
-            if self._issue(u.tag, command, "tank"):
-                self.tank_orders[u.tag] = (key, t)
-                if command.ability_id == AbilityId.MOVE_MOVE.value and command.target_point:
-                    self.tank_progress[u.tag] = (_gap(here, command.target_point), t)
-                self.stats[TANK_STATS.get(command.ability_id, "tank_moves")] += 1
-        alive = {u.tag for u in tanks}
-        self.tank_orders = {k: v for k, v in self.tank_orders.items() if k in alive}
-        self.tank_progress = {k: v for k, v in self.tank_progress.items() if k in alive}
+            if command is not None:
+                self._tank_order(t, u, here, command, "tank")
+
+    def _tank_order(self, t: float, u: Any, here: Point, command: Command, behavior: str) -> None:
+        """A tank's order, unless it has it: the game drops a move or an attack-move the tank
+        already has, with no echo (S10x: our orders to its units are not in the observation),
+        so the same one again only once the tank stops coming TANK_PROGRESS nearer for
+        TANK_REORDER_S (stuck, or the order lost); siege, unsiege again after TANK_REORDER_S."""
+        key = (command.ability_id, command.target_point)
+        last = self.tank_orders.get(u.tag)
+        same = last is not None and last[0] == key
+        if same and command.target_point:
+            gap = _gap(here, command.target_point)
+            best, since = self.tank_progress.get(u.tag, (gap, t))
+            if gap <= best - TANK_PROGRESS:
+                best, since = gap, t
+            self.tank_progress[u.tag] = (best, since)
+            if t - since < TANK_REORDER_S:
+                return
+        elif same and last is not None and t - last[1] < TANK_REORDER_S:
+            return
+        if self._issue(u.tag, command, behavior):
+            self.tank_orders[u.tag] = (key, t)
+            if command.target_point:
+                self.tank_progress[u.tag] = (_gap(here, command.target_point), t)
+            name = TANK_STATS.get(command.ability_id, "tank_moves")
+            self.stats[name if behavior == "tank" else f"{name}_out"] += 1
 
     def _rally_point(self, bot: Any, mine: list[Any]) -> Point:
         """Its newest town hall, out toward the map center by army.rally_out (a defender's
@@ -1643,6 +1747,7 @@ class Teammate:
             "race": self.kit.race,
             "role": "defend" if self.defends else "attack",
             "joined": self.joined,
+            "pushing": self.pushing,
             **({} if brief else {"stats": dict(self.stats), "ledger": self.ledger.stats.as_dict()}),
         }
 
@@ -1652,6 +1757,8 @@ class Teammate:
         if e is None:
             return f"{self.cfg.label}: starting"
         phase = self.plan.phase if self.plan else "-"
+        if self.defends and phase == "attack":  # why a defender is out (deviation 351)
+            phase += " (push)" if self.pushing else " (join)"
         return (
             f"{self.cfg.label}: {phase} | workers {e.workers} | supply {e.supply_used}/"
             f"{e.supply_cap} | bank {e.minerals}/{e.gas}"
@@ -1664,6 +1771,8 @@ TANK_PROGRESS = 1.0  # cells nearer its move's point: still on its way (no move 
 # 2v3, 2v4: a start this near Steven's or its main is no enemy's (Slowdive: neighbors 21-23
 # apart; a Computer on our side in a 2v4 seed is 40-42 off, deviation 334)
 OUR_SIDE = 35.0
+# enemy ground units a tank out with the army does not siege for (deviation 351)
+SKIP_GROUND = frozenset({"LARVA", "EGG", "BROODLING", "CREEPTUMORBURROWED", "CREEPTUMOR"})
 TANK_STATS = {
     AbilityId.SIEGEMODE_SIEGEMODE.value: "tank_sieges",
     AbilityId.UNSIEGE_UNSIEGE.value: "tank_unsieges",
