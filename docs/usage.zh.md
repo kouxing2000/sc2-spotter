@@ -71,7 +71,7 @@ uv run copilot play --race zerg --assist creep=remind,coach=off       # 铺军�
 uv run copilot play --assist army_group=3                            # 新兵编进 3 队（默认 2）
 uv run copilot builds                                                # 列出所有 build 和每个对阵的默认
 uv run copilot runs                                                  # 最近 20 局和它们的合计
-uv run copilot runs prune --dry-run                                  # 现在会删掉的旧回放和地图副本
+uv run copilot runs prune --dry-run                                  # 现在会删掉的旧回放、地图副本和测试目录
 uv run copilot screens                                               # 你的显示器和 --screen 的值
 uv run copilot play --display borderless --screen primary            # 在主显示器上用无边框窗口
 ```
@@ -206,7 +206,7 @@ uv run copilot play --mode 3v3 --teammate --ally protoss,zerg           # 队友
 - `copilot.log`：这局终端里显示过的每一行（副驾的、burnysc2 的），加上每一个出错的 traceback，每行前面是时间和游戏时间（`20:28:31.002  3:14 out | ...`），UTF-8。报问题时把这个文件和 `summary.json` 一起附上（见[问题报告模板](../.github/ISSUE_TEMPLATE/bug_report.md)）。赛后摘要最后一行是它的路径。
 - `config.snapshot.yaml`：这局用的配置。
 
-**旧回放会删掉**：每局开局、星际2打开以前删（Steven，2026-12-17；`config/default.yaml` 的 `runs`）。你自己打的局（`copilot play`、开局窗口、sandbox、drill）最新的 5 局（算上正要开的这局）留着 `replay.SC2Replay` 和组队局的地图副本（`<图>_<阵容>.SC2Map`，回放要它才打得开），更早的删掉这两种文件。测试的回放和地图副本过 24 小时删。别的都不删：文件夹、`summary.json`、`events.jsonl`、`copilot.log` 都留着。删了的话终端打一行 `[copilot] removed N old replays and M map copies (X MB)`。`uv run copilot runs prune --dry-run` 看现在会删哪些，`uv run copilot runs prune` 现在就删；在 `--config` 文件里写 `runs: {prune: false}` 就全留着。
+**旧回放会删掉**：每局开局、星际2打开以前删（Steven，2026-12-17；`config/default.yaml` 的 `runs`）。你自己打的局（`copilot play`、开局窗口、sandbox、drill）最新的 5 局（算上正要开的这局）留着 `replay.SC2Replay` 和组队局的地图副本（`<图>_<阵容>.SC2Map`，回放要它才打得开），更早的删掉这两种文件。测试的回放和地图副本过 24 小时删。这一条别的都不删：文件夹、`summary.json`、`events.jsonl`、`copilot.log` 都留着。**旧的测试目录整个删掉**（Steven，2026-12-17：“Yes, 7 days”）：`runs\` 或 `runs\spikes\` 下名字里带时间的测试目录（`scenario-storm-20261201-100000`、`spikes\s9-20261201-100000`），这个时间超过 7 天就连同里面的东西一起删（`runs.test_run_days`；0 就不删，否则最少 2）。你自己打的局从不整个删，名字里没有时间的目录（`autotest\`、`map-survey\`）也不删。不管多旧都留着的：文档引用的运行（`docs\`、顶层的 `*.md` 和 `config\`：完整的时间、单独的时间如 `-093227`、一个范围、带 `*` 的名字），套件最新的 40 次运行（它读这些的墙钟时间来分组），还有正要开的这局。每局开局最多花半秒，先删最旧的，剩下的留给下一局；`uv run copilot runs prune` 一次全删。删了的话终端打一行 `[copilot] removed N old replays and M map copies (X MB), and K test runs older than 7 days (Y MB)`。`uv run copilot runs prune --dry-run` 看现在会删哪些，以及每种原因留下了多少个旧目录，`uv run copilot runs prune` 现在就删；在 `--config` 文件里写 `runs: {prune: false}` 就全留着。
 
 ### `!bug` 标记以后怎么找
 

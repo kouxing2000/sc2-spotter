@@ -1,6 +1,7 @@
 """Old replays and map copies out of runs/ as each game starts (deviation 360; Steven,
-2026-12-17: "第二天就可以删掉", "留最近 5 个回放以及对应的地图"): copilot/telemetry/prune.py, the
-runner's call before SC2 starts, `copilot runs prune [--dry-run]` and the `runs` config."""
+2026-12-17: "第二天就可以删掉", "留最近 5 个回放以及对应的地图"), and old test runs whole (deviation
+361; "Yes, 7 days"): copilot/telemetry/prune.py, the runner's call before SC2 starts, `copilot
+runs prune [--dry-run]` and the `runs` config."""
 
 from __future__ import annotations
 
@@ -21,7 +22,23 @@ from copilot import runner
 from copilot.config import with_overrides
 from copilot.telemetry import prune as prune_module
 from copilot.telemetry.log import MemoryTelemetry
-from copilot.telemetry.prune import STATE_NAME, at_launch, is_person_run, prune
+from copilot.telemetry.prune import (
+    CITED,
+    CITED_GLOB,
+    CITED_RANGE,
+    CITED_TIME,
+    CURRENT,
+    LINK,
+    NO_DOCS,
+    STATE_NAME,
+    SUITE,
+    SUITE_RUNS_READ,
+    Cites,
+    at_launch,
+    is_person_run,
+    prune,
+)
+from scenarios import changed
 
 NOW = time.time()
 DAY = 24 * 3600.0
@@ -418,3 +435,328 @@ def test_the_runs_config() -> None:
         with_overrides(config(), {"runs": {"keep_replays": -1}})
     with pytest.raises(ValidationError):
         with_overrides(config(), {"runs": {"test_replay_hours": 0.5}})
+
+
+# ---------------------------------------------------------------- test runs whole (deviation 361)
+# Steven, 2026-12-17: "why we keep so many runs"; "Yes, 7 days" to "Delete test runs older than
+# 7 days, keeping the ones the docs cite?"
+
+DAY9 = stamp(NOW - 9 * DAY)[:8]  # a day more than a week ago, whatever the time now
+OLD_RUN = f"{DAY9}-100000"  # a time on it
+WEEK_T = stamp(NOW - 3 * DAY)  # under the 7 days
+
+
+def docs(checkout: Path, text: str = "", name: str = "progress.md") -> Path:
+    """The checkout's docs/ (without one, nothing goes whole)."""
+    path = checkout / "docs" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def week(root: Path, **kwargs: Any) -> Any:
+    return prune(root, 5, 24, days=7, now=NOW, **kwargs)
+
+
+def test_old_test_runs_go_whole_the_rest_stay(tmp_path: Path) -> None:
+    root = tmp_path / "runs"
+    docs(tmp_path)
+    old = [
+        put(root / f"scenario-storm-{OLD_RUN}" / "sub"),
+        put(root / f"simtest-terran-{DAY9}-110000-2"),
+        put(root / f"suite-lean-{DAY9}-120000", ("table.txt",)),  # no summary.json
+        put(root / f"integrate-{DAY9}-130000", ("merge.log",)),
+        put(root / "spikes" / f"s9-{DAY9}-140000"),
+    ]
+    stay = [
+        put(root / f"scenario-storm-{WEEK_T}", EVIDENCE),  # 3 days: under the week
+        put(root / OLD_RUN, EVIDENCE),  # your games: never whole
+        put(root / f"sandbox-{OLD_RUN}", EVIDENCE),
+        put(root / f"drill-banelings-{OLD_RUN}", EVIDENCE),
+        put(root / "map-survey", ("Flat64.json",)),  # no time in the name
+        put(root / "autotest" / OLD_RUN / f"game1-{OLD_RUN}", EVIDENCE),  # not directly in runs/
+        put(root / "spikes" / "s10ad-launch-20261201" / "made", ("x.txt",)),  # no full time
+        put(root / f"suite-value-{DAY9}-merged", EVIDENCE),
+    ]
+    (root / "spikes" / f"seedcheck-{OLD_RUN}.json").write_text("{}", encoding="utf-8")
+    (root / f"crash-{OLD_RUN}.log").write_text("x", encoding="utf-8")
+    done = week(root)
+    assert [p for p in old if p.exists()] == []
+    assert not (root / f"scenario-storm-{OLD_RUN}").exists()
+    assert all(p.is_dir() for p in stay)
+    assert (root / "spikes" / f"seedcheck-{OLD_RUN}.json").is_file()
+    assert (root / f"crash-{OLD_RUN}.log").is_file()
+    folders = done.folders
+    assert (folders.removed, folders.failed, folders.left, folders.kept) == (5, 0, 0, {})
+    assert folders.recent == 1 and folders.size > 0 and folders.days == 7
+    assert done.line().startswith("removed 0 old replays and 0 map copies (0.0 MB), and 5 test ")
+    assert " runs older than 7 days (0.0 MB)" in done.line() and done.line().isascii()
+    record = done.record()
+    assert (record["folders"], record["folders_failed"], record["folders_left"]) == (5, 0, 0)
+    assert prune(root, 5, 24, now=NOW).folders.removed == 0  # days 0 (the default): off
+
+
+def test_the_runs_the_docs_cite_stay(tmp_path: Path) -> None:
+    """A full time, a time alone, a range, a name with * or …; in docs/ at any depth (.md, a
+    spike's .py), a top-level .md and config/*.yaml. `scenario-*` names a kind: keeps nothing."""
+    root = tmp_path / "runs"
+    day = DAY9
+    docs(
+        tmp_path,
+        f"evidence `runs/scenario-air_focus-{day}-092917`; the same (`-093227`) and `111510`.\n"
+        f"`runs/scenario-restart-{day}-125406` … `125434`\n"
+        f"`runs/spikes/s10b-control-{day}-192257` 到 `-192924`\n"
+        f"`runs/scenario-together-p-air-{day}-1009*` 到 `-1015*`\n"
+        f"`runs\\spikes\\r1-restart-*`; `runs/simtest-protoss-{day}-…`\n"
+        "**bold** and **scenario**: not cites\n",
+    )
+    docs(tmp_path, f'"""Run on runs/spikes/s11a-x-{day}-150000."""', "spikes-2v2/s11a.py")
+    (tmp_path / "README.md").write_text(f"`simtest-zerg-{day}-160000`", encoding="utf-8")
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "default.yaml").write_text(
+        f"# runs/suite-nightly-{day}-170000\n", encoding="utf-8"
+    )
+    cited = {
+        f"scenario-air_focus-{day}-092917": CITED,
+        f"scenario-air_focus-{day}-092917-2": CITED,
+        f"simtest-zerg-{day}-160000": CITED,
+        f"suite-nightly-{day}-170000": CITED,
+        f"spikes/s11a-x-{day}-150000": CITED,
+        f"scenario-air_focus-{day}-093227": CITED_TIME,
+        f"scenario-banelings-{day}-111510": CITED_TIME,
+        f"scenario-restart-{day}-125425": CITED_RANGE,
+        f"spikes/s10b-control-{day}-192456": CITED_RANGE,
+        f"scenario-together-p-air-{day}-101230": CITED_RANGE,
+        f"spikes/r1-restart-api-{day}-112436": CITED_GLOB,
+        f"simtest-protoss-{day}-080000": CITED_GLOB,
+    }
+    gone = [
+        f"scenario-restart-{day}-125435",  # one second after the range
+        f"scenario-together-p-air-{day}-101600",
+        f"scenario-air_focus-{day}-092918",
+        f"simtest-protoss-{stamp(NOW - 10 * DAY)}",  # another day
+        f"bold-{day}-100000",
+    ]
+    for name in [*cited, *gone]:
+        put(root / name, EVIDENCE)
+    done = week(root)
+    assert {n for n in cited if not (root / n).is_dir()} == set()
+    assert {n for n in gone if (root / n).exists()} == set()
+    kept = done.folders.kept
+    assert kept == {
+        CITED: 5,
+        CITED_TIME: 2,
+        CITED_RANGE: 3,
+        CITED_GLOB: 2,
+    }
+    assert done.folders.removed == len(gone) and done.folders.sources == 4
+
+
+def test_a_cite_with_a_star_that_names_a_kind_keeps_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`runs/scenario-*` or `simtest-terran-*` describe the folders, not evidence: more than
+    GLOB_CAP folders and no day in it. One with a day keeps however many it names."""
+    monkeypatch.setattr(prune_module, "GLOB_CAP", 3)
+    root = tmp_path / "runs"
+    docs(tmp_path, f"`runs/scenario-*/scenario.json`; `runs/simtest-terran-{DAY9}-*`")
+    for i in range(4):
+        put(root / f"scenario-storm-{DAY9}-10000{i}", EVIDENCE)
+        put(root / f"simtest-terran-{DAY9}-10000{i}", EVIDENCE)
+    done = week(root)
+    assert done.folders.broad == ["scenario-"]
+    assert done.folders.kept == {CITED_GLOB: 4} and done.folders.removed == 4
+    assert all((root / f"simtest-terran-{DAY9}-10000{i}").is_dir() for i in range(4))
+
+
+def test_read_cites_finds_each_kind() -> None:
+    cites = Cites()
+    cites.read(
+        "a `runs/20261216-134841`, `x-20261201-010203-2`；（-114053）、`112337` 和 "
+        "`20261216-125406` … `125434`, `s10b-20261213-192257` 到 `-192924`, "
+        "`p-air-20261216-1009*` 到 `-1015*`, `r1-restart-*`, `simtest-protoss-20261215-…`, "
+        "not 1234567, not 20261216-1234567, not 999999 (no such time), **bold** **x**".encode()
+    )
+    assert cites.stamps == {
+        "20261216-134841",
+        "20261201-010203",
+        "20261216-125406",
+        "20261213-192257",
+    }
+    assert cites.times == {"114053", "112337", "125434", "192924"}
+    assert cites.ranges == {
+        ("20261216-125406", "20261216-125434"),
+        ("20261213-192257", "20261213-192924"),
+        ("20261216-100900", "20261216-101599"),
+    }
+    assert cites.prefixes == {"p-air-20261216-1009", "r1-restart-", "simtest-protoss-20261215-"}
+
+
+def test_no_docs_beside_runs_nothing_goes_whole(tmp_path: Path) -> None:
+    """runs/ somewhere without the checkout's docs/: no cites to keep by, so nothing."""
+    root = tmp_path / "runs"
+    put(root / f"scenario-storm-{OLD_RUN}")
+    done = week(root)
+    assert (root / f"scenario-storm-{OLD_RUN}").is_dir()
+    assert done.folders.kept == {NO_DOCS: 1} and done.folders.removed == 0
+
+
+def test_the_suite_runs_whose_wall_times_the_suite_reads_stay(tmp_path: Path) -> None:
+    """scenarios/changed.py load_walls reads the newest HISTORY suite runs with a summary.json
+    (each item's wall time, to even the streams): kept whatever their age."""
+    assert SUITE_RUNS_READ == changed.HISTORY
+    root = tmp_path / "runs"
+    docs(tmp_path)
+    names = [f"suite-lean-{stamp(NOW - (9 + i / 10) * DAY)}" for i in range(SUITE_RUNS_READ + 3)]
+    for name in names:
+        put(root / name, ("summary.json",))
+    put(root / f"suite-lean-{stamp(NOW - 8 * DAY)}", ("table.txt",))  # no summary: not read
+    done = week(root)
+    assert done.folders.kept == {SUITE: SUITE_RUNS_READ} and done.folders.removed == 4
+    assert {p.name for p in root.iterdir() if p.is_dir()} == set(names[:SUITE_RUNS_READ])
+
+
+def test_never_the_game_starting_nor_a_link(tmp_path: Path) -> None:
+    root = tmp_path / "runs"
+    docs(tmp_path)
+    holder = put(root / f"autotest-{OLD_RUN}")  # the game starting is in it
+    current = put(holder / "game1")
+    outside = put(tmp_path / "StarCraft II" / "Maps" / "Teams")
+    linked = put(root / f"scenario-linked-{OLD_RUN}", EVIDENCE)
+    try:
+        if sys.platform == "win32":
+            import _winapi
+
+            _winapi.CreateJunction(str(outside), str(linked / "maps"))
+            _winapi.CreateJunction(str(outside), str(root / f"scenario-junction-{OLD_RUN}"))
+        else:
+            (linked / "maps").symlink_to(outside, target_is_directory=True)
+            (root / f"scenario-junction-{OLD_RUN}").symlink_to(outside, target_is_directory=True)
+    except OSError as e:
+        pytest.skip(f"no link here: {e}")
+    done = week(root, current=current)
+    assert (current / "replay.SC2Replay").is_file()
+    assert (outside / "Flat64_2v2.SC2Map").is_file() and (linked / "maps").exists()
+    assert (root / f"scenario-junction-{OLD_RUN}").exists()
+    assert done.folders.kept == {CURRENT: 1, LINK: 2} and done.folders.removed == 0
+
+
+def test_a_run_that_fails_part_way_is_counted_and_tried_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "runs"
+    docs(tmp_path)
+    put(root / f"scenario-a-{OLD_RUN}")
+    put(root / f"scenario-b-{OLD_RUN}")
+    real_remove = os.remove
+
+    def remove(path: Any) -> None:
+        if "scenario-a" in str(path) and str(path).endswith("summary.json"):
+            raise PermissionError(13, "in use", str(path))
+        real_remove(path)
+
+    monkeypatch.setattr(prune_module.os, "remove", remove)
+    done = week(root)
+    assert (done.folders.removed, done.folders.failed) == (1, 1)
+    assert (root / f"scenario-a-{OLD_RUN}" / "summary.json").is_file()
+    assert not (root / f"scenario-b-{OLD_RUN}").exists()
+    assert done.line().endswith("; 1 could not be deleted") and done.failures == 1
+    monkeypatch.setattr(prune_module.os, "remove", real_remove)
+    assert week(root).folders.removed == 1 and not (root / f"scenario-a-{OLD_RUN}").exists()
+
+
+def test_the_days_never_go_under_two(tmp_path: Path) -> None:
+    """Other sessions' tests run at the same time: a run under 2 days old never goes whole."""
+    root = tmp_path / "runs"
+    docs(tmp_path)
+    put(root / f"scenario-a-{stamp(NOW - 1.5 * DAY)}", EVIDENCE)
+    put(root / f"scenario-b-{stamp(NOW - 2.5 * DAY)}", EVIDENCE)
+    done = prune(root, 5, 24, days=0.5, now=NOW)
+    assert done.folders.days == 2 and done.folders.removed == 1
+    assert (root / f"scenario-a-{stamp(NOW - 1.5 * DAY)}").is_dir()
+
+
+def test_a_dry_run_counts_the_runs_and_not_their_replays_again(tmp_path: Path) -> None:
+    root = tmp_path / "runs"
+    docs(tmp_path)
+    put(root / f"scenario-a-{OLD_RUN}")  # goes whole: its replay not counted as one of the rest
+    put(root / f"scenario-b-{WEEK_T}")  # its replay goes (over 24 hours), the folder stays
+    before = left(root)
+    dry = week(root, dry_run=True)
+    assert left(root) == before and not (root / STATE_NAME).exists()
+    assert (dry.folders.removed, dry.tests.replays) == (1, 1)
+    assert dry.line().startswith("would remove 1 old replays and 1 map copies (0.0 MB), and 1 ")
+    real = week(root)
+    assert (real.folders.removed, real.folders.size, real.tests) == (
+        dry.folders.removed,
+        dry.folders.size,
+        dry.tests,
+    )
+    assert left(root) == {f"scenario-b-{WEEK_T}/{f}" for f in EVIDENCE}
+
+
+def test_a_games_start_stops_after_its_time_the_oldest_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """LAUNCH_BUDGET_S: the folders not reached wait for the next start; the oldest go first."""
+    root = tmp_path / "runs"
+    docs(tmp_path)
+    names = [f"scenario-a-{DAY9}-10000{i}" for i in range(6)]
+    for name in reversed(names):
+        put(root / name, EVIDENCE)
+    clock = [0.0]
+
+    def tick() -> float:  # each look at the clock: a tenth of a second later
+        clock[0] += 0.1
+        return clock[0]
+
+    monkeypatch.setattr(prune_module.time, "perf_counter", tick)
+    monkeypatch.setattr(prune_module, "LAUNCH_BUDGET_S", 0.35)
+    telemetry = MemoryTelemetry()
+    current = put(root / f"scenario-now-{NEW_T}", EVIDENCE, at=NOW)
+    done = at_launch(config().runs, root, current, telemetry)
+    assert done is not None and 0 < done.folders.removed < 6
+    removed = done.folders.removed
+    assert sorted(p.name for p in root.iterdir() if p.name in names) == names[removed:]
+    out = capsys.readouterr().out
+    assert f", and {removed} test runs older than 7 days (0.0 MB)" in out
+    assert f"; {6 - removed} more old test runs at the next start" in out
+    (event,) = telemetry.of("runs_pruned")
+    assert (event["folders"], event["folders_left"]) == (removed, 6 - removed)
+    monkeypatch.setattr(prune_module, "LAUNCH_BUDGET_S", 100.0)
+    again = at_launch(config().runs, root, current, telemetry)
+    assert again is not None and again.folders.removed == 6 - removed
+
+
+def test_copilot_runs_prune_says_why_old_runs_stay(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "runs"
+    docs(tmp_path, f"`runs/scenario-a-{OLD_RUN}`, `-110000`, `runs/scenario-*`")
+    put(root / f"scenario-a-{OLD_RUN}", EVIDENCE)
+    put(root / f"scenario-b-{DAY9}-110000", EVIDENCE)
+    put(root / f"scenario-c-{DAY9}-120000", EVIDENCE)
+    put(root / f"scenario-d-{WEEK_T}", EVIDENCE)
+    monkeypatch.setattr(runner, "RUNS_DIR", root)
+    monkeypatch.setattr(prune_module, "GLOB_CAP", 2)
+    assert cli.main(["runs", "prune", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert ", and 1 test runs older than 7 days (0.0 MB) in " in out
+    assert "not your games): 1 under 7 days, kept; 3 older" in out
+    assert "older than 7 days: 1 would go (0.0 MB); kept: cited by full time 1, " in out
+    assert "cited by time alone 1" in out
+    assert "cites read from 1 files in docs\\, *.md and config\\; naming a kind, not runs: " in out
+    assert out.isascii() and (root / f"scenario-c-{DAY9}-120000").is_dir()
+    assert cli.main(["runs", "prune"]) == 0
+    assert "and 1 test runs older than 7 days" in capsys.readouterr().out
+    assert not (root / f"scenario-c-{DAY9}-120000").exists()
+
+
+def test_the_test_run_days_config() -> None:
+    assert config().runs.test_run_days == 7
+    for days in (0, 2, 30):
+        runs = with_overrides(config(), {"runs": {"test_run_days": days}}).runs
+        assert runs.test_run_days == days
+    for days in (1, 1.9, -1):
+        with pytest.raises(ValidationError):
+            with_overrides(config(), {"runs": {"test_run_days": days}})

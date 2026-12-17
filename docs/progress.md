@@ -13438,3 +13438,42 @@ Steven 2026-12-17：“回放没有那么重要，我觉得第二天就可以删
 - **守则 7**：这是整理 `runs\` 的杂事，不是游戏里的行为，不发指令、不在 `on_step` 里跑，所以没有场景，也没有画面上的标注和标签；配置项（带默认值）和单测有。`config/changed.yaml`：`copilot/telemetry/prune.py` 和 `runs` 这一节都算 `smoke`（每局开局都跑它）。
 - **测试**：`tests/test_prune.py` 20 个：哪些目录算你的局（`runner.new_run_dir` 的前缀）；最新 5 个、`-N`、不看文件新旧、正要开的局算一个而且不碰、`keep_replays: 0`、测试开局时你的 5 个都留；`!restart` 的地图副本隔两层照样留；24 小时规则任意深度、扩展名大小写、别的文件和文件夹不删、最少 1 小时、嵌套的当前目录不碰；dry run 不删不写；根目录名、联接点不跟、删不掉的跳过；做完的目录不再打开、删不掉的目录下次再看；`at_launch` 的一行和事件、关掉、出错不挡游戏；runner 在星际2 启动前清；`copilot runs prune [--dry-run]`；配置校验。`tests/conftest.py` 加了一道：测试里 `prune` 的根是这个 checkout 自己的 `runs\` 就直接失败。`tests/test_command_line.py` 的 runs 选项表加了 `--dry-run` 和 `action`。
 - **检查**：`ruff check`、`ruff format --check`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 全部 2986 个过（119 秒，当时没有星际2在跑）。没有开星际2，主 checkout 的 `runs\` 只做了只读的 dry run。
+
+## 测试目录过 7 天整个删，文档引用的留着（2026-12-17；偏差 361）
+
+偏差 360 只删回放和地图副本。Steven 接着问：“why we keep so many runs”。当时主 checkout 的 `runs\` 有 1.1 GB：scenario 目录 3,377 个、simtest 885 个、suite 275 个、`runs\spikes\` 下 173 个，他自己的局 44 个（14 MB）；从来没有东西删测试目录。问他“Delete test runs older than 7 days, keeping the ones the docs cite?”，他答：“Yes, 7 days”。
+
+- **规则**（`copilot/telemetry/prune.py`，配置 `runs.test_run_days`）：
+  - **范围**：`runs\` 或 `runs\spikes\` 下直接的文件夹，名字里有 `YYYYMMDD-HHMMSS` 时间（年份 20xx，月日时分秒合法），而且不是你的局（偏差 360 的 `PERSON_RUN`：纯时间名、`sandbox-`、`drill-`）。名字里的时间（有几个取最新的）超过 `test_run_days` 天，就连里面的东西整个删。
+  - 名字里没有时间的从不删：`autotest\`、`map-survey\`、`map-survey-1v1\`、`image-cache\`、`scratch\`、`suite-value-20261126-merged\`，还有 `index.jsonl`、`prune-state.json`、`start-last.json` 这些文件（文件本来就不算）。更深的目录（`autotest\<时间>\game1-<时间>`）不算测试目录。你的局从不整个删，只按偏差 360 删回放。
+  - **最少 2 天**（配置校验，代码里也取 2 以上）：别的会话的测试同时在跑。0：这条规则关掉。
+- **留着的**（不管多旧）：
+  - **文档引用的**：读 checkout 的 `docs\` 下所有文本文件（任意深度：`.md`、`.py`、`.yaml`、`.txt`、`.ps1`，所以 `docs\2v2-spikes\*.py` 的说明也算）、顶层的 `*.md`（README.md、README.zh.md 等）、`config\*.yaml`。四种写法：
+    - 完整时间：`scenario-air_focus-20261217-092917`、`runs/20261216-134841`。按时间比，前缀不比（`-2` 那种同一秒的第二个也留）。
+    - 单独的时间：`-093227`、`（-114053）`，还有不带横线的 `` `111510` ``、`094245、172623`（文档里也这么写）。意思是“附近那个完整引用同一天同一类的另一次”；判断“附近”容易漏，所以任何一天、任何一类、这个时间的运行都留。多留只是多占地方，漏了就丢证据。
+    - 范围：`` `runs/scenario-restart-20261216-125406` … `125434` ``、`` `s10b-control-20261213-192257` 到 `-192924` ``、`` `…-p-air-20261216-1009*` 到 `-1015*` ``：中间的运行文档没一个个写，也留。范围词是 `…`、`...`、`–`、`—`、`~`、`到`、`至`，只认同一天以内。文档里现在有 5 个。
+    - 带 `*` 或 `…` 的名字：`runs\spikes\r1-restart-*`、`runs/suite-lean-20261127-*`、`runs/simtest-protoss-20261215-…`。名字要以 `-`、`_` 结尾或者带日期。像 `scenario-*`、`simtest-terran-*`、`suite-*` 这种是在说一类目录，不是证据：没有日期又对上 100 个以上（`GLOB_CAP`）的不算。
+    - 读法：字节里的数字都换成 0 再用 `bytes.find` 找，82 个文件 3.4 MB 约 40 毫秒（正则表达式要 0.2–0.5 秒）。
+    - `runs\` 旁边没有 `docs\`（不是 checkout），或者有文档读不了：这次一个测试目录都不删。
+  - **代码读回去的**：grep 了 `copilot\`、`scenarios\`、`spikes\`、`docs\2v2-spikes\`（还有 `docs\reinforce-spikes\`、`docs\restart-spikes\`）里所有读 `runs\` 的地方：
+    - `scenarios/changed.py` 的 `load_walls`（`copilot suite` 和 `--changed` 用它按每项上次的墙钟时间分组）：读最新的 `HISTORY`（40）个带 `summary.json` 的 `suite-*<时间>`，这个 checkout 的和主 checkout 的。这 40 个留着（`SUITE_RUNS_READ`，测试检查它等于 `HISTORY`）。
+    - `runs\index.jsonl`（`copilot runs`、logcheck 和 reinforce 场景读最后一行）、`map-survey\`（`copilot maps survey`）、`start-last.json`、`start-gui.log`、`image-cache\`、`copilot-icon.ico`：名字里没有时间，不在范围里。
+    - `scenarios/integrate.py` 读临时 worktree 的 `runs\suite-*`，就在套件跑完的时候；`docs/2v2-spikes/s10ac_start_loc.py` 读主 checkout 的 `runs\2026*`（你的局，不整个删）；logcheck、reinforce、pinned_starts 只读这一局自己的目录。
+    - 给一个运行目录重算的脚本（`s10y_sim_starts.py`、`s10z_sim_starts.py`、`s10aa_far_detail.py`、`s10aa_far_mining.py`、`s10ac_start_loc.py --annotate`、`s11a_surrender_replay.py`、`s11a_table.py`、`s11a_trigger.py`、`r1_table.py`）：用过的目录文档都引了（完整时间，或 `r1-restart-*`、`s11a-surrender-*`），按引用留。没有场景或 simtest 读以前的运行当基准。
+    - `copilot\` 等代码注释里的引用不读：每局要多读 350 个文件、约 70 毫秒。代码注释比文档多的只有笼统的 `runs/spikes/s9-*`、`runs/spike-group-fl-*`；S9 的证据 `docs/spike-results.md` 按完整时间引了，那几次留着，S9 其余的扫描运行会删。
+  - **正要开的这局**和它所在的目录；目录本身是链接或联接点，或者里面任何地方有链接：整个留着，不跟进去。
+- **安全**：只删 `runs\` 和 `runs\spikes\` 下直接的文件夹，先把整个目录读一遍（有链接就不动），再删文件、再从最深的删文件夹；删到一半出错（文件被占用）就停，剩下的留着，计数，下一局再试；别的开局先删了的不算。根目录不叫 `runs` 照样报错；`tests/conftest.py` 拦着测试删这个 checkout 的 `runs\` 那道照旧。
+- **开局的时间**：`at_launch` 给这条规则 `LAUNCH_BUDGET_S` = 0.5 秒（从列目录、读文档算起），按名字里的时间先删最旧的，超时剩下的留给下一局；`copilot runs prune` 不限时。先删目录，再跑偏差 360 的回放规则，删掉的目录它不再打开（dry run 也跳过，不重复算回放）；`prune-state.json` 里删掉的目录下次写的时候自然没了。
+  - 量过：把主 checkout 的 `runs\`（1.1 GB）、`docs\`、`config\` 和顶层 `*.md` 复制到临时目录，在副本上真删。积压的时候每次开局这条规则 0.52 秒，删 325–355 个（27–57 MB），整个清理 0.64–0.67 秒；三次以后手动 `copilot runs prune` 3.5 秒删完剩下的 1,891 个。删完以后每次开局一共 0.16 秒（这条规则 0.065 秒，主要是列目录和读文档；回放规则单独 0.093 秒，没变）。
+  - 所以合并以后在主 checkout 手动跑一次 `uv run copilot runs prune`（约 5 秒），不然积压的 2,897 个要大约 9 次开局才删完。
+- **消息**：那一行加上 `, and K test runs older than 7 days (Y MB)`，没删完加 `; N more old test runs at the next start`，删不掉的文件和目录合在 `; M could not be deleted` 里。`runs_pruned` 事件加 `folders`、`folders_mb`、`folders_failed`、`folders_left`。`copilot runs prune --dry-run` 多几行：7 天以内的个数、更早的个数，会删几个、多少 MB，每种原因留了几个旧的（完整时间、单独的时间、范围、带 `*`、套件读的、正要开的、有链接、没有文档），删不掉的和留给下一局的，读了几个文档、哪些带 `*` 的引用算一类，这条规则花的时间。退出码：有删不掉的文件或目录就是 1。
+- **配置**（`config/default.yaml` 的 `runs`，注释里有 Steven 的问题和回答）：`test_run_days: 7`。0 关掉；0 到 2 之间配置报错。
+- **主 checkout 的 dry run**（2026-12-17 下午，只读，`prune(..., days=7, dry_run=True, full=True)`，`prune-state.json` 没动）：
+  - 会删 2,897 个测试目录，342.8 MB；另外回放规则 61 个回放 0.7 MB（60 个在 7 天以内的测试目录里，1 个在 `autotest\` 下）。
+  - 测试目录 4,737 个：7 天以内 1,466 个（留着）；更早的 3,271 个，留 374 个：完整时间引用的 301 个、单独时间引用的 43 个（每一个都在有完整引用的那天）、带 `*` 引用的 30 个（`suite-lean-20261127-*` 21、`bisect-*` 6、`spike-group-*`、`suite-groupcheck-*`、`suite-valuecheck-*` 各 1），范围 0 个（5 个范围都在 4 天以内），代码读的 0 个（最新的 40 个套件运行都在 7 天以内）。
+  - `runs\spikes\`：173 个里 85 个超过 7 天，删 64 个（没被引用的 S9 43 个、S8 20 个、S4 1 个），留 21 个。
+  - 算一类、不算引用的：`scenario-*`、`simtest-*`、`simtest-terran-*`、`suite-*`。读了 82 个文档文件。
+  - 副本上删完以后 `runs\` 是 648 MB。
+- **守则 7**：这是整理 `runs\` 的杂事，不是游戏里的行为，不发指令、不在 `on_step` 里跑，所以没有场景，也没有画面上的标注和标签；配置项（带默认值）和单测有。`config/changed.yaml` 里 `prune.py` 和 `runs` 一节本来就是 `smoke`，只改了注释。
+- **测试**：`tests/test_prune.py` 加了 13 个（共 33 个）：旧测试目录整个删，7 天以内的、你的局（纯时间、sandbox、drill）、没时间的、`autotest\` 下更深的、文件都不动；文档里四种引用各自留（`docs\` 下的 `.md` 和 `.py`、README、`config\*.yaml`），差一秒、另一天的照删；`scenario-*` 超过上限不算、带日期的不受上限；`Cites.read` 每种写法；没有 `docs\` 不删；套件读的 40 个留着（`SUITE_RUNS_READ == HISTORY`）；正要开的局所在的目录、里面有联接点的、本身是联接点的都不动；删到一半失败计数、下次再删；最少 2 天；dry run 不删不写、不重复算回放；开局超时剩下的留到下一局、先删最旧的、那一行和事件；`copilot runs prune [--dry-run]` 的几行；配置校验。
+- **检查**：`ruff check`、`ruff format --check`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 全部 2999 个过（128 秒，当时没有星际2在跑）。没有开星际2；主 checkout 的 `runs\` 只做了只读的 dry run，真删只在临时目录的副本上。

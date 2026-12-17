@@ -5,7 +5,8 @@ for scenarios, each with events.jsonl, replay.SC2Replay, config.snapshot.yaml, s
 and copilot.log (the console's lines and every traceback: copilot/telemetry/runlog.py). Each
 game also adds a line to runs/index.jsonl (`copilot runs`: copilot/telemetry/runs.py). As each
 launch opens its first game's folder, before SC2 starts, old replays and map copies go from
-runs/ (runs.prune; copilot/telemetry/prune.py, deviation 360).
+runs/ (runs.prune; copilot/telemetry/prune.py, deviation 360), and test runs older than a week
+whole, for at most half a second (deviation 361).
 
 How SC2 opens (copilot/display.py): a person's game (`interactive`: play, the sandbox, the drill)
 as game.display_mode says, on the monitor game.screen names (copilot/screens.py), and the
@@ -494,8 +495,8 @@ def _run_locked(request: GameRequest) -> GameOutcome:
     first = session.open_game()
     if first is None:  # a test out of time starts no further game
         return session.done[-1]
-    # old replays and map copies out of runs/, before SC2 starts (deviation 360); this game's
-    # folder never touched
+    # old replays and map copies out of runs/, and old test runs whole, before SC2 starts
+    # (deviations 360, 361); this game's folder never touched
     prune.at_launch(cfg.runs, RUNS_DIR, first.run_dir, first.telemetry)
     display = for_game(cfg, request.interactive)  # unattended: windowed, nothing said
     screen = screen_for_game(cfg, request.interactive, display.mode)  # unattended: nothing sent

@@ -2173,8 +2173,8 @@ class LimitsConfig(_Strict):
 
 class RunsConfig(_Strict):
     """Old replays and map copies out of runs/ as each game starts (deviation 360; Steven,
-    2026-12-17: "第二天就可以删掉", "留最近 5 个回放以及对应的地图"; copilot/telemetry/prune.py).
-    Only *.SC2Replay and *.SC2Map files are deleted."""
+    2026-12-17: "第二天就可以删掉", "留最近 5 个回放以及对应的地图"; copilot/telemetry/prune.py),
+    and old test runs whole (deviation 361): only their folders, never yours."""
 
     # false: games leave runs/ alone (`copilot runs prune` still prunes when you run it)
     prune: bool = True
@@ -2184,6 +2184,17 @@ class RunsConfig(_Strict):
     # everything else under runs/ (tests, spikes): a replay or map copy older than this goes;
     # at least an hour, since other sessions' tests run at the same time
     test_replay_hours: float = Field(default=24.0, ge=1.0)
+    # test runs whole (deviation 361; Steven, 2026-12-17: "Yes, 7 days"): a time-named folder in
+    # runs/ or runs/spikes/ that is not your game goes once its time is this many days ago,
+    # unless the docs cite it or the code reads it; 0: never; else at least 2 (others' runs)
+    test_run_days: float = Field(default=7.0, ge=0.0)
+
+    @field_validator("test_run_days")
+    @classmethod
+    def _test_run_days(cls, v: float) -> float:
+        if 0 < v < 2:
+            raise ValueError("test_run_days: 0 (off) or at least 2 (other sessions' runs)")
+        return v
 
 
 ReinforceMode = Literal["off", "remind", "auto"]
