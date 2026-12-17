@@ -23,11 +23,13 @@ from copilot.config import TEAM_SIDES, TEAMMATE_MODES, Config, TeammateConfig, l
 from copilot.map_preview import player_table as player_table_at
 from copilot.map_preview import start_points
 from copilot.team_maps import (
+    ARMY_SCRIPT,
     FAR_EXTRA_STARTS,
     FAR_STARTS_MARKER,
     PAIR_NEAR,
     PLACE_CALL,
     TEAMS,
+    WORKERS_SCRIPT,
     far_side_starts,
     make_team_map,
     place_funcs,
@@ -241,15 +243,34 @@ def test_make_a_2v3_map(tmp_path: Path) -> None:
 
 def test_a_2v3_map_made_before_the_far_starts_is_refused(tmp_path: Path) -> None:
     """Deviation 349: a 2v3 or 2v4 map made before has start locations on both sides, so a
-    Computer may start on ours: map_problem says to make it again."""
+    Computer may start on ours; deviation 350: before that, player 2's campaign AI sent the
+    teammate's idle SCVs across the map. map_problem says to make it again."""
     made = tmp_path / "Teams" / "Slowdive_2v4.SC2Map"
     script = team_script(MELEE_SCRIPT, ((1, 2), (3, 4, 5, 6)), "2v4", True, SLOWDIVE)
-    mpq.write(made, {"MapScript.galaxy": script.replace(FAR_STARTS_MARKER, "").encode()})
-    problem = teams.map_problem("2v4", made.stem, made, teammate=True)
-    assert problem is not None and "made before 2026-12-16 (deviation 349)" in problem
-    assert "`copilot maps make-team Slowdive 2v4`" in problem
+    for marker in (FAR_STARTS_MARKER, WORKERS_SCRIPT):
+        mpq.write(made, {"MapScript.galaxy": script.replace(marker, "").encode()})
+        problem = teams.map_problem("2v4", made.stem, made, teammate=True)
+        assert problem is not None and "(deviations 349, 350)" in problem
+        assert "`copilot maps make-team Slowdive 2v4`" in problem
     mpq.write(made, {"MapScript.galaxy": script.encode()})
     assert teams.map_problem("2v4", made.stem, made, teammate=True) is None
+
+
+def test_the_campaign_ai_leaves_the_teammates_workers_alone_on_a_2v4_map() -> None:
+    """Spike S10aa: player 2's campaign AI sent an idle SCV it had seen made to mine at its
+    start, across the map once place_funcs had moved player 2 (Steven's 2v4, 2026-12-16: up to
+    22 at a time). On a 2v3 or 2v4 map the army trigger takes every unit of player 2, workers
+    too; a 2v2 teammate map (player 2 not moved) keeps its workers out, as before."""
+    four = team_script(MELEE_SCRIPT, ((1, 2), (3, 4, 5, 6)), "2v4", True, SLOWDIVE)
+    lines = four.split("\r\n")
+    assert WORKERS_SCRIPT in lines and ARMY_SCRIPT in lines
+    army = lines.index("bool gt_CopilotArmy_Func (bool testConds, bool runActions) {")
+    loop = lines[army : lines.index("    return true;", army)]
+    assert "        AISetUnitScriptControlled(u, true);" in loop
+    assert not any('kind != "SCV"' in line for line in loop)
+    assert "    TriggerAddEventTimePeriodic(a, 0.5, c_timeGame);" in lines
+    two = team_script(MELEE_SCRIPT, ((1, 2), (3, 4)), "2v2", True)
+    assert WORKERS_SCRIPT not in two and 'kind != "SCV" && kind != "Probe"' in two
 
 
 class StartBot:

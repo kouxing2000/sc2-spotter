@@ -340,6 +340,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "plays Terran, fast: a held enemy roach covers the usual depot spots; macro.placement.safe "
         "on builds out of its range, off rebuilds in range and auto_cancel cancels (deviation 295)",
     ),
+    "teammate_dry": (
+        "scenarios.teammate_dry",
+        "2v4: the teammate's main mined out, idle SCVs made there: none walks across the map, "
+        "they mine at its natural (deviation 350, spike S10aa)",
+    ),
     "abandoned_depot": (
         "scenarios.abandoned_depot",
         "plays Terran, fast: a depot's SCV killed mid-build; finish_abandoned off it sits, on an "

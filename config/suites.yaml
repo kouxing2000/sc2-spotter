@@ -215,6 +215,8 @@ nightly:
         covers: [auto_supply, auto_supply.money_hold]
       - expand: scenario expand
         covers: [idle_worker, idle_worker.balance]
+      - teammate_dry: scenario teammate_dry  # 2v4: the teammate's main mined out, its idle SCVs mine at its natural, none walks across the map (2026-12-16; deviation 350)
+        covers: [teammate]
       - zerg_lowhp: scenario zerg_lowhp
         covers: [low_hp_retreat]
       - zerg_group: scenario zerg_group

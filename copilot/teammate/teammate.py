@@ -73,6 +73,13 @@ IDLE_PROBE_S = 2.0  # a probe still this long, away from minerals and buildings:
 CHECK_AT_S = 240.0  # gate GT1's look: probes and supply at 4:00
 TICK_S = 30.0  # a teammate_tick event this often (its books, for the evidence)
 TRANSFER_PAUSE_S = 15.0  # between two moves of probes from base to base
+# a worker this far from every town hall of its own walks a long way with each load (Steven's
+# 2v4 of 2026-12-16: up to 22 SCVs mined the far main's fields, 170 cells off; spike S10aa):
+# sent to the base nearest it with minerals, and not again for FAR_RESEND_S (its orders are
+# not seen; the game drops the same order again without an echo, S10x). Our side's bases on
+# Slowdive are at most 60 apart, so a worker walking between two is within 30 of one
+FAR_WORKER = 40.0
+FAR_RESEND_S = 60.0
 MAX_BUILDS_A_LOOK = 2
 # with the bank markers, a placed building's reservation is let go this many loops after it
 # shows, so the marker has surely taken its price (it is set once a loop)
@@ -192,7 +199,7 @@ class Teammate:
         self.charges: dict[tuple[int, int], Charge] = {}
         self.trains: list[Train] = []
         self.gas: dict[int, set[int]] = {}  # assimilator tag -> the probes it sent there
-        self.rallied: set[int] = set()
+        self.rallied: dict[int, int] = {}  # town hall tag -> the field its workers rally to
         self.known: set[int] = set()
         self.started = False
         self.next_macro = 0.0
@@ -204,6 +211,7 @@ class Teammate:
         self.stats: Counter[str] = Counter()
         self.last_pos: dict[int, Point] = {}
         self.still: dict[int, tuple[Point, float]] = {}
+        self.far_sent: dict[int, float] = {}  # worker tag -> when it was last sent back home
         self.main: Point | None = None  # its first nexus
         self.away: Point = (0.0, 0.0)  # from its main's minerals to the nexus (unit vector)
         self.checked = False
@@ -988,20 +996,25 @@ class Teammate:
         )
 
     def _field_near(self, bot: Any, unit: Any) -> int | None:
+        """The field nearest the hall of the town hall nearest `unit` that still has fields
+        (within FIELD_NEAR); None if none of its finished ones has. A base mined out is passed
+        over: in Steven's 2v4 of 2026-12-16 its SCVs stood idle at the dry main from 18:20
+        (deviation 350)."""
         halls = [
             u
             for u in bot.all_units
             if u.alliance == ALLY and u.type_id in self.kit.halls and u.is_ready
         ]
-        if not halls:
-            return None
-        hall = min(halls, key=lambda h: h.position.distance_to(unit.position))
-        fields = [
-            f for f in bot.mineral_field if f.position.distance_to(hall.position) <= FIELD_NEAR
-        ]
-        if not fields:
-            return None
-        return int(min(fields, key=lambda f: f.position.distance_to(hall.position)).tag)
+        fields = list(bot.mineral_field)
+        for hall in sorted(halls, key=lambda h: h.position.distance_to(unit.position)):
+            near = [f for f in fields if f.position.distance_to(hall.position) <= FIELD_NEAR]
+            if near:
+                return int(min(near, key=lambda f: f.position.distance_to(hall.position)).tag)
+        return None
+
+    @staticmethod
+    def _has_fields(bot: Any, hall: Any) -> bool:
+        return any(f.position.distance_to(hall.position) <= FIELD_NEAR for f in bot.mineral_field)
 
     # ------------------------------------------------------------ placement
 
@@ -1226,16 +1239,20 @@ class Teammate:
     # ------------------------------------------------------------ workers
 
     def _rally(self, bot: Any, nexuses: list[Any]) -> None:
+        """Each town hall's worker rally on a field of its base; again once that field is
+        mined out (a rally on a field gone leaves the new workers idle where it was), then on
+        the nearest base with minerals."""
+        alive = {int(f.tag) for f in bot.mineral_field}
         for nexus in nexuses:
-            if nexus.tag in self.rallied:
+            if self.rallied.get(nexus.tag) in alive:
                 continue
             field = self._field_near(bot, nexus)
-            if field is None:
+            if field is None or field == self.rallied.get(nexus.tag):
                 continue
             if self._issue(
                 nexus.tag, Command(AbilityId.RALLY_WORKERS.value, target_tag=field), "rally"
             ):
-                self.rallied.add(nexus.tag)
+                self.rallied[nexus.tag] = field
 
     def _workers(
         self,
@@ -1258,10 +1275,11 @@ class Teammate:
         # gas, not Steven's it may spend
         self.gas_saving = P.gas_saving(self.own_look[1], self.gas_saving)
         per_gas = P.gas_workers(self.cfg.workers_per_gas, self.gas_saving)
-        field_tag = self._field_near(bot, nexuses[0]) if nexuses else None
         for tag in assimilators:
             have = self.gas.setdefault(tag, set())
-            # back to minerals, one in sight (inside the assimilator it takes no orders)
+            # back to minerals, one in sight (inside the assimilator it takes no orders), at
+            # the base nearest it with minerals
+            field_tag = self._field_near(bot, assimilators[tag]) if len(have) > per_gas else None
             seen = [tag for tag in have if tag in self.tags]
             while len(have) > per_gas and seen and field_tag is not None:
                 extra = seen.pop()
@@ -1296,11 +1314,15 @@ class Teammate:
                 for n in nexuses
             }
             most = max(nexuses, key=lambda n: len(near[n.tag]))
-            least = min(nexuses, key=lambda n: len(near[n.tag]))
+            # to a base with minerals left (a dry one's workers go as idle ones, below)
+            dry = [n for n in nexuses if not self._has_fields(bot, n)]
+            least = min(
+                (n for n in nexuses if n not in dry), key=lambda n: len(near[n.tag]), default=most
+            )
             over = len(near[most.tag]) - self.cfg.workers_per_base
             under = self.cfg.workers_per_base - len(near[least.tag])
             moved = 0
-            field = self._field_near(bot, least)
+            field = self._field_near(bot, least) if least is not most else None
             if field is not None and over > 0 and under > 2:
                 for probe in near[most.tag][: min(over, under, 4)]:
                     if self._issue(
@@ -1308,9 +1330,18 @@ class Teammate:
                     ):
                         moved += 1
                 self.stats["transferred"] += moved
-        # idle probes (the campaign AI sends most back itself, S10b): still, and away from
-        # minerals, nexuses and assimilators
-        spots = [_p(f) for f in bot.mineral_field] + [_p(u) for u in mine if u.is_structure]
+        # idle probes: still, and away from minerals and buildings (a builder waits by its
+        # spot). Not its town halls and gas buildings: a worker still for IDLE_PROBE_S by
+        # one is idle (Steven's 2v4, 2026-12-16: the dry main's SCVs stood by its refinery).
+        # On a 2v3 or 2v4 map player 2's campaign AI no longer sends idle workers to mine
+        # (team_maps.WORKERS_SCRIPT, S10aa: it sent them to its start across the map)
+        spots = [_p(f) for f in bot.mineral_field] + [
+            _p(u)
+            for u in mine
+            if u.is_structure
+            and u.type_id not in self.kit.halls
+            and u.type_id not in self.kit.gas_types
+        ]
         for p in miners:
             here = _p(p)
             last = self.still.get(p.tag)
@@ -1328,6 +1359,30 @@ class Teammate:
         for tag in list(self.still):
             if tag not in alive:
                 del self.still[tag]
+        self._far_workers(bot, t, mine, miners)
+
+    def _far_workers(self, bot: Any, t: float, mine: list[Any], miners: list[Any]) -> None:
+        """A worker more than FAR_WORKER from every town hall of its own: back to the base
+        nearest it with minerals (spike S10aa: player 2's campaign AI sent SCVs to mine at its
+        start across the map; one it took the moment it appeared stays sent)."""
+        halls = [_p(u) for u in mine if u.type_id in self.kit.halls]
+        alive = {p.tag for p in miners}
+        self.far_sent = {k: v for k, v in self.far_sent.items() if k in alive}
+        if not halls:
+            return
+        for p in miners:
+            here = _p(p)
+            if min(_gap(here, h) for h in halls) <= FAR_WORKER:
+                continue
+            if t - self.far_sent.get(p.tag, -FAR_RESEND_S) < FAR_RESEND_S:
+                continue
+            field = self._field_near(bot, p)
+            if field is not None and self._issue(
+                p.tag, Command(AbilityId.SMART.value, target_tag=field), "far"
+            ):
+                self.far_sent[p.tag] = t
+                self.stats["far_workers"] += 1
+                self._emit("teammate_far_worker", tag=p.tag, at=[round(c, 1) for c in here])
 
     def _chrono(self, mine: list[Any], nexuses: list[Any], e: P.Economy) -> None:
         caster = next((n for n in nexuses if n.energy >= 50), None)

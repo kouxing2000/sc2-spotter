@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -623,3 +624,200 @@ def test_a_tank_on_its_way_gets_its_move_once() -> None:
     assert step(2 * TANK_REORDER_S - 0.1, 30.5) == 0  # not nearer by a cell, not for long
     assert step(2 * TANK_REORDER_S + 0.1, 30.5) == 1  # stuck TANK_REORDER_S: again
     assert step(2 * TANK_REORDER_S + 1.0, 30.5) == 0
+
+
+# ---------------------------------------------------------------- its workers (deviation 350)
+
+
+def terran_data() -> Any:
+    """burnysc2 game data for a command center, a refinery, an SCV and a mineral field."""
+    from s2clientprotocol import data_pb2
+    from sc2.game_data import UnitTypeData
+
+    data = SimpleNamespace(units={}, abilities={})
+    for unit_id, name, attributes in (
+        (UnitTypeId.COMMANDCENTER.value, "CommandCenter", [data_pb2.Structure]),
+        (UnitTypeId.REFINERY.value, "Refinery", [data_pb2.Structure]),
+        (UnitTypeId.SCV.value, "SCV", [data_pb2.Mechanical]),
+        (UnitTypeId.MINERALFIELD.value, "MineralField", [data_pb2.Structure]),
+    ):
+        proto = data_pb2.UnitTypeData(unit_id=unit_id, name=name, attributes=attributes)
+        data.units[unit_id] = UnitTypeData(data, proto)  # type: ignore[arg-type]
+    return data
+
+
+class Base:
+    """A Terran teammate (2v4) with its units in a fake bot: town halls, SCVs, fields."""
+
+    def __init__(self) -> None:
+        self.bot = FakeBot()
+        self.bot.game_data = terran_data()  # type: ignore[assignment]
+        self.bot.mineral_field = []  # type: ignore[attr-defined]
+        self.sink = BurnySink(self.bot, ally=True)  # type: ignore[arg-type]
+        allies = [{"race": "terran", "controller": "teammate"}]
+        cfg = config({"game": {"mode": "2v2", "allies": allies}})
+        self.mate = Teammate(cfg, self.sink)
+        self.events: list[tuple[str, dict[str, Any]]] = []
+        self.mate._sink_emit = lambda kind, **f: self.events.append((kind, f))
+        self.next_tag = 100
+
+    def add(self, kind: UnitTypeId, x: float, y: float, **fields: Any) -> Unit:
+        from s2clientprotocol import common_pb2
+
+        self.next_tag += 1
+        field = kind == UnitTypeId.MINERALFIELD
+        proto = raw_pb2.Unit(
+            tag=self.next_tag,
+            unit_type=kind.value,
+            alliance=raw_pb2.Neutral if field else raw_pb2.Ally,
+            pos=common_pb2.Point(x=x, y=y),
+            build_progress=1.0,
+            mineral_contents=900 if field else 0,
+            **fields,
+        )
+        unit = Unit(proto, self.bot)  # type: ignore[arg-type]
+        self.bot.all_units.append(unit)  # a field too: an order's target (the sink looks there)
+        if field:
+            self.bot.mineral_field.append(unit)  # type: ignore[attr-defined]
+        if not field:
+            self.mate.tags = self.mate.tags | {unit.tag}
+        return unit
+
+    def gone(self, field: Unit) -> None:
+        """A field mined out."""
+        self.bot.mineral_field.remove(field)  # type: ignore[attr-defined]
+        self.bot.all_units.remove(field)
+
+    def mine(self) -> list[Any]:
+        return [u for u in self.bot.all_units if u.alliance == raw_pb2.Ally]
+
+    def sent(self) -> list[tuple[int, AbilityId, int | None]]:
+        """(unit, ability, target tag) of what went to the game."""
+        return [(c.unit.tag, c.ability, getattr(c.target, "tag", None)) for c in self.bot.done]
+
+    def step(self, t: float) -> None:
+        self.sink.begin_frame()
+        self.mate._loop = round(t * 22.4)
+        self.mate._step += 1
+
+
+def test_a_dry_base_sends_its_workers_on_to_the_next_one() -> None:
+    """Steven's 2v4 of 2026-12-16: the teammate's main ran dry at 18:20 and its SCVs stood idle
+    there (the field it chose was at the nearest town hall, which had none); then player 2's
+    campaign AI walked them across the map. The field is now at the nearest town hall that has
+    one: the natural, not the dry main."""
+    b = Base()
+    main = b.add(UnitTypeId.COMMANDCENTER, 202.5, 52.5)
+    b.add(UnitTypeId.COMMANDCENTER, 201.5, 74.5)
+    near = b.add(UnitTypeId.MINERALFIELD, 201.0, 80.5)
+    b.add(UnitTypeId.MINERALFIELD, 195.0, 81.5)
+    scv = b.add(UnitTypeId.SCV, 207.7, 53.9)
+    assert b.mate._field_near(b.bot, scv) == near.tag
+    assert not b.mate._has_fields(b.bot, main)
+    for field in list(b.bot.mineral_field):  # type: ignore[attr-defined]
+        b.gone(field)
+    assert b.mate._field_near(b.bot, scv) is None  # every base dry: nowhere to go
+
+
+def test_an_idle_worker_by_its_refinery_is_idle() -> None:
+    """Its SCVs by the dry main stood still next to its refinery (S10aa's replay of Steven's
+    game): a worker still IDLE_PROBE_S by a town hall or a gas building is idle, and goes to the
+    nearest base with minerals."""
+    from copilot.teammate.teammate import IDLE_PROBE_S
+
+    b = Base()
+    b.add(UnitTypeId.COMMANDCENTER, 202.5, 52.5)
+    b.add(UnitTypeId.REFINERY, 209.5, 55.5)
+    b.add(UnitTypeId.COMMANDCENTER, 201.5, 74.5)
+    field = b.add(UnitTypeId.MINERALFIELD, 201.0, 80.5)
+    scv = b.add(UnitTypeId.SCV, 207.7, 53.9)  # 2.4 from the refinery, 5.4 from the hall
+
+    def look(t: float) -> None:
+        b.step(t)
+        mine = b.mine()
+        halls = [u for u in mine if u.type_id == UnitTypeId.COMMANDCENTER]
+        scvs = [u for u in mine if u.type_id == UnitTypeId.SCV]
+        b.mate._workers(b.bot, t, mine, scvs, halls, economy())
+
+    look(0.0)
+    assert b.sent() == []
+    look(IDLE_PROBE_S + 0.5)
+    assert b.sent() == [(scv.tag, AbilityId.SMART, field.tag)]
+    assert b.mate.stats["idle_probes"] == 1
+
+
+def test_workers_move_to_a_base_with_minerals_not_a_dry_one() -> None:
+    """Balancing the bases: the base with fewest workers that still has minerals gets them (a
+    dry one has fewest, and before nothing moved: no field there)."""
+    b = Base()
+    full = b.add(UnitTypeId.COMMANDCENTER, 160.0, 40.0)
+    b.add(UnitTypeId.MINERALFIELD, 160.0, 33.0)
+    b.add(UnitTypeId.COMMANDCENTER, 202.5, 52.5)  # dry, no workers
+    b.add(UnitTypeId.COMMANDCENTER, 180.5, 92.5)
+    third = b.add(UnitTypeId.MINERALFIELD, 180.0, 86.5)
+    for i in range(22):
+        b.add(UnitTypeId.SCV, full.position.x - 3 + i % 6, 36.0 + i // 6)
+    for i in range(5):
+        b.add(UnitTypeId.SCV, 178.0 + i, 89.0)
+    b.step(0.0)
+    mine = b.mine()
+    halls = [u for u in mine if u.type_id == UnitTypeId.COMMANDCENTER]
+    scvs = [u for u in mine if u.type_id == UnitTypeId.SCV]
+    b.mate._workers(b.bot, 0.0, mine, scvs, halls, economy())
+    moved = b.sent()
+    assert len(moved) == 4 and {target for _, _, target in moved} == {third.tag}
+    assert b.mate.stats["transferred"] == 4
+
+
+def test_a_worker_far_from_its_bases_is_sent_back() -> None:
+    """Spike S10aa: player 2's campaign AI takes an SCV idle the moment it appears and sends it
+    to mine at its start across the map. A worker more than FAR_WORKER from every town hall of
+    its own goes to the base nearest it with minerals, once per FAR_RESEND_S (its orders are not
+    seen); one walking between two bases is left alone."""
+    from copilot.teammate.teammate import FAR_RESEND_S, FAR_WORKER
+
+    b = Base()
+    b.add(UnitTypeId.COMMANDCENTER, 202.5, 52.5)  # dry
+    b.add(UnitTypeId.COMMANDCENTER, 180.5, 92.5)
+    field = b.add(UnitTypeId.MINERALFIELD, 180.0, 86.5)
+    far = b.add(UnitTypeId.SCV, 64.0, 210.0)
+    walking = b.add(UnitTypeId.SCV, 191.5, 72.5)  # between the two: 22 from each
+    assert FAR_WORKER >= 30.0
+    b.step(100.0)
+    b.mate._far_workers(b.bot, 100.0, b.mine(), [far, walking])
+    assert b.sent() == [(far.tag, AbilityId.SMART, field.tag)]
+    assert b.mate.stats["far_workers"] == 1
+    assert b.events[-1][0] == "teammate_far_worker" and b.events[-1][1]["at"] == [64.0, 210.0]
+    b.step(100.0 + FAR_RESEND_S - 1.0)
+    b.mate._far_workers(b.bot, 100.0 + FAR_RESEND_S - 1.0, b.mine(), [far, walking])
+    assert len(b.sent()) == 1  # on its way: not again
+    b.step(100.0 + FAR_RESEND_S)
+    b.mate._far_workers(b.bot, 100.0 + FAR_RESEND_S, b.mine(), [far, walking])
+    assert len(b.sent()) == 2
+
+
+def test_a_rally_on_a_field_mined_out_is_set_again() -> None:
+    """A town hall's worker rally names a field; once that field is mined out the new SCVs went
+    idle where it was. The rally moves to another field of the base, then (the base dry) to the
+    nearest base with minerals."""
+    b = Base()
+    main = b.add(UnitTypeId.COMMANDCENTER, 202.5, 52.5)
+    first = b.add(UnitTypeId.MINERALFIELD, 202.0, 46.5)
+    second = b.add(UnitTypeId.MINERALFIELD, 209.0, 52.5)
+    b.add(UnitTypeId.COMMANDCENTER, 201.5, 74.5)
+    natural = b.add(UnitTypeId.MINERALFIELD, 201.0, 80.5)
+    rally = AbilityId.RALLY_WORKERS
+    b.step(1.0)
+    b.mate._rally(b.bot, [main])
+    assert b.sent() == [(main.tag, rally, first.tag)]
+    b.step(2.0)
+    b.mate._rally(b.bot, [main])
+    assert len(b.sent()) == 1  # its field is there: nothing new
+    b.gone(first)
+    b.step(3.0)
+    b.mate._rally(b.bot, [main])
+    assert b.sent()[-1] == (main.tag, rally, second.tag)
+    b.gone(second)
+    b.step(4.0)
+    b.mate._rally(b.bot, [main])
+    assert b.sent()[-1] == (main.tag, rally, natural.tag)

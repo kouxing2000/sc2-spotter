@@ -84,6 +84,7 @@ TAGS = {
     "rule3": "ids and numbers checked against this SC2 (an investigation)",
     "unknown_ids": "unit types burnysc2 lacks do not stop the game (copilot/compat.py; xelnaga)",
     "restart": "!restart: the game again on the same SC2, a new copilot each game (deviation 347)",
+    "teammate": "the copilot plays player 2, the teammate (copilot/teammate/; deviation 350)",
 }
 
 # Deliberately in no lean item, and why (each must be a real id or feature, and not covered).
