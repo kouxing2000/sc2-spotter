@@ -162,9 +162,9 @@ You need Windows (developed and tested on Windows 10), StarCraft II (the free ve
    uv run copilot gui --shortcut   # puts "SC2 Copilot" on the desktop
    ```
 
-5. Double-click **SC2 Copilot** on the desktop. The window opens in your Windows display language (Chinese on a Chinese Windows, English otherwise); switch with 中文 | English, right of the tabs. Pick your race, the computer and a map, and press **START GAME**.
+5. Double-click **SC2 Copilot** on the desktop. The window opens in your Windows display language (Chinese on a Chinese Windows, English otherwise); switch with 中文 | English, right of the tabs. Pick your race, the computer and a map (**+ Add** adds an ally or another opponent), and press **START GAME**.
 
-![The start window in English](docs/media/start-window-en.png)
+![The start window in English: a 2v2, you and our teammate (the copilot plays it) against two computers](docs/media/start-window-en.png)
 
 For the Chinese voice, add "Chinese (Simplified)" with text-to-speech in Windows' language settings. Other install folders, voices, more maps and 2v2 maps: [docs/setup.md](docs/setup.md).
 
