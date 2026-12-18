@@ -287,6 +287,11 @@ class GameConfig(_Strict):
     # since 2026-12-17, deviation 364; copilot/runner.py Session._end). Closing SC2 ends it
     # sooner. 0: leave at once; at most 10 minutes; unattended games never wait
     end_linger_s: float = Field(default=60.0, ge=0.0, le=600.0)
+    # Windows' QuickEdit in the console window a copilot command runs in (2026-12-18, deviation
+    # 367: a click there selected text, and every print waited, the command with it): true =
+    # off while the command runs, put back when it ends (copilot/console.py; copilot/main.py
+    # main). false: put back as soon as the config is read
+    quick_edit_off: bool = True
 
     @field_validator("team_ai_builds")
     @classmethod

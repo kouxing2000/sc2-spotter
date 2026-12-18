@@ -78,6 +78,8 @@ uv run copilot play --display borderless --screen primary            # 在主显
 
 `--race random` 时 SC2 在开局那一刻给出种族，副驾这时才装上那个种族的设置和 build，终端会打印 `[copilot] random race: SC2 gave you zerg; build: pool`。
 
+在运行副驾命令的控制台窗口里点一下，副驾不会再卡住。Windows 的“快速编辑模式”（QuickEdit）下，在窗口里点一下就开始选字，选着字的时候 Windows 挡住副驾打印的每一行，副驾也就停在那里（2026-12-18 有一局就这样卡在星际2启动之前）。所以副驾的任何命令运行期间，它的窗口里快速编辑是关着的：鼠标选不了字（要复制就用窗口菜单的“编辑 → 标记”），命令结束后恢复。命令还在启动时（最开始约四分之一秒，或者 `uv` 启动的时候）点出来的选择还是会卡住：在窗口里按 Esc。`--config` 文件里写 `game.quick_edit_off: false` 就不关。开局窗口开的对局没有控制台窗口，和这个无关。
+
 ## 2v2
 
 你和一个电脑盟友，对两个电脑。

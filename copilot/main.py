@@ -66,7 +66,9 @@ scenario run under a game slot (_with_game_lock).
 
 Run as a command, everything the console shows also goes into the game's run folder as
 copilot.log, with every traceback (copilot/telemetry/runlog.py); a crash before any game
-leaves runs/crash-<time>.log.
+leaves runs/crash-<time>.log. And Windows' QuickEdit is off in its console window until it ends,
+so a click there cannot hold its prints and the command with them (copilot/console.py;
+game.quick_edit_off; deviation 367).
 """
 
 from __future__ import annotations
@@ -81,6 +83,7 @@ from typing import Any
 
 from copilot import preflight
 from copilot.build_choice import resolve_build
+from copilot.console import QuickEdit, quick_edit_off
 from copilot.exit_codes import EXIT_CONFIG_ERROR
 from scenarios import SCENARIOS
 from spikes import SPIKES
@@ -1018,6 +1021,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if argv is not None:  # a test calling main(): the console is not the copilot's to change
+        return _main(argv, None)
+    # Run as a command, every command: QuickEdit off in its console window first, before the
+    # imports and any print, back when the command ends (copilot/console.py; deviation 367)
+    with quick_edit_off() as quick_edit:
+        return _main(None, quick_edit)
+
+
+def _main(argv: list[str] | None, quick_edit: QuickEdit | None) -> int:
     from copilot.config import REPO_ROOT
     from copilot.telemetry.runlog import RUN_LOG
 
@@ -1025,8 +1037,21 @@ def main(argv: list[str] | None = None) -> int:
         RUN_LOG.install(crash_dir=REPO_ROOT / "runs")
     RUN_LOG.command = list(sys.argv[1:] if argv is None else argv)
     args = build_parser().parse_args(argv)
+    if quick_edit is not None and quick_edit.changed and not quick_edit_wanted_off(args):
+        quick_edit.restore()  # game.quick_edit_off false: the console window as it was
     command: Command = args.func
     return int(command(args))
+
+
+def quick_edit_wanted_off(args: argparse.Namespace) -> bool:
+    """game.quick_edit_off of the command's config (its --config, if it takes one); a config
+    that does not load: true (the command itself reports it)."""
+    from copilot.config import load_config
+
+    try:
+        return bool(load_config(getattr(args, "config", None)).game.quick_edit_off)
+    except Exception:
+        return True
 
 
 def _cmd_autotest(args: argparse.Namespace) -> int:

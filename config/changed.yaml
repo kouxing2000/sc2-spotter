@@ -107,6 +107,9 @@ paths:
   copilot/display.py: smoke     # how SC2's window opens
   copilot/screens.py: smoke
   copilot/sc2_window.py: smoke
+  # QuickEdit off as every command starts (deviation 367): a no-op in a suite's items (their
+  # stdin is not a console), but it runs in each
+  copilot/console.py: smoke
   copilot/autotest.py: smoke    # its game is the smoke set's auto-terran
   # the start window, maps made in code, the README tables: no suite game
   copilot/gui.py: unit
@@ -210,6 +213,7 @@ sections:
   game.screen_move: smoke
   game.screen_wait_s: smoke
   game.end_linger_s: smoke      # only a game a person plays stays open
+  game.quick_edit_off: unit     # the console window's QuickEdit (deviation 367): no game reads it
   game: core
   teammate: smoke              # the 2v2 teammate's settings (copilot/teammate/)
   lease.keep_channels: lease.keep_channels

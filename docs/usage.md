@@ -78,6 +78,8 @@ uv run copilot play --display borderless --screen primary            # borderles
 
 With `--race random`, SC2 gives you a race the moment the game starts; only then does the copilot load that race's settings and build, and the terminal prints `[copilot] random race: SC2 gave you zerg; build: pool`.
 
+A click in the console window a copilot command runs in no longer holds it up. With Windows' QuickEdit, a click there starts selecting text, and while text is selected Windows holds everything the copilot prints, and the copilot with it (on 2026-12-18 a game froze this way before StarCraft II even started). So while any copilot command runs, QuickEdit is off in its window: the mouse selects nothing (to copy text meanwhile, use the window menu's Edit > Mark), and it comes back when the command ends. A selection made while the command is still starting (its first quarter second, or while `uv` starts) still holds it: press Esc in the window. `game.quick_edit_off: false` in a `--config` file leaves QuickEdit on. The start window's games have no console window, so this does not concern them.
+
 ## 2v2
 
 You and a computer ally against two computers.

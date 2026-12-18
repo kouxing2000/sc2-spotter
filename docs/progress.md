@@ -13665,3 +13665,36 @@ Steven（看了偏差 365 以后）："我觉得其实不要主动切换 build�
   - `copilot suite lean --changed master --dry-run` 要整个 lean（`rules.py`、`config.py`、`pipeline.py`、`commands.py`、`summary.py` 是核心，78 项，约 20 分钟）。跑了 12 项（`--only`，`runs/suite-lean-20261218-085957`，313 秒）：build_pause、spend、coach、coach_steps、afford、map_bases、auto_step（`still_true` 在 rules_build.py）、protoss_build、zerg_build、sim-t-tvz211、sim-p-sentryblink、logcheck，都 PASS。除了 build_pause 那局，哪一局都没有 `build_pause` 事件（照 build 打的没被误停）。跑到一半给 `_key_path` 加了暂停时去掉 build 那一行（只在暂停中起作用），protoss_build、zerg_build 和两局 simtest 是加之前开的。
 - **检查**：`ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 全部 3037 个过（146 秒，当时没有星际2在跑）。
 - **没验证的**：真人对局里没暂停过；阈值没变，还是按 12-17 那一局定的。语音念“要换打 !build 3gateblink”听起来怎样没听过（聊天里是原文）。暂停中 `build` 摘要的完成步数停在暂停那一刻。`!army` 暂停中照样能选原 build 的兵种比例（他自己选的，就按他的）。
+
+## 控制台窗口里点一下，副驾不再卡住（2026-12-18；偏差 367）
+
+12-18 Steven 用一个 .cmd（资源管理器里双击，自己一个控制台窗口）开 `copilot play`（2v4）。窗口里点了一下，控制台进了快速编辑（QuickEdit）的选择状态，标题变成 “Select SC2 Copilot 2v4”。选着字的时候 Windows 挡住所有往这个控制台的写，副驾停在第一个 print 上，还没启动 SC2：几分钟 CPU 不动，没有 run 文件夹。游戏中点一下也会这样卡住（游戏循环里的 print 和日志行）。
+
+**改了什么**
+- `copilot/console.py`（新）：`turn_off()`、`quick_edit_off()`（上下文管理器）。stdin 的控制台：`GetStdHandle(STD_INPUT_HANDLE)`，`GetConsoleMode`，然后 `SetConsoleMode(mode & ~ENABLE_QUICK_EDIT_MODE | ENABLE_EXTENDED_FLAGS)`（0x40 清掉、0x80 加上：没有 0x80 Windows 不管 QuickEdit 那一位）。命令结束时放回原来的 mode（同样加上 0x80，不然放不回 QuickEdit），只放一次。原来就没开 QuickEdit 的（窗口自己的设置，或者同一个窗口里另一个副驾命令已经关了）不动、也不放回：谁关的谁放回，同一个窗口里先后、嵌套的命令（suite 的子进程、测试开的子进程）不会把窗口留在关着的状态。不是 Windows、stdin 不是控制台（管道、文件、NUL：`GetConsoleMode` 失败）、kernel32 拿不到、任何一个调用失败：什么都不改，不抛异常。kernel32 用自己的 `WinDLL` 实例设参数类型，不影响别的模块。
+- **放在哪**：`copilot/main.py` 的 `main()`，作为命令运行（argv 是 None，`copilot ...` 和 `python -m copilot.main ...` 都是）时，**所有命令**，第一件事：在 import 配置（约 1.4 秒）和任何 print 之前，`with` 包住整个命令（`_main`），Ctrl+C、出错、`SystemExit` 也放回。测试调用 `main(argv)` 不碰控制台（和 `RUN_LOG.install` 同一个判断）。
+  - 为什么不放 `_with_game_lock`（游戏命令共用的入口）：它只管 play、autotest、simtest 和带名字的 scenario。suite、integrate 的父进程自己往控制台打进度（子进程的输出进文件），被点一下一样会停住、等不到子进程的结果；spike 也开 SC2；keytest 正是你点鼠标的时候在打字；从控制台开的 `copilot gui` 也打字。另外 `_with_game_lock` 要等配置读完才跑，放 main 开头能早约 2 秒关掉，12-18 那次正是启动时点的。短命令（runs、screens、preflight）关一下、一两秒后放回，没有坏处。
+- **配置** `game.quick_edit_off`（默认 true；`config/default.yaml`、`GameConfig`）：false 时一读到配置就放回（`main` 的 `quick_edit_wanted_off`，用命令自己的 `--config`，没有就用默认配置；读不了当 true，配置错由命令自己报）。所以 false 时开头约 2 秒还是关的：要在读配置之前关，才挡得住启动时的点击。只有真的关掉了 QuickEdit 才去读配置，没有控制台的进程（开局窗口的对局、suite 的每一项）不多读一次。
+- `config/changed.yaml`：`copilot/console.py: smoke`（每个命令开始都跑，suite 的子进程里是空操作）；`game.quick_edit_off: unit`（没有对局读它）。
+- 守则 7 的场景、屏幕标签和颜色不适用：这不是游戏里的行为，没有一局会因为它不同；suite 的每一项 stdin 是 DEVNULL，本来就是空操作。配置项和单测加了。
+- 文档：`docs/usage.md`、`docs/usage.zh.md` 的 `copilot play` 一节加一段（点一下不再卡住、怎么复制、启动那一下点的按 Esc、怎么关掉）；`docs/manual-test.md` 末尾一节（不用专门测，下次从控制台开局时顺便看）。
+
+**开局窗口（`copilot/gui.py`）不受影响**（读代码确认，gui 没改）：桌面快捷方式运行 `uvw.exe run --directory <repo> pythonw -m copilot.main gui`，pythonw 没有控制台，`GetStdHandle` 拿不到句柄，空操作。它开局用 `GameRun`：`python -m copilot.main play ...`，`stdin=subprocess.DEVNULL`，输出进 `runs/start-gui.log`，`creationflags=CREATE_NO_WINDOW`：隐藏的控制台没有窗口可点，stdin 也不是控制台，空操作（下面真机检查的 E）。只有从控制台运行 `uv run copilot gui` 时，窗口开着期间那个控制台的 QuickEdit 关着，关掉窗口后放回。
+
+**单测** `tests/test_console.py`（16 个；kernel32 是假的，不碰跑测试的真控制台）：清掉 0x40、加上 0x80、别的位不动，块结束放回原值；原 mode 没有 0x80 时两次写都加上；Ctrl+C 之后放回，只放一次；原来就关着的不动、不放回；stdin 重定向、没有 stdin 时不改；别的平台不看 kernel32；`GetStdHandle`、`GetConsoleMode`、`SetConsoleMode` 返回 0 或抛异常都不改、不抛；放回时抛异常、kernel32 加载失败不抛；`main()` 作为命令运行时命令执行期间是关的、结束后放回，命令抛异常也放回；`--config` 里 `quick_edit_off: false` 时命令开始前已经放回、不放第二次；测试调用 `main(argv)` 一个 kernel32 调用都没有；配置读不了当 true。
+
+**真机检查**（不开 SC2）：`in_console.py` 由 `start_check.py` 放进一个新的控制台窗口里跑（`CREATE_NEW_CONSOLE`，最小化、不抢焦点），结果写文件。脚本和结果在 `runs/quickedit-check-20261218-154424/`（这个 worktree 下，`runs\` 不进 git；草稿目录里也有一份），跑了两次，结果一样：
+- 新窗口原来的输入 mode 是 0x1f7（QuickEdit 0x40 开着）。A：`quick_edit_off()` 里面 0x1b7，出来 0x1f7。
+- B：真的 `copilot docs --check`（继承这个控制台），每 10 ms 看一次：进程开始后 0.22 秒变成 0x1b7，1.57 秒命令结束时回到 0x1f7，1.65 秒进程退出。
+- C：真的 `copilot builds --config keep.yaml`（`quick_edit_off: false`）：0.23 秒关，1.23 秒读到配置后放回，1.60 秒结束。
+- E：同样的 `copilot docs --check`，stdin 是 DEVNULL（像开局窗口的对局）：一直是 0x1f7。
+- D：选择已经开始以后（向本窗口发 `WM_SYSCOMMAND 0xFFF2`，就是窗口菜单的“编辑 → 标记”，和鼠标拖选同是选择状态）：`GetConsoleSelectionInfo` 显示正在选；往控制台写一行，2 秒还没写完（证实了卡住的原因）；这时关 QuickEdit，调用马上返回、mode 变成 0x1b7，但选择还在，那一行又等 3 秒还是没写出去。所以已经开始的选择救不回来，只能挡住以后的点击。
+
+**检查**：`ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 全部 3053 个过（110 秒，SC2PATH 指向空目录，当时没有星际2在跑）。没跑 suite：没有对局会变（suite 的每一项 stdin 是 DEVNULL，空操作）。
+
+**没验证的、已知问题**
+- 没用鼠标真的点过（检查里用的是窗口菜单的“标记”）。
+- 启动最开始约 0.25 秒（从 copilot.exe 开始算；`uv run` 自己启动的时间还在前面）里点出来的选择还是会卡住，要在窗口里按 Esc 或回车。
+- QuickEdit 关着时鼠标选不了字；要复制用窗口菜单的“编辑 → 标记”（这样选着时副驾一样会停，按回车或 Esc 就接着走）。命令结束后恢复。
+- 进程被强杀（任务管理器结束、`taskkill /F`）时来不及放回，那个窗口的 QuickEdit 会一直关着；cmd 回到提示符时会不会自己放回没看。窗口属性里重新勾上，或者关掉窗口重开。
+- 同一个窗口里同时跑两个副驾命令（一个还没结束就开另一个）：先关的那个结束时就放回，另一个剩下的时间不再挡点击。

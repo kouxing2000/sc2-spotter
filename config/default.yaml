@@ -51,6 +51,13 @@ game:
   # Unattended games (autotest, scenario, simtest, suite, spike) never wait. Deviations 255, 364
   # (Steven 2026-12-17: "游戏结束是不是可以停在得分画面啊不要急于结束啊"; 5 s before).
   end_linger_s: 60.0
+  # Windows' QuickEdit in the console window a copilot command runs in (deviation 367): a click
+  # in the window starts selecting text, and while text is selected Windows holds every line the
+  # copilot prints, and the copilot with it (2026-12-18: `copilot play` froze before SC2
+  # started). true: QuickEdit is off in that window while any copilot command runs and put back
+  # when it ends; copy text meanwhile with the window menu's Edit, Mark. false: put back as soon
+  # as the config is read (about 2 s after the start). The start window's games have no console.
+  quick_edit_off: true
 
 # The 2v2 teammate (docs/2v2-proposal.md; Steven 2026-12-13): the copilot plays the ally itself,
 # a Protoss on its own base, when game.allies[0].controller is teammate (`copilot play
