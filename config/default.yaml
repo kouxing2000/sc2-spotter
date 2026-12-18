@@ -1009,7 +1009,7 @@ voice:
   # rest voice only; all: every line said, as before; off: none (coach.chat_next's steps still
   # go). !status and !help answer in the chat whatever this is.
   chat: steps
-  chat_rules: [build_next, build_afford, build_behind, build_skip, build_prereq, plan]
+  chat_rules: [build_next, build_afford, build_behind, build_skip, build_switch, build_prereq, plan]  # build_switch: deviation 365
   voice_en: Samantha       # macOS, game.language en
   windows_culture_en: en-US
 coach:
@@ -1190,6 +1190,20 @@ coach:
   build_skip:
     { enabled: true, priority: 79, behind_s: 60.0, behind_passed: 1, passed_steps: 2, passed_s: 60.0,
       dependents: true, max_dependents: 3, dependents_back: true }
+  # Steven, 2026-12-17 (a 3v3, carrierturtle, but a robo, a twilight council and blink: "落后了：
+  # 星门", then "晶矿多了，先造星门" 14 times; "其实他是用的航母战术，但是我还是用了闪烁"): when
+  # you clearly go another way, the closest build of the library, said once (deviation 365).
+  # Clear: the current step is one build_skip keeps (more than its max_dependents need it), behind
+  # or passed for stuck_s, and min_tech kinds of tech the build never asks for (tech buildings,
+  # the race's key research). Closest: one with all that tech whose tech is most like yours (at
+  # least min_fit, and more than the current build's); 1v1 against a known race, only builds
+  # meant for it. "看你出了暮光议会、闪烁，开局换成：……；想换回打 !build carrierturtle"; from then
+  # on as !build; catch_up: its steps already due that are no tech (a unit, gas, a base) and not
+  # done are skipped silently. No build fits: the stuck step is left out (as build_skip, with what
+  # needs it). At most max_switches a game; not within chosen_hold_s of a `!build` in game.
+  build_switch:
+    { enabled: true, priority: 79, stuck_s: 60.0, min_tech: 2, min_fit: 0.6, max_switches: 1,
+      chosen_hold_s: 300.0, catch_up: true }
   # Steven, 2026-11-26 ("比如系统提醒你该造兵营了，但当时还没有足够的钱。等有了足够的钱的时候，
   # 我们能不能再次提醒用户？"): a step said while you could not pay for it is said once more when
   # you can ("钱够了：兵营", its keys; on screen "Can afford now: Barracks"): the money left after

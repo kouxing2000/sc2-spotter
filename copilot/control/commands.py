@@ -315,7 +315,7 @@ class ControlHandler:
             self.coach.show("Builds: " + " | ".join(keys) + "   (!build KEY)", snap.time)
             return None
         if key in ("off", "none"):
-            self.coach.set_build(None)
+            self.coach.set_build(None, chosen_at=snap.time)
             say(line("build_off"), urgent=True)
             self.event("build_switch", loop=snap.loop, key=None)
             return False
@@ -323,7 +323,7 @@ class ControlHandler:
         if build is None:
             say(line("build_unknown").format(key=key), urgent=True)
             return None
-        self.coach.set_build(build)
+        self.coach.set_build(build, chosen_at=snap.time)  # yours: build_switch leaves it
         say(line("build_set").format(name=build.name), urgent=True)
         self.coach.show(f"Build: {build.key}  {build.description}", snap.time)
         self.event("build_switch", loop=snap.loop, key=build.key)

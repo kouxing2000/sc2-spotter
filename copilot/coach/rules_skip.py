@@ -68,17 +68,31 @@ def check_skip(coach: Coach, snap: Snapshot) -> Line | None:
     needing = dependents(coach, items, run[-1], snap)
     if len(needing) > c.max_dependents:
         return None  # much of the build needs it (the first gateway): a slow start, keep it
-    gone = [s.index for s in run] + ([s.index for s in needing] if c.dependents else [])
-    missing = missing_items(coach, items, snap)
-    waiting = {s.index: frozenset(missing & all_names({s.item})) for s in needing}
-    tracker.skip(gone, snap.time, waiting)
-    coach.said_log.said("skip", step.index, snap.time)
-    # bank_minerals' lines were about this step ("晶矿多了, 先造星门"): its backoff starts over
-    coach._streak.pop("bank_minerals", None)
+    leave_out(coach, run, needing, snap)
     many = f" x{len(run)}" if len(run) > 1 else ""
     coach.show(f"Skipped: {step.label}{many}", snap.time)
     coach._about["build_skip"] = tuple(s.index for s in run)
     return coach.messages.reminder("build_skip").format(name=coach.words(run)), None
+
+
+def leave_out(coach: Coach, run: list[BuildStep], needing: list[BuildStep], snap: Snapshot) -> None:
+    """Skip `run` (a step and the rest of its run) and, with build_skip.dependents, the later
+    steps that need its item while there is none (`needing`): those come back once it is there
+    (bring_back). build_switch leaves a stuck step out this way when no build fits (deviation
+    365)."""
+    tracker = coach.tracker
+    if tracker is None or not run:
+        return
+    items = {s.item for s in run}
+    gone = [s.index for s in run]
+    if coach.cfg.build_skip.dependents:
+        gone += [s.index for s in needing]
+    missing = missing_items(coach, items, snap)
+    waiting = {s.index: frozenset(missing & all_names({s.item})) for s in needing}
+    tracker.skip(gone, snap.time, waiting)
+    coach.said_log.said("skip", run[0].index, snap.time)
+    # bank_minerals' lines were about this step ("晶矿多了, 先造星门"): its backoff starts over
+    coach._streak.pop("bank_minerals", None)
 
 
 def dependents(coach: Coach, items: set[str], after: BuildStep, snap: Snapshot) -> list[BuildStep]:

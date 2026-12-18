@@ -42,6 +42,8 @@ FEATURES = {
     "coach.gas_more": "coach.gas_more: gas short, every gas building full (deviation 187)",
     "coach.build_skip": "coach.build_skip: a step left behind is skipped (!skip, 2026-11-30)",
     "coach.upgrade_next": "coach.upgrade_next: an idle upgrade building (!upgrade, 2026-11-30)",
+    "coach.build_switch": "coach.build_switch: you clearly went another way, the closest build "
+    "of the library instead, said once (Steven 2026-12-17; deviation 365)",
     "coach.building_lost": "coach.building_lost: a key building lost, none left or coming: "
     '"兵营没了，补一个", again per repeat_s (Steven 2026-12-15; deviation 304)',
     "coach.map_bases": "coach.map_bases: the bases the map gives us; the build's expansions "

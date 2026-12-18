@@ -71,6 +71,8 @@ lean:
         covers: [coach, coach.map_bases, auto_step]
       - spend: scenario spend  # a step skipped, the next upgrade, what to spend on (2026-11-27)
         covers: [coach, coach.build_skip, coach.upgrade_next]
+      - build_switch: scenario build_switch  # carrierturtle stuck at its stargate, twilight and blink instead: the coach changes to a blink build, says it once (Steven 2026-12-17; deviation 365)
+        covers: [coach, coach.build_switch]
       - auto_step: scenario auto_step  # the build's step made for you, on and off (2026-11-27)
         covers: [auto_step]
       - group: scenario group

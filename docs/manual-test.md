@@ -1622,3 +1622,7 @@ uv run copilot gui
 7. 点右上角的 English，再看一遍第 1、5 步：菜单是 **Our teammate**、**Computer ally**，字都是英文。
 
 **哪里不对告诉 Claude**：菜单出来的位置挡住了什么；字太小或者灰的那项看不清；键盘哪一步不灵（焦点、空格、上下键、Esc）；菜单点了以后窗口失去焦点或者别的程序跳到前面。
+
+## 换了打法，教练跟着换 build（2026-12-17，偏差 365）
+
+你 3v3 那局（`runs/20261217-210744`）选了 carrierturtle，出的是机械台、暮光议会、闪烁，教练卡在星门到最后。现在：build 的关键一步（后面好几步都要它，比如航母 build 的星门）落后一分钟，你又出了两样这个 build 里没有的科技（建筑或者闪烁、冲锋这种关键研究），教练换成库里和你最像的 build，说一次“看你出了闪烁、暮光议会，开局换成：……；想换回打 !build carrierturtle”，屏幕上 `Build: carrierturtle -> 3gateblink (...)`。一局只换一次；开局后用 `!build` 选的，5 分钟内不换。没有合适的就只说一次“先不提星门了”。不用专门测：下次正常玩，换了打法 Claude 看日志（`build_switch` 事件和赛后摘要里的 `build changed at ...`）。听着不对（换得太早、换错 build、不该换的时候换了）告诉 Claude；不想要：配置里 `coach.build_switch.enabled: false`。

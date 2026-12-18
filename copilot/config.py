@@ -1530,6 +1530,7 @@ class VoiceConfig(_Strict):
         "build_afford",
         "build_behind",
         "build_skip",
+        "build_switch",
         "build_prereq",
         "plan",
     )
@@ -1790,6 +1791,34 @@ class BuildSkipConfig(CoachRuleConfig):
     dependents_back: bool = True
 
 
+class BuildSwitchConfig(CoachRuleConfig):
+    """Steven, 2026-12-17, a 3v3 (runs/20261217-210744): he picked carrierturtle and went a
+    robotics facility, a twilight council and blink stalkers; the build stuck at its Stargate,
+    which build_skip never skips (most of a carrier build needs it), from 4:43 to the end, and
+    "晶矿多了, 先造星门" came 14 times. He chose: when you clearly go another way, the coach
+    changes to the closest build in the library and says so once (deviation 365;
+    copilot/coach/rules_switch.py). A clear switch: the current step is one build_skip keeps (more
+    than build_skip.max_dependents later steps need it), behind or passed for stuck_s (build_skip's
+    clocks), and you have min_tech kinds of tech the build never asks for (tech buildings and the
+    race's key research). The closest build: of your race's (1v1 against a known race: those meant
+    for it, as the start window lists them), one that has all of that tech and whose tech is most
+    like yours (shared over all, at least min_fit and more than the current build's); "看你出了
+    暮光议会、闪烁, 开局换成: ...; 想换回打 !build carrierturtle" once, the same as !build from
+    then on; catch_up: its steps already due that are not tech (a unit, gas, a base) and not done
+    are skipped silently. No build fits: the stuck step is left out instead (build_skip's way,
+    with the steps that need it; they come back once it is there). At most max_switches a game;
+    never within chosen_hold_s of a build chosen in game with !build. false: as before."""
+
+    cooldown_s: float = Field(default=0.0, ge=0.0)  # once
+    priority: int = Field(default=79, ge=0, le=99)
+    stuck_s: float = Field(default=60.0, ge=0.0)
+    min_tech: int = Field(default=2, ge=1)
+    min_fit: float = Field(default=0.6, ge=0.0, le=1.0)
+    max_switches: int = Field(default=1, ge=0)
+    chosen_hold_s: float = Field(default=300.0, ge=0.0)
+    catch_up: bool = True
+
+
 class UpgradeNextConfig(CoachRuleConfig):
     """Steven, 2026-11-27 ("他对我的兵种攻防也不管"): a finished upgrade building that is idle (a
     forge, an engineering bay, an armory, an evolution chamber, a spire; a Protoss one powered)
@@ -2012,6 +2041,7 @@ class CoachConfig(_Strict):
     build_afford: BuildAffordConfig = BuildAffordConfig()
     build_behind: BuildBehindConfig = BuildBehindConfig()
     build_skip: BuildSkipConfig = BuildSkipConfig()
+    build_switch: BuildSwitchConfig = BuildSwitchConfig()
     build_prereq: BuildPrereqConfig = BuildPrereqConfig()
     upgrade_next: UpgradeNextConfig = UpgradeNextConfig()
     money_taken: MoneyTakenConfig = MoneyTakenConfig()
@@ -2044,6 +2074,7 @@ class CoachConfig(_Strict):
             "money_taken": self.money_taken,
             "build_behind": self.build_behind,
             "build_skip": self.build_skip,
+            "build_switch": self.build_switch,
             "expand_soon": self.expand_soon,
             "open_map": self.open_map,
             "build_prereq": self.build_prereq,

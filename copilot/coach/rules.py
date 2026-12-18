@@ -17,6 +17,11 @@ Rules (config `coach.<rule>`, lines in config/messages.zh.yaml `reminders`):
                    with the steps that need it (not one that more than 3 need); the next
                    step is the build's real next one (Steven, 2026-11-27; rules_skip.py). The
                    steps that need it come back once it is there (deviation 207)
+  build_switch     you clearly went another way: a step build_skip keeps stuck 60 s and two
+                   kinds of tech the build never asks for (a twilight council, blink): the
+                   closest build of the library instead, said once ("看你出了暮光议会、闪烁,
+                   开局换成: ..."), or the step left out when none fits (Steven, 2026-12-17;
+                   rules_switch.py, deviation 365)
   upgrade_next     an idle upgrade building and the next level of a chain the army uses:
                    "锻炉空着: 升地面攻击二级", or "地面攻击二级要先有暮光议会" (upgrades.py)
   build_prereq     the current step (near or due) needs a building that is neither built nor
@@ -85,6 +90,7 @@ from copilot.coach import (
     rules_production,
     rules_skip,
     rules_supply,
+    rules_switch,
     spend,
     upgrades,
 )
@@ -247,6 +253,19 @@ class Coach:
         # the line of this evaluation; what upgrade_next and bank_minerals would say
         self._skip_clock: dict[int, float] = {}
         self._skip_line: Line | None = None
+        # build_switch (deviation 365, rules_switch.py): the builds to pick from (the pipeline's;
+        # None: the library's, read when first needed), the opponents' races (a build meant for
+        # one first), when you last chose a build in game (!build), the switches made by the
+        # coach, every change of build this game (the summary), the event to leave (the
+        # pipeline takes it), the line of this evaluation, each build's tech
+        self.switch_pool: list[BuildOrder] | None = None
+        self.switch_meant: frozenset[str] = frozenset()
+        self._chosen_at: float | None = None
+        self.auto_switches = 0
+        self.switches: list[dict[str, Any]] = []
+        self.switch_record: dict[str, Any] | None = None
+        self._switch_line: Line | None = None
+        self._build_tech: dict[tuple[str, str, str], frozenset[str]] = {}
         self._upgrade_tip: upgrades.UpgradeTip | None = None
         self._spend: spend.Advice | None = None
         self._more_at = float("-inf")
@@ -374,9 +393,23 @@ class Coach:
             start=self._first,
         )
 
-    def set_build(self, build: BuildOrder | None) -> None:
-        """Follow another build from now on (`!build`). Steps already built count as done:
-        the tracker counts what exists, against what the game started with."""
+    def set_build(self, build: BuildOrder | None, chosen_at: float | None = None) -> None:
+        """Follow another build from now on (`!build`; build_switch's change, rules_switch.py).
+        Steps already built count as done: the tracker counts what exists, against what the
+        game started with. `chosen_at`: the game time you chose it in game (!build): no
+        build_switch away from it for build_switch.chosen_hold_s, and the summary lists it."""
+        if chosen_at is not None:
+            self._chosen_at = chosen_at
+            before = self.tracker.order.key if self.tracker is not None else None
+            self.switches.append(
+                {
+                    "time": round(chosen_at, 1),
+                    "clock": rules_switch.clock(chosen_at),
+                    "by": "chat",
+                    "from": before,
+                    "to": build.key if build is not None else None,
+                }
+            )
         self.build = build
         self.tracker = self._tracker(build)
         self.status = None
@@ -388,6 +421,7 @@ class Coach:
         self._last_fired.pop("build_behind", None)
         self._streak.pop("build_behind", None)
         self._skip_clock, self._skip_line = {}, None
+        self._switch_line = None
         self.said_log.forget("skip")
         self.army = dict(build.army) if build is not None and build.army else dict(self.cfg.army)
         self.army_name = ""
@@ -514,10 +548,19 @@ class Coach:
             self.status = self.tracker.update(snap, self._skipper(auto_supply))
             self._note_completed(self.status)
             self._skip_line = self._check_skip(snap) if self.enabled else None
-            if self._skip_line is not None:  # the next step is current from now
-                self.status = self.tracker.update(snap, self._skipper(auto_supply))
-                self._note_completed(self.status)
-            self.next_line = self._next_line(self.status, snap)
+            # deviation 365: nothing skipped, a clear switch to another build (or the stuck
+            # step left out); rules_switch.py
+            self._switch_line = None
+            if self._skip_line is None and self.enabled:
+                self._switch_line = self._check_switch(snap)
+            if self._skip_line is not None or self._switch_line is not None:
+                # the next step is current from now (of the new build after a switch)
+                tracker = self.tracker
+                if tracker is not None:
+                    self.status = tracker.update(snap, self._skipper(auto_supply))
+                    self._note_completed(self.status)
+            if self.status is not None:
+                self.next_line = self._next_line(self.status, snap)
         self._track_busy(snap)  # deviation 187: after the build's status (gas_wait reads it)
         self._track_gas(snap)
         rules_lost.track(self, snap)  # deviation 304: after the build's status (the steps to do)
@@ -544,6 +587,7 @@ class Coach:
             "money_taken": self._money_taken,
             "build_behind": self._build_behind,
             "build_skip": self._take_skip_line,
+            "build_switch": self._take_switch_line,
             "expand_soon": self._expand_soon,
             "open_map": self._open_map,
             "building_lost": self._building_lost,
@@ -698,6 +742,14 @@ class Coach:
 
     def _check_skip(self, snap: Snapshot) -> Line | None:
         return rules_skip.check_skip(self, snap)
+
+    def _take_switch_line(self, snap: Snapshot) -> Line | None:
+        """The build switch of this evaluation (rules_switch.check_switch), once."""
+        line, self._switch_line = self._switch_line, None
+        return line
+
+    def _check_switch(self, snap: Snapshot) -> Line | None:
+        return rules_switch.check_switch(self, snap)
 
     def _upgrade_next(self, snap: Snapshot) -> Line | None:
         return upgrades.upgrade_next(self, snap)
@@ -1032,6 +1084,9 @@ class Coach:
             "skipped": [self.tracker.order.steps[i].label for i in sorted(self.tracker.skipped)],
             # the steps for a base this map does not give us (deviation 313)
             "not_on_map": [self.tracker.order.steps[i].label for i in sorted(self._off_map)],
+            # each change of build this game: !build ("chat") and build_switch's ("auto",
+            # deviation 365), with from, to and why
+            "switches": [dict(s) for s in self.switches],
         }
 
     def wanted_units(self) -> set[str]:
