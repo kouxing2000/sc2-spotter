@@ -20,7 +20,7 @@ What holds for every feature:
 - **`!bug`** in the chat marks a moment the copilot got wrong, to find later in the replay and the log.
 - **After each game**, a summary: how often each behavior stepped in and how often you took units back, supply-blocked time, how far the build got.
 - **Chinese or English**: the start window, the coach's voice and its chat lines.
-- Terran, Protoss and Zerg; 1v1, 2v2 with a computer ally, and you alone against two or three computers (1v2, 1v3).
+- Terran, Protoss and Zerg; 1v1; team games up to 3v3 (2v2, 2v3, 2v4, 3v3), with computer allies or the copilot's own teammate, which plays a second army beside you; and you alone against two or three computers (1v2, 1v3). Each team game draws its start locations: your side together, every enemy across the map.
 
 ### Micro
 
