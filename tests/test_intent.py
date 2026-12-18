@@ -119,6 +119,25 @@ def test_signal_b_reads_a_battlecruisers_own_orders_as_the_general_ones() -> Non
     assert result.tags == set() and result.stalled == {1}  # the game's attack
 
 
+def test_signal_b_reads_a_carrier_past_its_interceptor_build() -> None:
+    """Deviation 362: a carrier building interceptors shows BUILD_INTERCEPTORS (1042) first and
+    the bot's attack after it: not a take-back (214 in the kept runs, air_focus's mostly). Only
+    building: the attack is over, sent again. Your move under the build still takes it back."""
+    detector, _ = make()
+    attack = Command(ATTACK_ATTACK, target_tag=700)
+    build = order(1042)
+    cases = {
+        "the bot's attack under it": ([build, order(ATTACK_ATTACK, target=700)], set(), set()),
+        "only building": ([build], set(), {1}),
+        "your move under it": ([build, order(MOVE_MOVE, (10.0, 10.0))], {1}, set()),
+    }
+    for name, (orders, taken, stalled) in cases.items():
+        carrier = unit(1, "CARRIER", orders=orders)
+        snap = snapshot([carrier], enemies=[unit(700, pos=(56.0, 50.0))], step=20)
+        result = detector.detect(snap, {1: lease(1, attack)})
+        assert (result.tags, result.stalled) == (taken, stalled), name
+
+
 def test_signal_b_target_unit_changed() -> None:
     detector, _ = make()
     attack = Command(ATTACK_ATTACK, target_tag=700)

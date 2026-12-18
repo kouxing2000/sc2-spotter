@@ -392,6 +392,30 @@ def test_restore_prior_target_unit_alive_and_gone() -> None:
     assert restore_command(lease, gone) == Command.attack_move_to((10.0, 10.0))
 
 
+def test_a_carriers_interceptor_build_is_never_given_back() -> None:
+    """Deviation 362: a carrier building interceptors shows BUILD_INTERCEPTORS (1042) first and
+    your a-move after it. The lease's prior is your a-move, given back at the end, while it builds
+    again (the copilot's attack under the build); a carrier only building gets nothing back: the
+    game refused the build as a restore (NotSupported) and backed the carrier off 10 s."""
+    build, amove = order(1042), order(ATTACK_ATTACK, (70.0, 70.0))
+    cases = {
+        "your a-move under the build": (
+            (build, amove),
+            [(1, Command.attack_move_to((70.0, 70.0)))],
+        ),
+        "only building": ((build,), []),
+    }
+    for name, (orders, sent) in cases.items():
+        m, ledger, sink = make()
+        carrier = unit(1, "CARRIER", orders=orders)
+        m.try_acquire(req(1, "air_focus", 44), snapshot([carrier, *army(9)[1:]]), ON)
+        at_end = replace(carrier, orders=(build, order(ATTACK_ATTACK, target=900)))
+        m.release(1, EndReason.DONE, snapshot([at_end]), ledger)
+        assert sink.sent == sent, name
+    old = Lease(1, "x", 1, 0, 10, OrderSnapshot(1042), "prior")  # never captured so: still none
+    assert restore_command(old, snapshot([unit(1, "CARRIER", orders=[build])])) is None
+
+
 def test_tick_tracks_the_prior_targets_last_position() -> None:
     m, ledger, sink = make()
     marine = unit(1, orders=[order(ATTACK_ATTACK, target=900)])

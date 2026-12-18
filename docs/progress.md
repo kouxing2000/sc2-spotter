@@ -12798,7 +12798,7 @@ Steven 2026-12-16：“我觉得同时我们需要一个大而深度的测试评
     - 三个场景的 `ready()` 拿 `t`（游戏时间）当“从摆兵起的秒数”比 `FILL_S`：单独跑时第一次试验恰好在开局 2 秒内，碰巧等了；合局里第二个部分 75 秒才开始，一秒都不等，航母舱没满就开打。改成 `t - trial.start >= FILL_S`。
   - A5：`spend` 的 `covers` 加 `coach.build_skip`、`coach.upgrade_next`（场景本来就判这两条），`NOT_IN_LEAN` 去掉它们。
 - **检查**：`ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 2805 个全过；lean 全量一次 74 项全过。
-- **发现但没改（产品代码，不在这次范围）**：航母在补拦截机时被 `air_focus` 或 `armed_first` 接管，接管前的命令是 `BUILD_INTERCEPTORS`（1042）；放手时照原样恢复，游戏回 `NotSupported`，这艘航母被所有行为躲开 10 秒（`refused_backoff`），你的 A 地板也没恢复。合局修好之前每局都出现（`runs/scenario-together-p-air-20261216-1009*` 到 `-1015*` 的 `events.jsonl`）；真实对局里航母打完一仗补拦截机时会碰到。
+- **发现但没改（产品代码，不在这次范围）**（已修，见偏差 362“航母补拦截机时被接管，放手还你的 A 地板”）：航母在补拦截机时被 `air_focus` 或 `armed_first` 接管，接管前的命令是 `BUILD_INTERCEPTORS`（1042）；放手时照原样恢复，游戏回 `NotSupported`，这艘航母被所有行为躲开 10 秒（`refused_backoff`），你的 A 地板也没恢复。合局修好之前每局都出现（`runs/scenario-together-p-air-20261216-1009*` 到 `-1015*` 的 `events.jsonl`）；真实对局里航母打完一仗补拦截机时会碰到。
 
 ## 聊天里打 !restart 重开一局（2026-12-16；偏差 347）
 
@@ -13493,3 +13493,36 @@ Steven 2026-12-17：“回放没有那么重要，我觉得第二天就可以删
 - **大小**：英文 1575×1181，94 KB；中文 1420×1153，102 KB（原来 0.33、0.32 MB）。两张都看过：整个窗口都在，没有桌面、任务栏、别的窗口、用户名和本机路径（地图那栏的 `Maps/Teams/Pinned/Flat64_2v2_teammate` 是游戏目录里的相对路径）。
 - **README**（中英文）：两张图的说明写上画的是什么（“2v2：你和我们的队友（副驾来打）对两个电脑”）；第 5 步加半句 **+ 添加** 加盟友或对手。别的文档没有提到这两张图。
 - **检查**：`ruff check .` 通过；`ruff format --check .` 474 个文件不用改；`copilot docs --check`：README 的功能表是最新的；`tests/test_feature_tables.py`（读两个 README）9 个通过。没跑全量 pytest：只换了图和文档。
+## 航母补拦截机时被接管，放手还你的 A 地板（2026-12-17；偏差 362）
+
+偏差 343 一节记了“发现但没改”：航母补拦截机时被 `air_focus` 或 `armed_first` 接管，放手时恢复的是 `BUILD_INTERCEPTORS`（1042），游戏回 `NotSupported`，航母被躲开 10 秒，你的 A 地板没了。
+
+- **原因**：航母补拦截机时，`BUILD_INTERCEPTORS` 排在它的命令的第一个，给它的命令（你的 A 地板、副驾的攻击）排在后面；发新命令也不会把它换掉。`UnitView.order` 取的是第一个，所以：
+  - 接管前的命令（`OrderSnapshot.of`）记成 1042，放手时照样发回去。舱满了，游戏回 `NotSupported`（`refused_backoff` 让所有行为躲开这艘航母 10 秒）；还在补，`BurnySink` 看第一个命令一样，就不发（`same_order`）。两种情况你的 A 地板都丢了。主 checkout 的 `runs\` 里：接管前的命令是 1042 的有 189 次，放手时发回 1042 的 15 次，8 次被拒（`air_focus` 4、`armed_first` 4），比如 `runs/scenario-armed_first-20261215-213523`：910 帧接管，1078 帧放手发回 1042，1080 帧 `NotSupported`。
+  - 信号 B 拿第一个命令比副驾上一条命令：补拦截机的航母上，副驾的攻击或移动正在执行，看起来却像你换了命令，算成你抢回。30 个运行里 214 次（`air_focus` 126、`kite` 59、`armed_first` 15、`low_hp_retreat` 13、`effect_dodge` 1），其中你的四局 90 次（`runs/20261215-204223` 15、`20261216-105245` 6、`20261216-194747` 68、`20261217-083840` 1）。
+- **改法**：`copilot/snapshot.py` 加 `SELF_ORDERS`：单位自己带着、和给它的命令同时进行的命令。`UnitView.order` 跳过它们，取给它的第一个命令；`orders` 照旧全有。这样接管前的命令、信号 B（`_override_reason`、`_stalled`、没接管的单位的变化）、`air_focus`/`armed_first` 判断“你的 A 地板”、标注的目标都看给它的命令。`LeaseManager._restore_order` 再挡一道：接管前的命令在 `SELF_ORDERS` 里就不恢复。`is_idle` 不变：只在补拦截机的航母不算闲着。
+  - **这一类有哪些**：查了已装的 burnysc2，`TRAIN_INFO` 里没有别的会动、会打的单位一边走一边造的东西（航母本来就不在 `TRAIN_INFO` 里），所以现在只有 1042（`AbilityId.BUILD_INTERCEPTORS`，单测查名字）。自动施放的治疗、修理不算：它们是代替给的命令做的，不是同时做。
+  - 指令照旧只经过 `CommandLedger`。
+- **场景**：
+  - `scenarios/trials.py` 的 `Spec` 加 `no_refusals`：这一项跑的时候游戏拒了副驾的命令就算不过，`config/refusals.yaml` 允许的除外（和 `copilot suite` 判整局一样）。原来单独跑 `copilot scenario` 不看拒绝，被拒的恢复也能过。`air_focus`、`armed_first`、`carrier_kite` 打开它。
+  - `air_focus` 加试验 `topup`（只开着跑一次，不比较）：两艘航母刚摆出来，舱还没满，你 A 地板往东，再在射程里放 4 个机枪兵；两艘都被接管 1 秒后，debug 杀掉放出去的拦截机，两艘都在补的时候（0.25–1 秒后）杀掉机枪兵，接管在补拦截机时结束。判：接管和放手时两艘都在补（看副驾那一步看到的命令）、没有抢回、`air_focus` 的命令没被拒、放手后 1 秒内两艘都回到 A 地板。
+  - 先试了两次没判准：机枪兵和航母一起摆，A 地板之前航母就被接管、A 地板又把它抢回；机枪兵和拦截机一起杀，那一步舱刚好补满。改成先 A 地板再放机枪兵、先杀拦截机再杀机枪兵。
+- **测试**：
+  - `tests/test_snapshot.py`：`SELF_ORDERS` 的名字是 `BUILD_INTERCEPTORS`；补拦截机的航母，`order` 是后面的命令，只在补时是 `None`，不算闲着。
+  - `tests/test_lease_manager.py`：补拦截机加你的 A 地板，恢复的是 A 地板；只在补，什么都不发；接管前的命令是 1042 的租约，恢复是 `None`。
+  - `tests/test_intent.py`：副驾的攻击排在补拦截机后面不算抢回；只在补算停了；你的移动排在后面算抢回。
+  - `tests/test_trials.py`：`no_refusals` 遇到没允许的拒绝（`air_focus/NotSupported`）不过，允许的（`blink_back/Cooldown`）照过，开始前就有的不算。
+  - `tests/test_air_micro.py`：整条流水线，航母一直在补，你 A 地板，`air_focus` 接管，机枪兵死了，放手发的是 `attack_move_to` 你的点；另一个查 `air_focus` 的试验里有 `topup`、三个航母场景都开着 `no_refusals`，以及场景判“在补”“A 地板”的两个函数。`tests/test_group_orders.py` 的试验列表加上 `topup`。
+  - 新测试在旧代码上都不过（`copilot/` 换回旧的，只补一个 `SELF_ORDERS` 让它能导入）。
+- **对局**（窗口化、无人值守，每次开之前查了没有 SC2 在跑、主 checkout 的 `runs\` 两小时内没有你的局）：
+  - p-air 一局（`copilot scenario together --matchup p-air`）PASS，`runs/scenario-together-p-air-20261217-162053`，墙钟 45 秒（三部分 8.6、6.2、5.3 秒）。`topup`：接管 2、放手 2 时都在补，回到 A 地板 2，抢回 0，被拒 0；账本 24 发 24 回显，0 被拒。
+  - 同样的场景配旧代码（`--matchup p-air:air_focus,armed_first`）：`topup` 不过，`no_take_back`、`your_amove_back`（抢回 2，A 地板没回来），`runs/scenario-together-p-air-20261217-162001`。
+  - 调场景时的几次：`runs/scenario-together-p-air-20261217-161441`、`-161612`，`runs/scenario-air_focus-20261217-161725`、`-161807`、`-161903`（最后一次 PASS）。
+  - 接管相关的：`cocontrol` PASS（`runs/scenario-cocontrol-20261217-162209`，28 秒）、`protoss_cocontrol` PASS（`runs/scenario-protoss_cocontrol-20261217-162238`，30 秒）、`zerg_cocontrol` PASS（`runs/scenario-zerg_cocontrol-20261217-162309`，41 秒）。
+  - `copilot suite lean --changed master --dry-run` 选了整个 lean（`snapshot.py`、`lease/manager.py`、`trials.py` 是核心，77 项）。只跑了上面几项：行为上只有带着 1042 的单位（航母）变了，`trials.py` 的新检查只在 `no_refusals` 的三个场景里开。
+- **发现但没改**：
+  - 农民恢复 `HARVEST_RETURN`（目标是基地）游戏回 `Error`，`baneling_split` 里 414 次；`config/refusals.yaml` 本来就允许（“毒爆拉散三族都用”一节记过：可能是带目标的送矿被拒）。
+  - `support_safety` 的观察者、眼虫：副驾之前发的变形（`MORPH_OBSERVERMODE` 3739、`MORPH_OVERSEERMODE` 3745）排在移动前面，信号 B 算成抢回（33 个、19 个运行）。这是副驾自己的命令，不是单位自己带的，不在这一类。
+  - 自动施放的治疗、修理插在前面，信号 B 偶尔算成抢回（`MEDIVACHEAL_HEAL` 2 次、`effect_dodge` 下的 `EFFECT_REPAIR_SCV` 5 次），`effect_dodge` 的 `EFFECT_REPAIR` 被拒 `TooMuchLife` 1 次。不在这一类。
+  - `is_idle` 还算补拦截机：只在补的航母不算闲着（`auto_join` 不会把它当闲着的拉走）。
+- **检查**：`ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 全部 3005 个过（84 秒，当时没有星际2在跑）。

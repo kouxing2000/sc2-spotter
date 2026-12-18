@@ -23,7 +23,9 @@ attacks, the same simtest) is not compared at all: the unit still has the order 
 is not the human's (`CommandLedger.unanswered`). And a move after the bot's stop: SC2 gives an
 idle unit a short move when own units walking past push it aside (march's front line walks
 through the units it stopped for it: two marines taken back in the t-micro game, 2026-12-04;
-deviation 201). A human stop,
+deviation 201). The unit's order is the one it was given (UnitView.order): a carrier's
+interceptors being built stand first in its orders, beside the bot's attack (214 false
+take-backs in the kept runs; deviation 362). A human stop,
 attack or attack-move shows up in signal A (S3). The first
 `order_grace_steps` steps after a command are skipped while it takes effect. On units without
 a lease, signal B is off by default (`intent.signal_b_unleased`): signal A already sees

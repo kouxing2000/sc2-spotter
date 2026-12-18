@@ -91,6 +91,17 @@ ORDER_ALIASES: dict[int, int] = {
     3778: 18,  # HOLDPOSITION_BATTLECRUISER: HOLDPOSITION_HOLD
     3783: 4,  # STOP_BATTLECRUISER: STOP_STOP
 }
+# Orders a unit carries for itself, alongside the one it was given: production on a unit that
+# moves and fights meanwhile. One in the game: a carrier's interceptors (BUILD_INTERCEPTORS 1042,
+# on autocast; burnysc2's TRAIN_INFO has no other train or build on a unit that runs beside its
+# orders). It stands first in the carrier's orders, the order it was given (your a-move, the
+# copilot's attack) after it, and a command does not replace it. Read as the carrier's order, it
+# was the lease's prior, given back at the end: the game refused it (NotSupported, a full
+# hangar) or it was not sent (still building), and your a-move was lost either way; and signal B
+# took it for your take-back while the copilot's attack or move ran under it (214 times in 30
+# kept runs, 90 in four of Steven's games: air_focus, kite, armed_first, low_hp_retreat;
+# deviation 362). An autocast heal or repair is not one: it is done instead of the order.
+SELF_ORDERS = frozenset({1042})
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,11 +172,17 @@ class UnitView:
 
     @property
     def is_idle(self) -> bool:
+        """No order at all (a carrier only building interceptors is not idle)."""
         return not self.orders
 
     @property
     def order(self) -> OrderView | None:
-        return self.orders[0] if self.orders else None
+        """The order it was given: its first, past those it carries for itself (SELF_ORDERS, a
+        carrier's interceptors being built). `orders` has them all."""
+        for o in self.orders:
+            if o.ability_id not in SELF_ORDERS:
+                return o
+        return None
 
 
 def _view_maker() -> Callable[..., UnitView]:

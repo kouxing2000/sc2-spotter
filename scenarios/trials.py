@@ -48,7 +48,8 @@ already switched the macro assists and the coach off at the game's start. auto_g
 layer is part of the game's setup (`feature_layer`: the synthetic human's F2 needs it).
 
 The report (`run_scenario` adds the rest): scenario, behavior, verdict ("PASS", or "FAIL: " and
-the problems: the game's error, trials not all run, the spec's `verdict`), compare (the on and
+the problems: the game's error, trials not all run, the spec's `verdict`, with `no_refusals` the
+game's refusals config/refusals.yaml does not expect), compare (the on and
 off means of each measure, by kind), the spec's own fields (`report`), value_rows (the spec's:
 what, on, off, better "higher" or "lower"; scenarios/value.py reads them; a row needs both
 sides), the trials.
@@ -92,6 +93,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
+from copilot.telemetry.refusals import unexpected
 from scenarios.arena import ENEMY_START_TYPES, KEEPER, Clearing
 from scenarios.arena import arena as arena_hooks
 from scenarios.common import Rig, acquires, find_pathable, plan
@@ -197,6 +199,10 @@ class Spec:
     feature_layer: bool | None = None  # auto_group's feature layer (None: as configured)
     overrides: dict[str, Any] | None = None  # the game's config changes (with_overrides)
     needs_start: bool = False  # the usual start's bases and workers: first of a Together
+    # The game's refusals of the copilot's commands while the spec ran fail it, but those
+    # config/refusals.yaml expects (as `copilot suite` judges a whole game; deviation 362: a
+    # restore the game refused, NotSupported, had passed `copilot scenario`)
+    no_refusals: bool = False
 
     def game_limit_s(self) -> int:
         """The game's limit (game seconds); a spec whose run has no duration sets its own."""
@@ -268,9 +274,14 @@ class TrialRig:
         self._baseline = 0
         self._abort = False
         self._gap_passed = False  # gap_style "next": cleanup_s passed, the setup is next step
+        # the game's refusals ("behavior/Result") from the rig's start to its finish (no_refusals)
+        self.refused: dict[str, int] = {}
+        self._refused_before: dict[str, int] = {}
 
     async def on_start(self, bot: CopilotBot) -> None:
         spec = self.spec
+        if spec.no_refusals:
+            self._refused_before = dict(bot.copilot.ledger.stats.refused_by_game)
         self.human = SyntheticHuman(bot)
         await bot.client.debug_control_enemy()
         self.center = find_pathable(bot, bot.game_info.map_center)
@@ -384,6 +395,13 @@ class TrialRig:
 
     async def _finish(self, bot: CopilotBot) -> None:
         await self.spec.finish(self, bot)
+        if self.spec.no_refusals:
+            before = self._refused_before
+            self.refused = {
+                k: n - before.get(k, 0)
+                for k, n in sorted(bot.copilot.ledger.stats.refused_by_game.items())
+                if n > before.get(k, 0)
+            }
         self.finished = True
         if self.spec.switch_at != "never":
             self.switch(bot, True)
@@ -467,12 +485,16 @@ class TrialRig:
         if not self.finished:
             problems.append(f"the trials did not finish ({len(self.trials)} of {len(spec.plan)})")
         problems += spec.verdict(self)
+        bad = unexpected({"refused_by_game": self.refused}, f"scenario-{spec.name}")
+        if bad:
+            problems.append(f"the game refused {bad}")
         rows = [r for r in spec.value_rows(self) if r["on"] is not None and r["off"] is not None]
         return {
             "scenario": spec.name,
             "behavior": spec.behavior,
             "verdict": "PASS" if not problems else "FAIL: " + "; ".join(problems),
             "compare": self.compare(),
+            **({"refused_by_game": self.refused} if self.refused else {}),
             **spec.report(self),
             "value_rows": rows,
             "trials": [asdict(t) for t in self.trials],

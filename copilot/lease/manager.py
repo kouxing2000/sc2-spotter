@@ -37,7 +37,8 @@ while he holds it (`selected_worker_left`) and one when he no longer does
 Releasing: DONE / TIMEOUT / DISABLED send the restore command through the ledger while the lease
 is still active (it is the lease's last command), then the unit cools down. HUMAN_OVERRIDE sends
 nothing (the human's command is the newest intent) and starts HUMAN_COOLDOWN. UNIT_DIED sends
-nothing.
+nothing. Restore "prior" gives back the order the unit was given (UnitView.order), never one it
+carries for itself beside it (a carrier's interceptors being built; deviation 362).
 
 Group orders (Steven, 2026-11-22; narrowed 2026-12-17, deviation 355): a leased unit in a human
 a-move on the ground to many units keeps its lease (`keep_through_group_order`): no
@@ -74,7 +75,7 @@ from copilot.lease.models import (
     TagState,
     takes_orders,
 )
-from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView
+from copilot.snapshot import SELF_ORDERS, ObservedCommand, Point, Snapshot, UnitView
 
 EventSink = Callable[..., None]
 
@@ -189,8 +190,8 @@ def _restore_order(lease: Lease, snap: Snapshot) -> Command | None:
     if lease.restore == "hold":
         return Command.hold()
     prior = lease.prior
-    if prior.ability_id is None:
-        return None  # it was idle: send nothing
+    if prior.ability_id is None or prior.ability_id in SELF_ORDERS:
+        return None  # it was idle, or only building its own (OrderSnapshot.of skips those)
     if prior.target_tag is not None:
         if prior.target_tag in snap.positions:
             return Command(prior.ability_id, target_tag=prior.target_tag)

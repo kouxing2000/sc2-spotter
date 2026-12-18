@@ -130,6 +130,7 @@ class CarrierSpec(Spec):
     micro_only = True
     seed = None
     arena = ArenaSetup(keep_map=True)  # what each side sees is not the test
+    no_refusals = True  # kite's carrier leases restored the interceptor build too (deviation 362)
 
     def __init__(self, plan: Plan) -> None:
         self.plan = plan
