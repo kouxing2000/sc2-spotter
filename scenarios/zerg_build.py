@@ -6,7 +6,10 @@ load instead of a 5-minute "nobody plays" soak ("keep mining, what is the test p
 
 The synthetic human (scenarios/synthetic_human.py, outside the ledger, as Steven would):
   - follows builds/zerg/hgp.yaml step by step (the overlord steps are the copilot's), each when
-    the coach would say "next" (within coach.build_next.supply_ahead of its supply): a mining
+    the coach would say "next" (within coach.build_next.supply_ahead of its supply), the third
+    hatchery too, on purpose, though the coach skips it on Simple64 (the `coach` check): a
+    player who goes past the coach's plan; that late third is what showed drones sent ahead
+    arriving early and standing idle (deviation 363). A mining
     drone becomes each building (the hatchery at the next expansion, an extractor on a free
     geyser, the rest on creep in the main); queens and the lair at an idle hatchery; zerglings
     from a larva; research at its building. A step it cannot do within STEP_GIVE_UP_S of being
@@ -54,6 +57,8 @@ Checks (read from the game each step, before the pipeline; raw protos for orders
             the third went for the marines there, 175 against 225, and died before her first
             inject; `queen_joined_hatcheries` reports it)
   idle      idle drone-seconds <= WORKER_IDLE_OK_S
+  coach     the coach marks the build's third hatchery, and nothing else, as a base the map does
+            not give us (Simple64 gives us two; deviation 313), while the human takes it anyway
   build     >= STEPS_OK of the build's non-overlord steps done
   ledger    refused 0; every command the game did not echo explained (`missing_echoes`): the
             human's command reached that unit then (a take-back), or the human spent minerals
@@ -152,6 +157,8 @@ class Results:
     larva_takebacks: int = 0  # the human's morph on a larva the copilot had just leased
     missing_echoes: list[str] = field(default_factory=list)  # "m:ss ability A tag T: why"
     worker_idle_s: float = 0.0
+    # the build's steps the coach marked as for a base the map does not give us ("9 HATCHERY")
+    coach_off_map: list[str] = field(default_factory=list)
     workers_at: dict[str, int] = field(default_factory=dict)
     larva_at: dict[str, int] = field(default_factory=dict)
     hatcheries: int = 0
@@ -183,6 +190,9 @@ class ZergBuildScenario:
         energy: float = INJECT_ENERGY,
     ) -> None:
         self.steps = [s for s in steps if s.item != "OVERLORD"]  # the copilot's
+        halls = [s for s in steps if s.item == "HATCHERY"]
+        # the build's third base: Simple64 gives us two, so the coach skips it (deviation 313)
+        self.third = f"{halls[1].index} {halls[1].item}" if len(halls) > 1 else None
         self.army = army
         self.ahead = ahead  # coach.build_next.supply_ahead
         self.share = share  # larva.share (the pool stands from 17 supply on)
@@ -681,6 +691,10 @@ class ZergBuildScenario:
         for tag in sorted(joined_only):
             r.notes.append(f"hatchery {tag}: its ready queen went to a fight at home (auto_join)")
         r.army_supply = bot.supply_army
+        coach = bot.copilot.coach
+        if coach.tracker is not None:
+            steps = coach.tracker.order.steps
+            r.coach_off_map = [f"{steps[i].index} {steps[i].item}" for i in sorted(coach._off_map)]
         r.steps_skipped += [f"- {s.item}" for s in self.steps[self.index :]]
         self.finished = True
         bot.telemetry.emit("zerg_build_results", **asdict(r))
@@ -705,6 +719,7 @@ class ZergBuildScenario:
             and set(r.queen_hatcheries) <= set(r.injected_hatcheries)
             and r.acquires.get("auto_inject", 0) >= MIN_INJECTS,
             "idle": r.worker_idle_s <= WORKER_IDLE_OK_S,
+            "coach": r.coach_off_map == ([self.third] if self.third else []),
             "build": done >= STEPS_OK,
             # an ordered morph shows as a cocoon (Z26)
             "banelings": r.banelings_made >= min(1, r.units_ordered.get("BANELING", 0)),

@@ -111,3 +111,19 @@ def test_a_drone_waiting_for_the_queens_hold_is_not_late() -> None:
     assert s.results.drone_late_gaps == ["0:08 +3.0s"]
     r = report(s)
     assert r["drone_queen_wait_s"] == 4.0 and r["checks"]["drones"]
+
+
+def test_the_coach_must_skip_the_third_the_human_takes_anyway() -> None:
+    """Simple64 gives us two bases: the coach marks the build's third hatchery off the map
+    (deviation 313), and only that; the synthetic human still takes it, on purpose."""
+    from copilot.coach.build_tracker import BuildStep
+
+    def step(index: int, item: str) -> BuildStep:
+        return BuildStep(index=index, item=item, kind="unit", say=item, label=item.title())
+
+    steps = [step(1, "OVERLORD"), step(3, "HATCHERY"), step(9, "HATCHERY"), step(10, "QUEEN")]
+    for off_map, ok in ((["9 HATCHERY"], True), ([], False), (["3 HATCHERY", "9 HATCHERY"], False)):
+        s = zb.ZergBuildScenario(steps, {}, reach=10.0, energy=25.0)
+        assert s.third == "9 HATCHERY"
+        s.results.coach_off_map = off_map
+        assert report(s)["checks"]["coach"] is ok

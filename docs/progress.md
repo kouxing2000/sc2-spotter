@@ -13557,3 +13557,12 @@ Steven 2026-12-17：“回放没有那么重要，我觉得第二天就可以删
   - 花的时间：zerg_build 一局 `await:queries` 合计 1026 ms（之前一局 942 ms），`on_step_ms` p95 6.9 ms（之前 7.4）。
 - **人族、神族**：提前派三族共用，早到也一样，但这几天的数字没涨：两族的 build 只开两矿、地图上都有，313 没改它们开矿的时间。神族 protoss_build 每局 2–4 只探机早到，`worker_idle_s` 1.6–4.6，12-15 前后一样，这次一起好了；人族 simtest tvz211 一直 0.9。
 - **检查**：`ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 全部 3007 个过（102 秒，当时没有星际2在跑）。
+
+## zerg_build 的模拟玩家照样开三矿，加一项检查：教练要跳过它（2026-12-17，接偏差 363）
+
+偏差 363 查出来：Simple64 我们这边只有两片矿，教练从偏差 313 起跳过 hgp 的三矿（`9 HATCHERY`），zerg_build 的模拟玩家照 build 文件照样开，场景和教练的建议不一致。Steven 问怎么修，主会话建议保留（真玩家也会不听教练；正是这个晚开的三矿暴露了农民提前到、站着不动的毛病，去掉它测试就弱了；改成跟教练走，和孵化场数目挂钩的女王几项检查都要重调），加一项检查。Steven："Do it"。
+
+- `scenarios/zerg_build.py`：新检查 `coach`：教练标成“地图不给”的步骤正好是 build 的第三个孵化场、没有别的（`Results.coach_off_map`，从 `coach._off_map` 读，和 `scenarios/map_bases.py` 一样）。说明里写明模拟玩家是故意开三矿：一个超出教练计划的玩家。
+- 单测 `tests/test_zerg_build.py::test_the_coach_must_skip_the_third_the_human_takes_anyway`。
+- 场景跑了一次（`runs/scenario-zerg_build-20261217-181325`）：PASS，`coach_off_map` 是 `['9 HATCHERY']`，`worker_idle_s` 0.0。
+- 检查：ruff check、ruff format --check、`mypy copilot spikes scenarios` 通过；`tests/test_zerg_build.py`、`tests/test_zerg_scenarios_run.py` 11 个通过。
