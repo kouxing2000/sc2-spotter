@@ -13526,3 +13526,34 @@ Steven 2026-12-17：“回放没有那么重要，我觉得第二天就可以删
   - 自动施放的治疗、修理插在前面，信号 B 偶尔算成抢回（`MEDIVACHEAL_HEAL` 2 次、`effect_dodge` 下的 `EFFECT_REPAIR_SCV` 5 次），`effect_dodge` 的 `EFFECT_REPAIR` 被拒 `TooMuchLife` 1 次。不在这一类。
   - `is_idle` 还算补拦截机：只在补的航母不算闲着（`auto_join` 不会把它当闲着的拉走）。
 - **检查**：`ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 全部 3005 个过（84 秒，当时没有星际2在跑）。
+
+## 提前派到新基地的工蜂早到、站着等（2026-12-17；偏差 363）
+
+主会话转来（Steven：“Fix it here”）：从 12-15 晚上起，`copilot scenario zerg_build` 的 `worker_idle_s`（没有命令的工蜂秒数加起来）多了 15–20 秒。
+
+- **数字**（主 checkout 的 `runs/scenario-zerg_build-*`）：12-13 到 12-15 21:16 的 11 局 0.1–1.6 秒（一局 7.4）；12-15 23:19 起的 11 局 15.4–21.9 秒，12-17 16:36 那局 21.9 超过 20，FAIL。
+- **哪个提交**：8506a78（偏差 313，地图上没有的矿，build 的开矿步骤跳过）。读 events 就能定，没为这个开游戏：
+  - 场景里的合成人类照着 hgp 走，第三个孵化场在 Simple64 上开在对面的分矿。313 以后这张图只给我们两个矿，教练把“9 HATCHERY”算作做完（`map_bases` 事件 `off_map: ["9 HATCHERY"]`），auto_worker 也就不再为这一步留钱（Z39 的 `step_hold` 读的是教练的下一步）。好的那局（`-20261215-211654`）教练 2:35 说“下一步：开三矿”、2:58 “钱够了”、2:59 开；之后每局都直接跳到“第三个女王”，合成人类攒不到 300 矿，第三个孵化场从 2:57–2:59 推迟到 3:40–3:44。
+  - 推迟以后，在造的第三矿照 Z37 算进工蜂目标，可主矿、分矿已经满了，新造的工蜂把两个矿挤到 22–24/16。
+  - 第三矿还剩 30 秒内，idle_worker 把多出来的提前派过去（偏差 98）：坏的局每局 16–17 只（好的 3–6 只）。每只按“直线 ÷ 速度 × `pre_transfer_path`（1.2）”算走的时间，不短于剩下的时间就走。从分矿到第三矿几乎是直线（用 `map_survey` 读的 Simple64 格子算，路是直线的 1.03–1.06 倍），1.2 让这些工蜂早到 2–3 秒，没有命令站着等（第三矿造好那一步的 `pre-transfer: base … finished` 租约，`prior_ability` 是 null）。坏的局第三矿那次每局 6–8 只这样等，好的局 0 只；8 只 × 约 2.3 秒就是多出来的约 18 秒。从主矿下斜坡过去的路是直线的 1.8–2.2 倍，那些按 1.2 算的晚到 4–8 秒（还在走，不算闲）。
+  - 不是“派去开矿、被跳过的步骤留下的工蜂没人管”：两边都没有 `idle, to mineral` 的租约，多出来的闲全是提前派过去等着的。ed7d0f3（armed_first）、07eb1e4（神族 auto_chrono）不碰工蜂和开矿。
+- **为什么不改 313**：教练按地图跳过第三矿是 Steven 要的；场景照 build 开第三矿，真人听教练就不会开。313 只是让提前派一次派的多了，早到本来就有（偏差 98 记的“早到了就在那里等”），站着等的工蜂在你的闲置农民按钮里也算。所以改提前派。
+- **改法**（`copilot/macro/idle_worker.py`；新配置 `macro.idle_worker.pre_transfer_ask_path: true`）：
+  - 一只农民第一次可以提前派去一个在造的主基地时，问游戏它走到那边一片矿旁边的路有多长（`bot_query`：流水线之后、不计时的只读寻路查询，一步问到的放进一个 `query_pathings`，一步最多 32 个；不是命令，指令照旧只经过 `CommandLedger`）。问的那一步不派它。路的终点是那片矿往新基地挪 1.5（矿片中间不能走）。
+  - 下一步起，它要走的时间 = 那条路减去它从问的地方走开了多远（路不会比这更短，所以是下界，不会早到），至少是到终点的直线；走开 2 格以上再问一次（采矿来回跑）。
+  - 没有路（回答 0）、下一步还没回答（没有 `bot_query`，比如单测）、或者关掉：照旧直线 × 1.2。
+  - 租约原因写走的时间：`pre-transfer: base A to new base B (20 s left, a 21 s walk)`。
+  - 先试过两种不行的（这条分支上跑过，没留）：
+    1. 按地图格子看两个基地之间的直线有没有挡着，没挡就用 1.0：Simple64 中间有障碍，三条路的直线都挡着，等于没改（`runs/scenario-zerg_build-20261217-170859`，17.1 秒，在本 worktree 的 `runs\` 里）。
+    2. 用游戏给的“路 ÷ 直线”的比例去乘：每条路（老基地到新基地）问一只，这个基地的都乘它，出生在左上时问到的那只是 2.32，别的 1.8–2.2，10 只早到，41.3 秒（`-171859`）；每只问自己的、还是乘比例，3.8、2.4、6.1 秒（`-172412`、`-172612`、`-172754`：采矿来回跑，比例乘上新的直线不准）。
+- **单测**（`tests/test_bases_minerals.py`）：
+  - `test_each_worker_s_path_from_the_game_times_its_walk`：剩 17.7 秒时问 20 只的路（终点在矿旁 1.5），回答是直线：剩 12.8 秒时一只不派（按 1.2 会派 4 只、早到 1.4 秒），剩 10.6 秒派 4 只，原因里写走的时间；造好以后忘掉。
+  - `test_a_path_around_a_cliff_goes_earlier_and_no_answer_keeps_the_1_2`：路是直线的 1.7 倍，剩 17.7 秒就派（按 1.2 要等到 13.7 秒，晚 5 秒）；走开 3 格后用“路减 3”，并且再问；第一次问的那一步不派，下一步还没回答就按 1.2；回答 0 按 1.2；关掉不问。
+  - 两个新测试在旧的 `idle_worker.py` 上都不过。旧的 `test_a_far_worker_goes_before_a_near_one`、`test_your_order_or_a_stalled_build_lets_a_sent_worker_go` 改用 `pre_transfer_ask_path: false`：它们测的是先后和放手，和路多长无关。
+- **对局**（窗口化、无人值守；每次开之前查了没有 SC2 在跑、主 checkout 的 `runs\` 里没有你最近写的局；证据在本 worktree 的 `runs\`）：
+  - zerg_build，最后的代码三局：0.1 秒（`runs/scenario-zerg_build-20261217-173126`，出生左上）、0.0（`-173314`，lean 里，右下）、0.0（`-173503`，右下），都 PASS。第三矿那次派了 16–18 只，造好时都还在走，没有站着等的。
+  - `copilot suite lean --changed master --dry-run` 选了 11 项（`idle_worker` 的场景加 smoke），全跑了，分几批 `--only`，每批 4 分钟内：zerg_build、protoss_build、sim-t-tvz211、sim-p-sentryblink、zerg_macro、macro、drain-terran、protoss_macro、logcheck、selected_worker 都 PASS；auto-terran 不在 lean 里，用 `copilot suite nightly --only auto-terran` 跑的，PASS。
+  - protoss_build 的 `worker_idle_s` 两局都是 0.0（`runs/scenario-protoss_build-20261217-172402`、`-173324`；之前 1.6–4.6：主矿到分矿的 2–4 只探机早到）；sim-t-tvz211 的 `idle_worker_s` 0.9（之前也是 0.9）；sim-p-sentryblink 0.0；drain-terran 的 `arrived_after_s` 0.1（和之前一样）。
+  - 花的时间：zerg_build 一局 `await:queries` 合计 1026 ms（之前一局 942 ms），`on_step_ms` p95 6.9 ms（之前 7.4）。
+- **人族、神族**：提前派三族共用，早到也一样，但这几天的数字没涨：两族的 build 只开两矿、地图上都有，313 没改它们开矿的时间。神族 protoss_build 每局 2–4 只探机早到，`worker_idle_s` 1.6–4.6，12-15 前后一样，这次一起好了；人族 simtest tvz211 一直 0.9。
+- **检查**：`ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 全部 3007 个过（102 秒，当时没有星际2在跑）。

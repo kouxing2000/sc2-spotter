@@ -633,6 +633,12 @@ class IdleWorkerConfig(MacroBehaviorConfig):
     # as it finishes. They wait there if early. balance_per_step still counts. 0: off.
     pre_transfer_s: float = Field(default=30.0, ge=0.0)
     pre_transfer_path: float = Field(default=1.2, ge=1.0)
+    # Deviation 363: ask the game (a pathing query, read-only, once per base and townhall being
+    # built) how long each base's route there is, and time the walk by it; pre_transfer_path
+    # only until it answers, or with no path. With the 1.2 on every route, zerg_build's 8
+    # drones from the natural to the third came 2-3 s early and stood with no order, about
+    # 18 drone-seconds a game. false: pre_transfer_path on every route, as before.
+    pre_transfer_ask_path: bool = True
 
 
 class AutoRepairConfig(MacroBehaviorConfig):

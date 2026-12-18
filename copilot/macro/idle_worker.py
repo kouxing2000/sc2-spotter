@@ -33,13 +33,25 @@ early and gets its gather order as the townhall finishes (a gather earlier would
 minerals back to the old base). Your order to it ends that (rule 4); a build that stalls (an SCV
 pulled off) lets a waiting worker go back to mining. balance_per_step counts both. `report()`:
 how many workers it moved between bases (the post-game summary).
+Each worker's real path (deviation 363, `pre_transfer_ask_path`): the first time a worker
+could go to a townhall being built, the game is asked how far it walks to its field there
+(bot_query: one pathing query for all asked that step, read-only, after the pipeline; at most
+PATH_ASKS a step). From the next step its walk is that path less how far it has moved since
+(a path is never shorter: a lower bound, so it never arrives early), at least its straight
+line; asked again once it has moved PATH_MOVE (it mines back and forth). Not sent in the step
+it is first asked. With the 1.2 on every route, zerg_build's (Simple64) third took 8 drones
+from the natural on a near-straight route 2-3 s early: they stood with no order (your
+idle-worker count) until it finished, about 18 drone-seconds a game; the main's, down its
+ramp (the path 1.8 to 2.2 x the line, by where a drone mines), came 4-8 s late. A path over
+the straight line as a ratio, from where a drone was asked, sent some 1-4 s early. No path
+(0), or no answer by the next step: `pre_transfer_path`.
 """
 
 from __future__ import annotations
 
 from collections import Counter
 from functools import partial
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sc2.ids.ability_id import AbilityId
 
@@ -47,7 +59,10 @@ from copilot.config import LOOPS_PER_SECOND, IdleWorkerConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase, mech_army, nearest
 from copilot.races.base import RaceProfile
-from copilot.snapshot import ObservedCommand, Snapshot, UnitView, distance
+from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView, distance
+
+if TYPE_CHECKING:
+    from sc2.bot_ai import BotAI
 
 # Human orders that park an SCV when they target the ground (or nothing).
 PARKING = frozenset(
@@ -66,6 +81,16 @@ QUICK_GRACE_S = 1.0
 RATE_WINDOW_S = 1.0  # a townhall's build rate: its progress over at least this long
 WORKER_SPEED = 3.94  # an SCV's speed at faster (2.8125 x 1.4), when the view has none
 MOVE = AbilityId.MOVE_MOVE.value
+# deviation 363: a worker's path to its field at a townhall being built, asked of the game.
+# The path's end: the field's spot this far towards that townhall (a field's middle is not
+# pathable; a field is 2x1). At most PATH_ASKS workers in a step's query (the rest the next);
+# a worker asked again once it is PATH_MOVE map units from where it was asked
+PATH_END_OFF = 1.5
+PATH_ASKS = 32
+PATH_MOVE = 2.0
+
+Way = tuple[int, int]  # (a worker, a townhall being built)
+Path = tuple[Point, Point, float]  # (from, to, the path's length the game gave)
 
 
 class IdleWorker(MacroBase):
@@ -91,6 +116,12 @@ class IdleWorker(MacroBase):
         self._rate: dict[int, float] = {}  # townhall being built -> progress per loop
         self._pre_to: dict[int, tuple[int, tuple[float, float]]] = {}  # this step: -> (hall, spot)
         self._arriving: dict[int, int] = {}  # worker sent ahead -> the townhall being built
+        # deviation 363: each worker's path to a townhall being built, as the game answered
+        # (bot_query; None: no path, pre_transfer_path); the ones to ask this step: -> (from,
+        # to); the loop each was first asked at (no answer by a later step: None)
+        self._path: dict[Way, Path | None] = {}
+        self._ask: dict[Way, tuple[Point, Point]] = {}
+        self._asked_at: dict[Way, int] = {}
         self.moved: Counter[str] = Counter()  # "balance" / "pre_transfer": workers moved
         self.moved_to: dict[int, int] = {}  # worker -> the base it was last moved to
 
@@ -223,6 +254,9 @@ class IdleWorker(MacroBase):
                 self._built[tag] = (snap.loop, u.build_progress)
         self._built = {t: v for t, v in self._built.items() if t in now}
         self._rate = {t: v for t, v in self._rate.items() if t in now}
+        self._path = {w: v for w, v in self._path.items() if w[1] in now}
+        self._ask = {w: v for w, v in self._ask.items() if w[1] in now}
+        self._asked_at = {w: v for w, v in self._asked_at.items() if w[1] in now}
 
     def time_left_s(self, hall: UnitView) -> float | None:
         """Game seconds until this townhall is finished; None until its rate is known, or
@@ -232,9 +266,78 @@ class IdleWorker(MacroBase):
             return None
         return (1.0 - hall.build_progress) / rate / LOOPS_PER_SECOND
 
-    def walk_s(self, unit: UnitView, spot: tuple[float, float]) -> float:
+    def walk_s(self, unit: UnitView, spot: Point, path: Path | None = None) -> float:
+        """Seconds the worker walks to `spot`: with the game's path (deviation 363), that
+        path less how far the worker is from where it was asked (a lower bound), at least the
+        straight line to the path's end; without, the straight line x pre_transfer_path."""
         speed = unit.speed if unit.speed > 0 else WORKER_SPEED
-        return distance(unit.position, spot) / speed * self.idle_cfg.pre_transfer_path
+        if path is None:
+            return distance(unit.position, spot) / speed * self.idle_cfg.pre_transfer_path
+        start, end, length = path
+        return max(distance(unit.position, end), length - distance(unit.position, start)) / speed
+
+    def known_path(
+        self, snap: Snapshot, unit: UnitView, spot: Point, new: UnitView
+    ) -> tuple[bool, Path | None]:
+        """(ready, path): the worker's path to `spot` at `new` once the game answered
+        (bot_query), asked again when it has moved PATH_MOVE since (the old one still bounds
+        its walk meanwhile); None (pre_transfer_path) with asking off, with no path, or with
+        no answer by a later step. Not ready: first asked this step (or no room in its
+        query), so not sent yet."""
+        c = self.idle_cfg
+        if not c.pre_transfer_ask_path:
+            return True, None
+        way = (unit.tag, new.tag)
+        if way in self._path:
+            path = self._path[way]
+            moved = path is not None and distance(unit.position, path[0]) > PATH_MOVE
+            if moved and way not in self._ask and len(self._ask) < PATH_ASKS:
+                self._ask[way] = (unit.position, self.path_end(spot, new))
+            return True, path
+        at = self._asked_at.get(way)
+        if at is not None and at < snap.loop:  # never answered (no bot_query): as before
+            self._path[way] = None
+            return True, None
+        if at is None and len(self._ask) < PATH_ASKS:
+            self._ask[way] = (unit.position, self.path_end(spot, new))
+            self._asked_at[way] = snap.loop
+        return False, None
+
+    @staticmethod
+    def path_end(spot: Point, new: UnitView) -> Point:
+        """Where a worker sent to that field stops: PATH_END_OFF from it towards `new`."""
+        gap = distance(spot, new.position)
+        if gap <= 0:
+            return spot
+        t = min(1.0, PATH_END_OFF / gap)
+        return (
+            spot[0] + (new.position[0] - spot[0]) * t,
+            spot[1] + (new.position[1] - spot[1]) * t,
+        )
+
+    async def bot_query(self, bot: BotAI) -> None:
+        """Deviation 363: the workers asked about this step (known_path), each's path length
+        from the game in one pathing query (read-only, never a command); nothing to ask: at
+        once. No path (0), or the game would not answer: pre_transfer_path, unless an earlier
+        answer is there."""
+        if not self._ask:
+            return
+        from sc2.position import Point2
+        from sc2.protocol import ProtocolError
+
+        asked = list(self._ask.items())
+        self._ask = {}
+        try:
+            lengths = await bot.client.query_pathings(
+                [(Point2(a), Point2(b)) for _, (a, b) in asked]
+            )
+        except ProtocolError:  # the game would not answer: as with no path
+            lengths = [0.0] * len(asked)
+        for (way, (a, b)), length in zip(asked, lengths, strict=False):
+            if length > 0:
+                self._path[way] = (a, b, length)
+            else:
+                self._path.setdefault(way, None)
 
     def arrived_requests(self, snap: Snapshot) -> list[LeaseRequest]:
         """Workers sent ahead: once their townhall is finished, a gather there (walking or
@@ -295,9 +398,13 @@ class IdleWorker(MacroBase):
                 if base is None or surplus.get(base, 0) <= 0 or self.parked(u.tag, snap):
                     continue
                 spot = min(spots, key=partial(distance, u.position))
-                if self.walk_s(u, spot) >= t_left:  # it would arrive as the townhall finishes
-                    movers.append((u.is_carrying, -surplus[base], u.tag, base, spot))
-            for _, _, tag, base, spot in sorted(movers, key=lambda m: m[:3]):
+                ready, path = self.known_path(snap, u, spot, new)
+                if not ready:  # its path asked this step: the answer first
+                    continue
+                walk = self.walk_s(u, spot, path)
+                if walk >= t_left:  # it would arrive as the townhall finishes
+                    movers.append((u.is_carrying, -surplus[base], u.tag, base, spot, walk))
+            for _, _, tag, base, spot, walk in sorted(movers, key=lambda m: m[:3]):
                 if room <= 0 or left <= 0:
                     break
                 if surplus[base] <= 0 or self.left_alone(snap.own[tag], snap):  # selected: next
@@ -307,7 +414,10 @@ class IdleWorker(MacroBase):
                 left -= 1
                 taken.add(tag)
                 self._pre_to[tag] = (new.tag, spot)
-                reason = f"pre-transfer: base {base} to new base {new.tag} ({t_left:.0f} s left)"
+                reason = (
+                    f"pre-transfer: base {base} to new base {new.tag} "
+                    f"({t_left:.0f} s left, a {walk:.0f} s walk)"
+                )
                 out.append(self.request(tag, reason=reason))
         return out
 

@@ -6,10 +6,12 @@ fake game."""
 
 from __future__ import annotations
 
+import asyncio
 import math
 from dataclasses import replace
 
 import fakes
+import pytest
 from fakes import (
     FIELDS,
     MAIN,
@@ -43,6 +45,8 @@ TERRAN = get_race("terran")
 GATHER = AbilityId.HARVEST_GATHER_SCV.value
 MOVE = AbilityId.MOVE_MOVE.value
 CC_LOOPS = 1590  # a command center's build time in loops (71 s at faster)
+# the walk x pre_transfer_path, without asking the game each worker's path (deviation 363)
+ASK_OFF = CFG.macro.idle_worker.model_copy(update={"pre_transfer_ask_path": False})
 
 
 def lease(tag: int) -> Lease:
@@ -256,8 +260,106 @@ def test_the_extra_goes_ahead_as_the_new_base_is_about_to_finish() -> None:
     }
 
 
-def test_a_far_worker_goes_before_a_near_one() -> None:
+class Paths:
+    """The game's side of the pathing query: each route's path is `ratio` x its straight line
+    (0: no path). `asked`: the pairs it was asked about."""
+
+    def __init__(self, ratio: float) -> None:
+        self.ratio = ratio
+        self.asked: list[tuple[tuple[float, float], tuple[float, float]]] = []
+        self.client = self
+
+    async def query_pathings(
+        self, pairs: list[tuple[tuple[float, float], tuple[float, float]]]
+    ) -> list[float]:
+        self.asked += [(tuple(a), tuple(b)) for a, b in pairs]  # type: ignore[misc]
+        return [self.ratio * math.dist(a, b) for a, b in pairs]
+
+
+def answer(worker: IdleWorker, ratio: float) -> Paths:
+    paths = Paths(ratio)
+    asyncio.run(worker.bot_query(paths))  # type: ignore[arg-type]
+    return paths
+
+
+def test_each_worker_s_path_from_the_game_times_its_walk() -> None:
+    """Deviation 363 (zerg_build since 2026-12-15: 8 drones from the natural to the third
+    came 2-3 s early on a near-straight route and stood with no order, about 18
+    drone-seconds a game). The first time a worker could go (17.7 s left), the game is asked
+    how long its path is; then its walk is that path (here the straight line: 43.7 map units
+    to 1.5 short of the field, 11.1 s), not the straight line x 1.2 (13.7 s). With 12.8 s
+    left none go yet (x 1.2 sent all 4, to stand about 1.4 s idle); with 10.6 s left they
+    go."""
     worker = IdleWorker(CFG.macro.idle_worker, TERRAN)
+    shared(worker)
+    assert look(worker, 0.75, 400) == []  # 17.7 s left: each worker's path is asked
+    assert len(worker._ask) == 20 and {new for _, new in worker._ask} == {NATURAL}
+    paths = answer(worker, 1.0)
+    assert len(paths.asked) == 20 and worker._ask == {}
+    start, end = paths.asked[0]
+    # from where it mines to 1.5 short of a field of the natural, towards the townhall
+    assert start[0] == 28.0 and any(
+        math.dist(end, f) == pytest.approx(1.5)
+        and math.dist(f, (60.0, 60.0)) - math.dist(end, (60.0, 60.0)) == pytest.approx(1.5)
+        for f in NATURAL_FIELDS.values()
+    )
+    assert all(
+        p is not None and p[2] == pytest.approx(math.dist(p[0], p[1]))
+        for p in worker._path.values()
+    )
+    assert answer(worker, 1.0).asked == []  # asked once while they stand where they were
+    assert look(worker, 0.82, 600) == []  # 12.8 s left: the walk is 11.1 s
+    requests = look(worker, 0.85, 660)  # 10.6 s left: they go
+    assert len(requests) == 4
+    assert all(r.reason.endswith("(11 s left, a 11 s walk)") for r in requests)
+    # finished: the paths are forgotten with the townhall being built
+    done = [hall(NATURAL, (60.0, 60.0), 0) if u.tag == NATURAL else u for u in ahead(0.85)]
+    worker.find_triggers(snap(done, loop=700))
+    assert worker._path == {} and worker._asked_at == {}
+
+
+def test_a_path_around_a_cliff_goes_earlier_and_no_answer_keeps_the_1_2() -> None:
+    """A path 1.7 x the straight line (down a ramp, 18.9 s): the 4 go with 17.7 s left (x
+    1.2: only with 13.7 s left, 5 s late). A worker that has moved since: its path less how
+    far it moved (a path is never shorter), and it is asked again. Not sent in the step its
+    path is first asked, even when x 1.2 would; no answer by the next step (no bot_query),
+    or no path in it (0): pre_transfer_path. Asking off (pre_transfer_ask_path false): never
+    asked, as before."""
+    around = IdleWorker(CFG.macro.idle_worker, TERRAN)
+    shared(around)
+    assert look(around, 0.6, 300) == []  # 28.4 s left: within pre_transfer_s, asked
+    answer(around, 1.7)
+    assert len(look(around, 0.75, 400)) == 4  # 17.7 s left: the walk is 18.9 s
+    one = next(u for u in ahead(0.75) if u.tag in {t for t, _ in around._path})
+    path = around._path[(one.tag, NATURAL)]
+    assert path is not None
+    moved = replace(one, position=(one.position[0] + 3.0, one.position[1]))
+    s = snap([moved], loop=410)
+    spot = min(NATURAL_FIELDS.values(), key=lambda f: math.dist(f, moved.position))
+    assert around.known_path(s, moved, spot, ahead(0.75)[1]) == (True, path)
+    assert around.walk_s(moved, spot, path) == pytest.approx((path[2] - 3.0) / 3.94)
+    assert list(around._ask) == [(one.tag, NATURAL)]  # asked again from where it is now
+    waits = IdleWorker(CFG.macro.idle_worker, TERRAN)
+    shared(waits)
+    assert look(waits, 0.82, 600) == []  # 12.8 s left: asked now, x 1.2 would send 4
+    later = snap(ahead(0.82 + 24 / CC_LOOPS), loop=624)  # no answer came
+    assert len(waits.find_triggers(later)) == 4 and set(waits._path.values()) == {None}
+    none = IdleWorker(CFG.macro.idle_worker, TERRAN)
+    shared(none)
+    assert look(none, 0.75, 400) == []
+    answer(none, 0.0)
+    assert set(none._path.values()) == {None}
+    assert len(look(none, 0.82, 600)) == 4  # 12.8 s left: 13.7 s at 1.2
+    off = IdleWorker(
+        CFG.macro.idle_worker.model_copy(update={"pre_transfer_ask_path": False}), TERRAN
+    )
+    shared(off)
+    assert len(look(off, 0.82, 600)) == 4
+    assert answer(off, 1.0).asked == [] and off._path == {}
+
+
+def test_a_far_worker_goes_before_a_near_one() -> None:
+    worker = IdleWorker(ASK_OFF, TERRAN)  # the 1.2 (each worker's path: the tests above)
     shared(worker)
     near_tag, far_tag = 1, 2
     own = ahead(0.0, main_workers=16)
@@ -273,7 +375,7 @@ def test_a_far_worker_goes_before_a_near_one() -> None:
 
 
 def test_your_order_or_a_stalled_build_lets_a_sent_worker_go() -> None:
-    worker = IdleWorker(CFG.macro.idle_worker, TERRAN)
+    worker = IdleWorker(ASK_OFF, TERRAN)  # sent at once, as with the 1.2
     shared(worker)
     requests = look(worker, 0.85, 600)
     s = snap(ahead(0.85), loop=600)

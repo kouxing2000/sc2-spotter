@@ -585,6 +585,10 @@ macro:
     # x pre_transfer_path) is as long as what is left, so they arrive as it finishes (0: off)
     pre_transfer_s: 30.0
     pre_transfer_path: 1.2
+    # each base's route there as the game measures it (a pathing query, once a route), the
+    # path above only until it answers: with 1.2 everywhere, drones on a near-straight route
+    # came 2-3 s early and stood with no order until it finished (deviation 363). false: 1.2
+    pre_transfer_ask_path: true
     remind_cooldown_s: 10.0
   auto_repair:
     mode: auto

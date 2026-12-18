@@ -712,10 +712,10 @@ Steven 说命令行菜单不好用（"I don't like this cmd, can you make it a r
 详情见 `docs/progress.md` 的“农民调度”一节。三个种族都有（虫族少造工蜂的那一条还没接上，见那一节）。按每个农民每秒约 0.9 矿估，一局正常的对局大约 7–9 分钟主矿才剩 40%，所以要打长一点，或者看场景：`uv run copilot scenario drain`（三个种族，约 1.5 分钟，无人值守）。
 
 1. 主矿的矿剩到开始时的 40% 左右：听到一次“主矿快挖完了，该开分矿了，B C”（神族 B N，虫族 B H），屏幕 Make 行 `Expand: main 4300 minerals left [B C]`。同一个基地不说第二次；你已经在造新基地时不说。分矿后来也快挖完了说“分矿快挖完了”。
-2. 新基地还差十几秒造好时：别的基地多出来的农民（比它用得上的多）离开矿，走到新基地的矿旁边，造好的时候正好到（早到了就在旁边等，不会先采一趟又走回主矿）。你自己刚点过的农民不动。主矿不多的时候（16/16）不派。
+2. 新基地还差十几秒造好时：别的基地多出来的农民（比它用得上的多）离开矿，走到新基地的矿旁边，造好的时候正好到或稍晚一点（每只走多远问游戏的寻路，2026-12-17 偏差 363；以前按直线乘 1.2 算，直路上会早到两三秒、站着等），不会先采一趟又走回主矿。你自己刚点过的农民不动。主矿不多的时候（16/16）不派。
 3. 主矿的矿片快挖完时（剩下的每片平均不到 500）：副驾不再为主矿补农民，多出来的派到有空位的基地。
 4. 赛后摘要：`minerals left at the end: #1 2100 of 10800 (20%), #2 ...`，和 `idle_worker: workers moved to another base: N (a balancing, b ahead of a new base)`。
-5. 觉得提醒太早或太晚、派得太早或太晚、农民少造了，告诉 Claude（`coach.expand_soon.low_share`、`macro.idle_worker.pre_transfer_s` / `pre_transfer_path` / `minerals_per_worker`）；不要的话 `coach.expand_soon.enabled: false`、`pre_transfer_s: 0`、`minerals_per_worker: 0`。
+5. 觉得提醒太早或太晚、派得太早或太晚、农民少造了，告诉 Claude（`coach.expand_soon.low_share`、`macro.idle_worker.pre_transfer_s` / `pre_transfer_path` / `pre_transfer_ask_path` / `minerals_per_worker`）；不要的话 `coach.expand_soon.enabled: false`、`pre_transfer_s: 0`、`minerals_per_worker: 0`。
 
 ## 采气的农民：下一局看什么（2026-11-24）
 
