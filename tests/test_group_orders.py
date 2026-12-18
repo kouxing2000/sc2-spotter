@@ -498,6 +498,7 @@ def test_scenario_air_focus_plays_the_group_kind_and_names_a_failed_check() -> N
         (False, "carriers"),
         (True, "mixed"),
         (True, "group"),
+        (True, "topup"),  # deviation 362
     ]
     played = spec(CFG, matchup="group")
     assert played.plan == [(True, "group")]

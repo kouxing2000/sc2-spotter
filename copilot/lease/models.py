@@ -114,7 +114,9 @@ class IssuedCommand:
 
 @dataclass
 class OrderSnapshot:
-    """The unit's order before the lease, to put back when it ends (restore "prior")."""
+    """The unit's order before the lease, to put back when it ends (restore "prior"): the one it
+    was given (UnitView.order), never one it carries for itself (a carrier's interceptors being
+    built: the game refused that as a restore; deviation 362)."""
 
     ability_id: int | None  # None = idle
     target_tag: int | None = None

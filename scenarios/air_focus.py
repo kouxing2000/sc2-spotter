@@ -28,14 +28,26 @@ range only once the zealots were dead, on and off alike.)
             of the first, in HUMAN_COOLDOWN, a group take-back each; no lease on any of them
             for CLICK_WATCH_S after the first click (the clicks and their cooldowns); they head
             west and are RETREATED west of where they were
+  topup     carriers building interceptors as air_focus takes them and as it lets go (deviation
+            362: the build stands first in a carrier's orders, your a-move after it). CARRIERS
+            carriers spawned; as soon as they are there, hangars still filling, the human
+            a-moves them FAR east and MARINES marines come MARINE_GAP east; air_focus on.
+            TOPUP_LEASED_S after both are leased their launched interceptors die (debug), and
+            the marines once both carriers build again (REFILL_MIN_S to REFILL_WAIT_S later):
+            the leases end while the carriers build. Checks: every lease taken and
+            let go while its carrier built (its orders the step the copilot decided, as it saw
+            them), no take-back (signal B had read the build as yours), none of air_focus's
+            commands refused (the build given back: NotSupported), each carrier on an a-move
+            again (the restore, past the build) within RESTORE_WATCH_S of its lease's end
 
 Per trial: when the last marine died (`marines_dead_s`, LONGEST_S when some lived), marines
 and zealots killed, the damage the carriers took, air_focus's leases. LONGEST_S at most; over
 RESOLVE_S after the marines or the carriers are gone.
 
 Verdict: FAIL when a trial did not finish; carriers on with no lease, off with one, or on not
-faster to kill the marines than off; mixed with a lease; group with a check failed.
-`--matchup carriers`, `mixed` or `group`.
+faster to kill the marines than off; mixed with a lease; group or topup with a check failed; the
+game refused a command of the copilot's (no_refusals). `--matchup carriers`, `mixed`, `group` or
+`topup`.
 
 Value row: seconds until the marines were dead, on and off.
 """  # noqa: RUF002 (his words, with their full-width punctuation)
@@ -51,7 +63,9 @@ from sc2.position import Point2
 
 from copilot.config import Config
 from copilot.lease.models import TagState
-from scenarios.common import spawn, vitality
+from copilot.micro.strength import ATTACKS
+from copilot.snapshot import SELF_ORDERS
+from scenarios.common import refusals, spawn, vitality
 from scenarios.takeback import RELEASE_STEPS
 from scenarios.trials import ArenaSetup, Plan, Spec, Trial, TrialRig, run_trials
 
@@ -62,8 +76,8 @@ if TYPE_CHECKING:
 
 U = UnitTypeId
 BEHAVIOR = "air_focus"
-KINDS = ("carriers", "mixed", "group")
-COMPARED = ("carriers",)  # on and off; mixed and group on only
+KINDS = ("carriers", "mixed", "group", "topup")
+COMPARED = ("carriers",)  # on and off; the others on only
 SETTLE_S = 1.0
 CLEANUP_S = 1.0
 FILL_S = 2.0  # after the spawn: the hangars fill (fast build)
@@ -96,6 +110,12 @@ RETREATED = 5.0  # each living void ray at least this far west of where it was a
 HEADING_NEAR = 3.0  # its order's point this close to the first click's (CLICK_SPREAD): heading
 ARRIVED_NEAR = 4.0  # or it stands this close to it: there (a group stops spread out; run 2)
 GROUP_LONGEST_S = LEASE_WAIT_S + AMOVE_WATCH_S + CLICK_WATCH_S + 3.0
+# topup (deviation 362)
+TOPUP_LEASED_S = 1.0  # both carriers leased this long: the marines die once they build
+REFILL_MIN_S = 0.25  # ...their launched interceptors killed at least this long before
+REFILL_WAIT_S = 1.0  # ...and at most this long, building or not
+RESTORE_WATCH_S = 1.0  # a carrier on an attack again within this of its lease's end
+TOPUP_LONGEST_S = 8.0
 
 
 @dataclass
@@ -123,6 +143,14 @@ class FocusTrial(Trial):
     seen: set[int] = field(default_factory=set)  # loops of his orders the copilot saw (clicks)
     checks: dict[str, bool] = field(default_factory=dict)
     extra: dict[str, float] = field(default_factory=dict)  # numbers seen along the way
+    # topup (deviation 362): each lease, building as it was taken / as it ended
+    built_as_taken: list[bool] = field(default_factory=list)
+    built_as_let_go: list[bool] = field(default_factory=list)
+    let_go_at: dict[int, float] = field(default_factory=dict)  # carrier -> its lease's end
+    back_on_attack: list[int] = field(default_factory=list)  # carriers on an attack after it
+    both_leased_at: float | None = None
+    refill_at: float | None = None  # its launched interceptors killed then
+    marines_killed: bool = False
 
 
 class FocusSpec(Spec):
@@ -138,6 +166,7 @@ class FocusSpec(Spec):
     micro_only = True
     seed = None
     arena = ArenaSetup(keep_map=True)  # what each side sees is not the test
+    no_refusals = True  # a restore the game refused failed nothing (deviation 362)
 
     def __init__(self, plan: Plan) -> None:
         self.plan = plan
@@ -146,9 +175,14 @@ class FocusSpec(Spec):
         self.over = False
         self.resolving_since: float | None = None
         self._click_loop = 0  # group: the game loop of the first right-click
+        # topup: the carriers air_focus held, and each one's orders (raw ability ids), last step
+        self._held: set[int] = set()
+        self._orders: dict[int, tuple[int, ...]] = {}
+        self._refused_at: dict[str, int] = {}
 
     def game_limit_s(self) -> int:
-        per = SETTLE_S + FILL_S + max(LONGEST_S, GROUP_LONGEST_S) + RESOLVE_S + CLEANUP_S + 3
+        longest = max(LONGEST_S, GROUP_LONGEST_S, TOPUP_LONGEST_S)
+        per = SETTLE_S + FILL_S + longest + RESOLVE_S + CLEANUP_S + 3
         return int(40 + per * len(self.plan))
 
     async def on_start(self, rig: TrialRig, bot: CopilotBot) -> None:
@@ -191,6 +225,8 @@ class FocusSpec(Spec):
         if trial.kind == "group":
             await spawn(bot, U.VOIDRAY, west, count=VOIDRAYS)
             return
+        if trial.kind == "topup":
+            return  # spawned at the start: the hangars fill in the fight
         await spawn(bot, U.CARRIER, west, count=CARRIERS)
         if trial.kind == "mixed":
             await spawn(bot, U.IMMORTAL, Point2((west.x, west.y - IMMORTAL_SIDE)))
@@ -205,6 +241,8 @@ class FocusSpec(Spec):
             rays = rig.own_new(bot, U.VOIDRAY)
             trial.rays = sorted(u.tag for u in rays)
             return len(rays) >= VOIDRAYS and t - trial.start >= SETTLE_S
+        if trial.kind == "topup":
+            return True
         carriers = rig.own_new(bot, U.CARRIER)
         if len(carriers) < CARRIERS:
             return False
@@ -223,6 +261,12 @@ class FocusSpec(Spec):
             trial.own = list(trial.rays)
             await rig.human.order(trial.rays, AbilityId.ATTACK_ATTACK, self._east(rig, FAR))
             return
+        if trial.kind == "topup":
+            await spawn(bot, U.CARRIER, self._east(rig, 0.0), count=CARRIERS)  # setup's west
+            self._held, self._orders = set(), {}
+            self._refused_at = refusals(bot, BEHAVIOR)
+            trial.base = self._counters(bot)
+            return
         await spawn(bot, U.ZEALOT, self._east(rig, ZEALOT_GAP), count=ZEALOTS, own=False)
         await spawn(bot, U.MARINE, self._east(rig, MARINE_GAP), count=MARINES, own=False)
         carriers = self._alive(bot, trial.carriers, own=True)
@@ -239,6 +283,9 @@ class FocusSpec(Spec):
             return
         if trial.kind == "group":
             await self._act_group(rig, bot, trial, t)
+            return
+        if trial.kind == "topup":
+            await self._act_topup(rig, bot, trial, t)
             return
         if not self.spawned:
             marines, zealots = rig.enemy_new(bot, U.MARINE), rig.enemy_new(bot, U.ZEALOT)
@@ -395,6 +442,98 @@ class FocusSpec(Spec):
         c["all_retreated"] = bool(back) and min(back) >= RETREATED
         c["heading_west"] = bool(heading) and all(heading)
 
+    # ------------------------------------------------------------ topup (deviation 362)
+
+    async def _act_topup(self, rig: TrialRig, bot: CopilotBot, trial: FocusTrial, t: float) -> None:
+        """The topup kind's steps (the module docstring)."""
+        assert rig.human is not None
+        # your a-move first, then the marines: run 1 took the carriers standing in their range
+        # before it (a standing unit is air_focus's), and your a-move took them back
+        if not self.spawned:
+            made = rig.own_new(bot, U.CARRIER)
+            if len(made) < CARRIERS:
+                return
+            trial.carriers = sorted(u.tag for u in made)
+            trial.own = list(trial.carriers)
+            trial.start_life = sum(vitality(c) for c in made)
+            trial.extra["building_at_amove"] = float(sum(_building(c) for c in made))
+            await rig.human.order(trial.carriers, AbilityId.ATTACK_ATTACK, self._east(rig, FAR))
+            await spawn(bot, U.MARINE, self._east(rig, MARINE_GAP), count=MARINES, own=False)
+            self.spawned = True
+            return
+        if not trial.marines:
+            came = rig.enemy_new(bot, U.MARINE)
+            if len(came) < MARINES:
+                return
+            trial.marines = sorted(u.tag for u in came)
+            trial.enemies = list(trial.marines)
+        self._leases(bot, trial)
+        carriers = {u.tag: u for u in self._alive(bot, trial.carriers, own=True)}
+        marines = self._alive(bot, trial.marines, own=False)
+        held = self._focused(bot) & set(trial.carriers)
+        # the copilot's last step decided on the orders seen then (its scenario hook runs first)
+        for tag in held - self._held:
+            trial.built_as_taken.append(_built(self._orders.get(tag, ())))
+        for tag in self._held - held:
+            trial.built_as_let_go.append(_built(self._orders.get(tag, ())))
+            trial.let_go_at[tag] = bot.time
+        for tag in trial.let_go_at:  # the marines dead: an a-move now is the restore's
+            u = carriers.get(tag)
+            fresh = tag not in held and tag not in trial.back_on_attack
+            if u is not None and fresh and trial.marines_killed and _amove(u):
+                trial.back_on_attack.append(tag)
+        self._held = held
+        self._orders = {
+            tag: tuple(o.ability_id for o in u._proto.orders) for tag, u in carriers.items()
+        }
+        if bot.time - self.held_at >= HOLD_S:
+            self.held_at = bot.time
+            for e in marines:
+                e.hold_position()
+        if trial.both_leased_at is None and held and held >= set(carriers):
+            trial.both_leased_at = bot.time
+        leased_for = bot.time - trial.both_leased_at if trial.both_leased_at is not None else 0.0
+        if not trial.marines_killed and leased_for >= TOPUP_LEASED_S:
+            # The launched interceptors die, then the marines once every carrier builds again:
+            # by now the first fill is about done (runs 2 and 3: it ended in the step the marines
+            # died, the carriers' orders empty as the leases ended)
+            if trial.refill_at is None:
+                out = {u.tag for u in rig.own_new(bot, U.INTERCEPTOR)}
+                trial.extra["interceptors_killed"] = float(len(out))
+                await bot.client.debug_kill_unit(out)
+                trial.refill_at = bot.time
+            else:
+                since = bot.time - trial.refill_at
+                building = bool(carriers) and all(_building(u) for u in carriers.values())
+                if (building and since >= REFILL_MIN_S) or since >= REFILL_WAIT_S:
+                    await bot.client.debug_kill_unit({u.tag for u in marines})
+                    trial.marines_killed = True
+                    trial.marines_dead_at = bot.time
+                    trial.extra["refill_wait_s"] = round(since, 2)
+        let_go = bool(trial.let_go_at) and not held and set(trial.let_go_at) >= set(carriers)
+        if let_go and bot.time - max(trial.let_go_at.values()) >= RESTORE_WATCH_S:
+            self._topup_checks(bot, trial)
+            self.over = True
+        elif t >= TOPUP_LONGEST_S:
+            trial.notes.append(f"did not finish in {TOPUP_LONGEST_S:g} s")
+            self._topup_checks(bot, trial)
+            self.over = True
+
+    def _topup_checks(self, bot: CopilotBot, trial: FocusTrial) -> None:
+        delta = {k: v - trial.base[k] for k, v in self._counters(bot).items()}
+        now, before = refusals(bot, BEHAVIOR), self._refused_at
+        refused = {k: n - before.get(k, 0) for k, n in now.items() if n > before.get(k, 0)}
+        leased = {key.partition("@")[0] for key in trial.lease_starts}
+        c = trial.checks
+        c["both_leased"] = len(leased) == CARRIERS
+        c["building_as_taken"] = bool(trial.built_as_taken) and all(trial.built_as_taken)
+        c["building_as_let_go"] = bool(trial.built_as_let_go) and all(trial.built_as_let_go)
+        c["no_take_back"] = delta["overrides"] == 0
+        c["not_refused"] = not refused
+        c["your_amove_back"] = len(trial.back_on_attack) == CARRIERS
+        trial.extra["refused"] = float(sum(refused.values()))
+        trial.extra["take_backs"] = float(delta["overrides"])
+
     def _leases(self, bot: CopilotBot, trial: FocusTrial, tags: list[int] | None = None) -> None:
         for tag in trial.carriers if tags is None else tags:
             lease = bot.copilot.manager.leases.get(tag)
@@ -404,6 +543,9 @@ class FocusSpec(Spec):
                     trial.lease_starts.append(key)
 
     def done(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
+        if trial.kind == "topup" and t >= TOPUP_LONGEST_S + 1.0 and not self.over:
+            trial.notes.append("the topup checks never ran")
+            return True
         if trial.kind == "group" and t >= GROUP_LONGEST_S:
             trial.notes.append(f"did not finish in {GROUP_LONGEST_S:g} s")
             return True
@@ -413,6 +555,8 @@ class FocusSpec(Spec):
         assert isinstance(trial, FocusTrial)
         if trial.kind == "group":
             return self._measure_group(bot, trial)
+        if trial.kind == "topup":
+            return self._measure_topup(trial)
         carriers = self._alive(bot, trial.carriers, own=True)
         left = sum(vitality(c) for c in carriers)
         marines_left = len(self._alive(bot, trial.marines, own=False))
@@ -461,6 +605,24 @@ class FocusSpec(Spec):
         line = ", ".join(f"{k} {v:g}" for k, v in numbers.items())
         print(
             f"[air_focus]   group on: {line}"
+            f"{'' if trial.ok else f'; NOT OK {failed} {trial.notes}'}",
+            flush=True,
+        )
+        return numbers
+
+    def _measure_topup(self, trial: FocusTrial) -> dict[str, float]:
+        numbers: dict[str, float] = {
+            "leases": float(len(trial.lease_starts)),
+            "built_as_taken": float(sum(trial.built_as_taken)),
+            "built_as_let_go": float(sum(trial.built_as_let_go)),
+            "back_on_attack": float(len(trial.back_on_attack)),
+            **trial.extra,
+        }
+        failed = [k for k, ok in trial.checks.items() if not ok]
+        trial.ok = bool(trial.checks) and not failed and not trial.notes
+        line = ", ".join(f"{k} {v:g}" for k, v in numbers.items())
+        print(
+            f"[air_focus]   topup on: {line}"
             f"{'' if trial.ok else f'; NOT OK {failed} {trial.notes}'}",
             flush=True,
         )
@@ -530,6 +692,26 @@ def _target_tag(unit: Unit) -> int | None:
     if not orders or not orders[0].HasField("target_unit_tag"):
         return None
     return int(orders[0].target_unit_tag)
+
+
+def _built(abilities: tuple[int, ...]) -> bool:
+    """Building its own (SELF_ORDERS: a carrier's interceptors) among these orders."""
+    return any(a in SELF_ORDERS for a in abilities)
+
+
+def _building(unit: Unit) -> bool:
+    return _built(tuple(o.ability_id for o in unit._proto.orders))
+
+
+def _amove(unit: Unit) -> bool:
+    """The order it was given (its first past SELF_ORDERS, as UnitView.order) is an attack on a
+    point: an a-move."""
+    given = next((o for o in unit._proto.orders if o.ability_id not in SELF_ORDERS), None)
+    return (
+        given is not None
+        and given.ability_id in ATTACKS
+        and given.HasField("target_world_space_pos")
+    )
 
 
 def _heading(unit: Unit, point: Point2) -> bool:

@@ -8,6 +8,7 @@ raises, a game that ends early; check_together's reasons."""
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
@@ -168,6 +169,35 @@ class Recorder(Spec):
 
     def value_rows(self, rig: TrialRig) -> list[dict[str, Any]]:
         return [rig.row("score", "score", "higher"), rig.row("missing", "nothing", "higher")]
+
+
+def test_no_refusals_fails_on_the_games_unexpected_refusals_while_it_ran() -> None:
+    """Deviation 362: a restore the game refused (NotSupported) passed `copilot scenario`. With
+    `no_refusals` a refusal while the spec ran fails it, but one config/refusals.yaml expects
+    (blink_back's Cooldown) and one from before it began."""
+
+    class Refused(Recorder):
+        no_refusals = True
+
+        def __init__(self, during: dict[str, int]) -> None:
+            super().__init__([(True, "")])
+            self.during = during
+
+        async def finish(self, rig: TrialRig, bot: CopilotBot) -> None:
+            bot.copilot.ledger.stats.refused_by_game.update(self.during)
+
+    for during, verdict in (
+        ({"air_focus/NotSupported": 1}, "FAIL: the game refused {'air_focus/NotSupported': 1}"),
+        ({"blink_back/Cooldown": 2}, "PASS"),
+    ):
+        spec, bot = Refused(during), fake_bot()
+        before = {"air_focus/NotSupported": 3}  # an earlier part's
+        bot.copilot.ledger = SimpleNamespace(stats=SimpleNamespace(refused_by_game=Counter(before)))
+        rig = TrialRig(spec)
+        play(rig, bot)
+        assert rig.refused == during
+        report = rig.report(None)
+        assert report["verdict"] == verdict and report["refused_by_game"] == during
 
 
 def test_alternating_on_and_off_at_most_most() -> None:

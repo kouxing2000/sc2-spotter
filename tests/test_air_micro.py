@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from fakes import config, lease, ling, order, snapshot, unit
+from fakes import Game, config, lease, ling, order, snapshot, unit
 
 from copilot.lease.models import ATTACK_ATTACK, MOVE_MOVE, Command
 from copilot.micro.air import Air
@@ -19,6 +19,7 @@ from copilot.micro.behaviors.air_focus import AirFocus
 from copilot.micro.behaviors.auto_join import AutoJoin
 from copilot.micro.behaviors.kite import Kite
 from copilot.micro.behaviors.low_hp_retreat import LowHpRetreat
+from copilot.micro.registry import BEHAVIOR_IDS
 from copilot.snapshot import ObservedCommand, OrderView, Point, Snapshot, UnitView, distance
 
 CFG = config()
@@ -614,6 +615,41 @@ def test_an_air_army_on_an_amove_shoots_anti_air_first() -> None:
     assert hit == Command(ATTACK, target_tag=20)  # an anti-air structure counts too
 
 
+def test_a_carrier_building_interceptors_keeps_the_help_and_gets_your_amove_back() -> None:
+    """Deviation 362: a carrier building interceptors shows the build (1042) first, the order it
+    was given after it, all through the copilot's attack. Signal B took the build for your
+    take-back (runs/20261216-194747: 68 times in one game), and the restore gave the build back
+    (NotSupported: 10 s left alone; scenario armed_first, 2026-12-15). The whole pipeline: the
+    lease runs on while it builds, and your a-move comes back when the marine is gone."""
+    behaviors = {b: {"enabled": b == "air_focus"} for b in BEHAVIOR_IDS}
+    game = Game(config({"game": {"race": "protoss"}, "behaviors": behaviors}), micro_only=True)
+    build = order(1042)
+
+    def building() -> None:  # beside whatever it was told: the Game gives a command alone
+        for tag, u in game.own.items():
+            if u.orders[:1] != (build,):
+                game.own[tag] = replace(u, orders=(build, *u.orders))
+
+    game.add(carrier(1, (50.0, 50.0)))
+    game.add_enemy(marine(11, (58.0, 51.0)))
+    game.human_command(ATTACK, [1], (80.0, 50.0))  # your a-move
+    leases = game.copilot.manager.leases
+    for _ in range(8):  # min_human_quiet_ms after your a-move
+        building()
+        game.tick()
+    assert 1 in leases
+    for step in range(6):  # the copilot's attack under the build: not your take-back
+        building()
+        game.tick()
+        assert 1 in leases, step
+    game.enemies.pop(11)
+    game.dead.add(11)
+    _, sent = game.tick()
+    assert sent == [(1, Command.attack_move_to((80.0, 50.0)))]
+    releases = game.copilot.stats.releases["air_focus"]
+    assert dict(releases) == {"done": 1}
+
+
 def test_air_focus_keeps_the_unit_while_anti_air_is_within_keep_slack() -> None:
     """Scenario air_focus, 2026-12-15 (deviation 341): once the marines in range died, the
     others stood 0.1-0.7 beyond range + range_slack; the lease ended, your a-move came back and
@@ -687,3 +723,35 @@ def test_a_kited_flyer_shoots_anti_air_first_while_air_focus_is_on() -> None:
     mixed = snapshot([me, hellion], [weak, shooter])
     assert k.target_in_range(me, mixed).tag == 10  # type: ignore[union-attr]
     assert kite().target_in_range(me, snap).tag == 10  # type: ignore[union-attr]  # not wired
+
+
+def test_the_carrier_scenarios_fail_on_refusals_and_air_focus_plays_topup() -> None:
+    """Deviation 362 in the game: air_focus's topup kind (carriers building as their leases
+    start and end), and a refused command fails each carrier scenario."""
+    from types import SimpleNamespace
+
+    from scenarios import air_focus, armed_first, carrier_kite
+
+    assert air_focus.spec(CFG).plan[-1] == (True, "topup")
+    assert air_focus.spec(CFG, matchup="topup").plan == [(True, "topup")]
+    for module in (air_focus, armed_first, carrier_kite):
+        assert module.spec(CFG).no_refusals, module.__name__
+
+    def proto(*orders: tuple[int, bool]) -> Any:
+        return SimpleNamespace(
+            _proto=SimpleNamespace(
+                orders=[
+                    SimpleNamespace(
+                        ability_id=a, HasField=lambda f, p=p: p and f == "target_world_space_pos"
+                    )
+                    for a, p in orders
+                ]
+            )
+        )
+
+    building_amove = proto((1042, False), (ATTACK_ATTACK, True))
+    assert air_focus._building(building_amove) and air_focus._amove(building_amove)
+    assert air_focus._building(proto((1042, False))) and not air_focus._amove(proto((1042, False)))
+    assert not air_focus._building(proto((ATTACK_ATTACK, True)))
+    assert not air_focus._amove(proto((1042, False), (MOVE_MOVE, True)))
+    assert not air_focus._amove(proto((ATTACK_ATTACK, False)))  # on a unit: not an a-move

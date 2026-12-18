@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
 
@@ -12,7 +13,7 @@ from s2clientprotocol import common_pb2, raw_pb2, ui_pb2
 from sc2.game_state import ActionRawUnitCommand
 from sc2.position import Point2
 
-from copilot.snapshot import OpenTerrain, SnapshotBuilder
+from copilot.snapshot import SELF_ORDERS, OpenTerrain, OrderView, SnapshotBuilder, UnitView
 
 
 def test_observed_commands_keep_tags_ability_loop_and_target() -> None:
@@ -32,6 +33,21 @@ def test_observed_commands_keep_tags_ability_loop_and_target() -> None:
     assert b.target_tag is None and b.target_point is None and b.unit_tags == (1, 2, 3)
     assert c.target_tag == 99 and c.queue
     assert snap.loop == 880 and snap.step == 3 and snap.dead == frozenset({7})
+
+
+def test_a_units_order_is_the_one_it_was_given() -> None:
+    """Deviation 362: SELF_ORDERS (rule 3: burnysc2's names) are passed over. A carrier building
+    interceptors with your a-move after it has your a-move as its order; building and nothing
+    else, no order, though not idle (`orders` keeps the build)."""
+    from sc2.ids.ability_id import AbilityId
+
+    assert {AbilityId(a).name for a in SELF_ORDERS} == {"BUILD_INTERCEPTORS"}
+    build, amove = OrderView(1042), OrderView(23, None, (70.0, 70.0))
+    carrier = UnitView(1, "CARRIER", (50.0, 50.0), orders=(build, amove))
+    assert carrier.order == amove and carrier.orders[0] == build
+    alone = replace(carrier, orders=(build,))
+    assert alone.order is None and not alone.is_idle
+    assert replace(carrier, orders=(amove, build)).order == amove
 
 
 def test_enemy_previous_positions_come_from_the_last_snapshot() -> None:
