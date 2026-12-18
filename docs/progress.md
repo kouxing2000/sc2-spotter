@@ -13566,3 +13566,11 @@ Steven 2026-12-17：“回放没有那么重要，我觉得第二天就可以删
 - 单测 `tests/test_zerg_build.py::test_the_coach_must_skip_the_third_the_human_takes_anyway`。
 - 场景跑了一次（`runs/scenario-zerg_build-20261217-181325`）：PASS，`coach_off_map` 是 `['9 HATCHERY']`，`worker_idle_s` 0.0。
 - 检查：ruff check、ruff format --check、`mypy copilot spikes scenarios` 通过；`tests/test_zerg_build.py`、`tests/test_zerg_scenarios_run.py` 11 个通过。
+
+## Steven 定的三件事：旧组队地图、120 格、名字（2026-12-17，主会话）
+
+Steven："删掉旧地图，120 不改，名字先不改"。
+
+- **旧组队地图**：偏差 359 以后 `Maps\Teams` 下直接放的旧地图（挪人的那种）没人用了。46 张（86 MB）放进了 Windows 回收站；留下 `RustBucketLE_1v3` 一张：Steven 保留的 5 局回放里 `runs/20261217-083840` 用的是它，它从 12-15 08:30 起没改过，回放现在还能开（偏差 360 的规则：最近 5 局的回放和对应的地图留着）。等那局被新的对局挤出最近 5 局，这张也可以删。`Slowdive_2v3`、`_2v4` 在那几局之后（12-16 21:25）重新生成过，对应的回放本来就开不了，一起删了。删完 `copilot preflight` READY，窗口的图数和删之前一样（1v2 24、1v3 18、2v2 25、2v3 16、2v4 7、3v3 16），`Teams\Pinned` 159 张都在。
+- **120 格**（`config/map_terrain.yaml` 的 `far_min`，偏差 358）：不改。CanyonofTribulation 120.4 格照样算守得住。
+- **名字**（“Copilot”是微软的商标，11-30 起列给 Steven 定）：先不改。
