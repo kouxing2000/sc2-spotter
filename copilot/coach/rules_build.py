@@ -154,8 +154,14 @@ def build_afford(coach: Coach, snap: Snapshot) -> Line | None:
 
 def still_true(coach: Coach, reminder: Reminder) -> bool:
     """Asked by the voice just before a waiting line starts: a build line whose steps were
-    all started (or done) since is no longer true (deviation 166). Other lines: True."""
-    if not reminder.steps or coach.tracker is None:
+    all started (or done) since is no longer true (deviation 166); nor is any build line once
+    the build's prompts are paused (build_pause, deviation 366: "晶矿多了, 先造星门" waiting when
+    the pause is said). Other lines: True."""
+    if not reminder.steps:
+        return True
+    if coach.build_paused:
+        return False
+    if coach.tracker is None:
         return True
     return not all(i in coach.tracker.done for i in reminder.steps)
 

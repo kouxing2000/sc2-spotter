@@ -225,13 +225,13 @@ class Copilot:
             {i for b in mine for i in b.unit_items()} | {u for b in mine for u, _ in b.army},
             {i for b in mine for i in b.upgrade_items()},
         )
-        # build_switch's builds (deviation 365): 1v1 against a known race, those meant for it,
-        # as the start window lists them; else all of the race's, a build meant for one of the
-        # opponents' races first
+        # the builds build_pause's line may name (deviation 366): 1v1 against a known race,
+        # those meant for it, as the start window lists them; else all of the race's, a build
+        # meant for one of the opponents' races first
         enemies = frozenset(o.race for o in cfg.game.lineup()[1])
         one_known = cfg.game.mode == "1v1" and RANDOM not in enemies
-        self.coach.switch_pool = [b for b in mine if enemies & set(b.vs)] if one_known else mine
-        self.coach.switch_meant = enemies
+        self.coach.suggest_pool = [b for b in mine if enemies & set(b.vs)] if one_known else mine
+        self.coach.suggest_meant = enemies
         # the game data: the bot reads it in on_start (set_facts), after this; the behaviors'
         # Services read it when they call
         self.facts: GameFacts = self.coach.facts
@@ -393,11 +393,13 @@ class Copilot:
 
     def _key_path(self, snap: Snapshot) -> dict[str, str]:
         """What the build and its plan's next phase wait for (copilot/coach/key_path.py;
-        auto_chrono, deviation 340): the coach's build and plan as the coach left them."""
+        auto_chrono, deviation 340): the coach's build and plan as the coach left them; the
+        plan alone while the build's prompts are paused (build_pause, deviation 366)."""
         plan = self.coach.plan
         nxt = plan.at + 1 if plan is not None else 0
         phase = plan.phases[nxt] if plan is not None and nxt < len(plan.phases) else None
-        return dict(key_items(self.coach.build, phase, snap))
+        build = None if self.coach.build_paused else self.coach.build
+        return dict(key_items(build, phase, snap))
 
     def _peek_status(self) -> BuildStatus | None:
         """The build's status in the last snapshot without the coach's update (BuildTracker
@@ -571,10 +573,10 @@ class Copilot:
         record, self.coach.map_record = self.coach.map_record, None
         if record is not None:  # the bases this map gives us, the steps not on it (dev. 313)
             self.event("map_bases", loop=snap.loop, **record)
-        switched, self.coach.switch_record = self.coach.switch_record, None
-        if switched is not None:  # build_switch's change of build (deviation 365)
-            self.event("build_switch", loop=snap.loop, **switched)
-            RUN_LOG.note(f"build_switch {switched.get('from')} -> {switched.get('to')}")
+        paused, self.coach.pause_record = self.coach.pause_record, None
+        if paused is not None:  # the build's prompts paused (build_pause, deviation 366)
+            self.event("build_pause", loop=snap.loop, **paused)
+            RUN_LOG.note(f"build_pause {paused.get('from')} (named: {paused.get('key')})")
         for build_step in self.coach.drain_completed():
             self.event(
                 "build_step",

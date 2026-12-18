@@ -1,11 +1,14 @@
-"""Changing to another build when you have clearly gone another way (Steven, 2026-12-17, a 3v3,
-runs/20261217-210744: he picked carrierturtle and went a robotics facility at 4:58, a twilight
-council at 5:15 and blink at 5:52, with blink stalkers, and won; the build stuck at its Stargate
-from 4:43 to the end, 10 of 41 steps done, and the coach said "落后了: 星门", then "晶矿多了, 先造
-星门" 14 times until 13:22. "其实他是用的航母战术, 但是我还是用了闪烁". He chose: the coach notices,
-changes to the closest build of the library and says so once; deviation 365, BuildSwitchConfig).
+"""Pausing the build's prompts when you have clearly gone another way (Steven, 2026-12-18: "我觉得
+其实不要主动切换 build. 如果发现用户偏离严重, 就不再提醒用户, 现在只做最简短的提醒, 或者告知用户可以
+通过什么命令来切换到某个 build"; deviation 366, BuildPauseConfig). It replaces deviation 365, which
+changed to the closest build of the library by itself: the coach never changes the build now.
 
-A clear switch (`check_switch`, each evaluation after build_skip's, while it skipped nothing):
+The case (2026-12-17, a 3v3, runs/20261217-210744): he picked carrierturtle and went a robotics
+facility at 4:58, a twilight council at 5:15 and blink at 5:52, with blink stalkers, and won; the
+build stuck at its Stargate from 4:43 to the end, 10 of 41 steps done, and the coach said "落后了:
+星门", then "晶矿多了, 先造星门" 13 times until 13:22. "其实他是用的航母战术, 但是我还是用了闪烁".
+
+A clear switch (`check_pause`, each evaluation after build_skip's, while it skipped nothing):
   - the current step is one build_skip keeps: more than build_skip.max_dependents later steps
     need its item while there is none (a carrier build's first stargate). A step build_skip may
     skip is its own business;
@@ -20,27 +23,36 @@ A clear switch (`check_switch`, each evaluation after build_skip's, while it ski
     (config/races/<race>.yaml `research`: blink, charge, stim...), researched or researching.
     Upgrade levels and warp gate are no style. A slow start is not a switch: a late first
     gateway or core leaves no tech beyond it, and one forge or evolution chamber is one kind;
-  - not: build_switch off, max_switches made this game already (then the step is only left
-    out), a build you chose in game with !build less than chosen_hold_s ago (nothing then).
+  - not: build_pause off, a pause this game already (once a game: not again after a !build that
+    ended it), a build you chose in game with !build less than chosen_hold_s ago.
 
-The closest build (`pick`): of the pool (the pipeline's: your race's library builds; 1v1 against
-a known race only those meant for it, as the start window lists them; the library itself
+The build the line names (`pick`): of the pool (the pipeline's: your race's library builds; 1v1
+against a known race only those meant for it, as the start window lists them; the library itself
 without a pipeline), not the current one, one that has every off-build tech of yours (it may
-want the stuck step's item too, later: a bio build's starport for medivacs); the most
-alike by tech (`fit`: the tech you both have over all the tech either has), then one meant for
-an opponent's race, then the one with less tech you lack, then by key. It fits when its fit is
-at least min_fit and more than the current build's. 2026-12-17's game at 5:43 (the Stargate
-behind 60 s): a robotics facility and a twilight council off the build; 3gateblink fits 0.83
+want the stuck step's item too, later: a bio build's starport for medivacs); the most alike by
+tech (`fit`: the tech you both have over all the tech either has), then one meant for an
+opponent's race, then the one with less tech you lack, then by key. It fits when its fit is at
+least min_fit and more than the current build's. 2026-12-17's game at 5:43 (the Stargate behind
+60 s): a robotics facility and a twilight council off the build; 3gateblink fits 0.83
 (sentryblink, robo 0.71; carrierturtle 0.43).
 
-Then (`switch`): Coach.set_build, the same as !build (the tracker, the plan, build_next and
-bank_minerals follow the new build; what you have built counts as done); with catch_up its
-steps already due that are no tech (a unit, gas, a base, a pylon) and not done are skipped
-silently: you passed them. Said once (rule build_switch): "看你出了机械台、暮光议会, 开局换成:
-...; 想换回打 !build carrierturtle"; on screen "Build: carrierturtle -> 3gateblink (...)"; a
-`build_switch` event (the pipeline's) and the summary's build `switches`.
-No build fits: the stuck step is left out (rules_skip.leave_out: with the steps that need it,
-back once it is there) and said once: "看你出了..., 没有合适的开局, 先不提星门了".
+Then (`pause`): the build's prompts stop for the rest of the game. The coach goes on as with no
+build: its tracker is set aside (Coach.held), its status is None, so build_next, build_behind,
+build_afford, build_prereq, build_skip and bank_minerals' "先造星门" have no step to name, a build
+line still waiting in the voice queue is dropped (Coach.still_true), and the pipeline gives the
+behaviors no build step (auto_step makes nothing, auto_worker saves for nothing); the army mix
+goes back to coach.army (the build's carriers no longer pick what idle_production, upgrade_next
+and bank_minerals' tech go by: the army you have does). Kept: the build's plan (attack, defend,
+"兵力占优, 可以提前打") and scout timings, and every rule that names no build step. Said once
+(rule build_pause): "换打法了, 不再提示开局; 要换打 !build 3gateblink", or "换打法了, 不再提示开局"
+when no build fits; on screen "Build paused (Blink, Twilight Council). !build 3gateblink", and
+"Build paused  !build 3gateblink" in the build's line; a `build_pause` event (the pipeline's)
+and the summary's build `pause`.
+
+Resume: !build KEY (the one named, the one paused, any other) through the normal !build path
+(Coach.set_build); with catch_up, at its first evaluation the new build's steps already due that
+are no tech (a unit, gas, a base, a pylon) and not done are skipped silently (`catch_up`): you
+passed them. A !build outside a pause does not catch up (as before).
 """
 
 from __future__ import annotations
@@ -51,7 +63,7 @@ from functools import cache
 from typing import TYPE_CHECKING, Any
 
 from copilot.coach import rules_skip
-from copilot.coach.build_tracker import BuildOrder, BuildStatus
+from copilot.coach.build_tracker import BuildOrder, BuildStatus, BuildStep
 from copilot.coach.requirements import ALWAYS_THERE, static_needs
 from copilot.coach.upgrades import ascii_name
 from copilot.snapshot import Snapshot
@@ -62,14 +74,14 @@ if TYPE_CHECKING:
 
 
 Line = tuple[str, str | None]  # words, hotkeys
-SAID_TECH = 3  # the off-build tech named in the line, at most
+SAID_TECH = 3  # the off-build tech shown on screen, at most
 OTHERS_KEPT = 3  # the next candidates in the event
 
 
 @dataclass(frozen=True)
 class Pick:
     """What `pick` found: the build (None: none fits), its fit and the current build's, the
-    next candidates (key, fit) for the event."""
+    candidates after it (key, fit) for the event (all the best ones when none fits)."""
 
     build: BuildOrder | None
     fit: float
@@ -188,26 +200,26 @@ def stuck_for(coach: Coach, status: BuildStatus, snap: Snapshot) -> float:
 
 
 def pool(coach: Coach) -> list[BuildOrder]:
-    """The builds to pick from: the pipeline's (switch_pool), else the library's for the race,
-    in the coach's language (a coach made without a pipeline: the tests)."""
-    if coach.switch_pool is None:
+    """The builds to name: the pipeline's (suggest_pool), else the library's for the race, in
+    the coach's language (a coach made without a pipeline: the tests)."""
+    if coach.suggest_pool is None:
         from copilot.coach.library import load_library
 
         race = coach.race.name if coach.race is not None else ""
         library = load_library().localized(coach.messages.language)
-        coach.switch_pool = library.for_race(race)
-    return coach.switch_pool
+        coach.suggest_pool = library.for_race(race)
+    return coach.suggest_pool
 
 
 def pick(coach: Coach, mine: frozenset[str], off: frozenset[str]) -> Pick:
     """The closest build with every off-build tech (module docstring); build None when none
     fits."""
-    c, tracker = coach.cfg.build_switch, coach.tracker
+    c, tracker = coach.cfg.build_pause, coach.tracker
     if tracker is None:
         return Pick(None, 0.0, 0.0)
     current = tracker.order
     current_fit = fit(mine, build_tech(coach, current))
-    meant = coach.switch_meant
+    meant = coach.suggest_meant
     scored: list[tuple[float, bool, int, str, BuildOrder]] = []
     for build in pool(coach):
         if build.race != current.race or build.key == current.key or build.name == current.name:
@@ -228,7 +240,7 @@ def pick(coach: Coach, mine: frozenset[str], off: frozenset[str]) -> Pick:
 
 
 def said_order(coach: Coach, off: Iterable[str]) -> list[str]:
-    """The off-build tech in the order the line names it: the key research first (blink says
+    """The off-build tech in the order the screen names it: the key research first (blink says
     the style), then the buildings, each by name."""
     research = key_research(coach)
     return sorted(off, key=lambda item: (item not in research, item))
@@ -239,14 +251,16 @@ def shown_name(coach: Coach, item: str) -> str:
     return ascii_name(item) if item in key_research(coach) else coach.label(item)
 
 
-def check_switch(coach: Coach, snap: Snapshot) -> Line | None:
-    """After build_skip's check skipped nothing: a clear switch (module docstring) changes the
-    build, or leaves the stuck step out; the words to say (rule build_switch), else None."""
-    c = coach.cfg.build_switch
+def check_pause(coach: Coach, snap: Snapshot) -> Line | None:
+    """After build_skip's check skipped nothing: a clear switch (module docstring) pauses the
+    build's prompts; the words to say (rule build_pause), else None."""
+    c = coach.cfg.build_pause
     tracker, status = coach.tracker, coach.status
     if not c.enabled or tracker is None or status is None or status.current is None:
         return None
-    if coach._chosen_at is not None and snap.time - coach._chosen_at < c.chosen_hold_s:
+    if coach.pause is not None:
+        return None  # once a game
+    if coach.chosen_at is not None and snap.time - coach.chosen_at < c.chosen_hold_s:
         return None  # a build you chose in game: yours
     step = status.current
     run = coach.same_run(step)
@@ -260,121 +274,49 @@ def check_switch(coach: Coach, snap: Snapshot) -> Line | None:
     off = mine - build_tech(coach, tracker.order)
     if len(off) < c.min_tech:
         return None  # a slow start, or one more building: not another build
-    limit = coach.auto_switches >= c.max_switches
-    if limit:  # changed max_switches times this game: no more, the step is only left out
-        chosen = Pick(None, 0.0, fit(mine, build_tech(coach, tracker.order)))
+    return pause(coach, step, stuck, said_order(coach, off), pick(coach, mine, off), snap)
+
+
+def pause(
+    coach: Coach, step: BuildStep, stuck: float, tech: list[str], chosen: Pick, snap: Snapshot
+) -> Line:
+    """The build's prompts stop for the rest of the game (Coach.pause_build); the line, the
+    screen, the event and the summary's record."""
+    tracker = coach.tracker
+    paused = tracker.order.key if tracker is not None else ""
+    key = chosen.build.key if chosen.build is not None else None
+    why = f"{step.label} stuck {stuck:.0f} s; tech off the build: {', '.join(tech)}; "
+    if key is not None:
+        why += f"{key} fits {chosen.fit:.2f} ({paused} {chosen.current_fit:.2f})"
     else:
-        chosen = pick(coach, mine, off)
-    names = said_order(coach, off)
+        why += f"no build fits (best {chosen.fit:.2f}, {paused} {chosen.current_fit:.2f})"
     record: dict[str, Any] = {
-        "auto": True,
-        "from": tracker.order.key,
+        "time": round(snap.time, 1),
+        "clock": clock(snap.time),
+        "from": paused,
         "stuck": step.label,
         "stuck_s": round(stuck, 1),
-        "tech": names,
-        "fit": round(chosen.fit, 2),
+        "tech": tech,
+        "key": key,
+        "fit": round(chosen.fit, 2) if key is not None else None,
         "fit_before": round(chosen.current_fit, 2),
         "others": dict(chosen.others),
+        "why": why,
     }
-    tech_words = coach.messages.joined(
-        [coach.messages.unit_name(i) for i in names[:SAID_TECH]], pause=True
-    )
-    shown_tech = ", ".join(shown_name(coach, i) for i in names[:SAID_TECH])
-    if chosen.build is None:
-        why = f"{coach.auto_switches} build change(s) made already" if limit else "no build fits"
-        return leave_out(coach, run, needing, snap, record, tech_words, shown_tech, why)
-    return switch(coach, chosen.build, snap, record, tech_words, shown_tech)
-
-
-def switch(
-    coach: Coach,
-    build: BuildOrder,
-    snap: Snapshot,
-    record: dict[str, Any],
-    tech_words: str,
-    shown_tech: str,
-) -> Line:
-    """Follow `build` from now on (Coach.set_build, as !build), its steps done counted, the
-    passed ones skipped (catch_up); the line, the screen, the event and the summary's record."""
-    old = coach.tracker.order if coach.tracker is not None else None
-    old_key = old.key if old is not None else ""
-    coach.set_build(build)
-    coach.auto_switches += 1
-    coach._streak.pop("bank_minerals", None)  # its lines were about the old build's step
-    caught: list[str] = []
-    tracker = coach.tracker
-    if tracker is not None:
-        status = tracker.update(snap, coach._skipper(coach._auto_supply))
-        coach._note_completed(status)  # what you have built: done in the new build
-        if coach.cfg.build_switch.catch_up:
-            caught = catch_up(coach, snap)
-    why = (
-        f"{record['stuck']} stuck {record['stuck_s']:.0f} s; tech off the build: "
-        f"{', '.join(record['tech'])}; {build.key} fits {record['fit']:.2f} "
-        f"({old_key} {record['fit_before']:.2f})"
-    )
-    record.update(key=build.key, to=build.key, why=why, caught_up=caught)
-    coach.switch_record = record
-    coach.switches.append(
-        {
-            "time": round(snap.time, 1),
-            "clock": clock(snap.time),
-            "by": "auto",
-            "from": old_key,
-            "to": build.key,
-            "why": why,
-            "tech": record["tech"],
-        }
-    )
-    coach.show(f"Build: {old_key} -> {build.key} (you went {shown_tech})", snap.time)
-    text = coach.messages.reminder("build_switch")
-    return text.format(tech=tech_words, name=build.name, key=old_key), None
-
-
-def leave_out(
-    coach: Coach,
-    run: list[Any],
-    needing: list[Any],
-    snap: Snapshot,
-    record: dict[str, Any],
-    tech_words: str,
-    shown_tech: str,
-    reason: str = "no build fits",
-) -> Line:
-    """No build fits (or max_switches made: `reason`): the stuck step left out with what needs
-    it (rules_skip.leave_out); the line, the screen and the event (key: the build followed,
-    unchanged; to: None)."""
-    rules_skip.leave_out(coach, run, needing, snap)
-    step = run[0]
-    key = coach.tracker.order.key if coach.tracker is not None else ""
-    why = (
-        f"{record['stuck']} stuck {record['stuck_s']:.0f} s; tech off the build: "
-        f"{', '.join(record['tech'])}; {reason} (best {record['fit']:.2f}, "
-        f"{key} {record['fit_before']:.2f}): left out"
-    )
-    left = [s.label for s in run] + [s.label for s in needing]
-    record.update(key=key, to=None, why=why, left_out=left)
-    coach.switch_record = record
-    coach.switches.append(
-        {
-            "time": round(snap.time, 1),
-            "clock": clock(snap.time),
-            "by": "auto",
-            "from": key,
-            "to": None,
-            "why": why,
-            "tech": record["tech"],
-        }
-    )
-    coach.show(f"Left out: {step.label} (you went {shown_tech}; no build fits)", snap.time)
-    text = coach.messages.reminder("build_switch_none")
-    return text.format(tech=tech_words, name=coach.words(run)), None
+    command = f"!build {key}" if key is not None else ""
+    shown_tech = ", ".join(shown_name(coach, i) for i in tech[:SAID_TECH])
+    coach.pause_build(record, "Build paused" + (f"  {command}" if command else ""))
+    coach.show(f"Build paused ({shown_tech})" + (f". {command}" if command else ""), snap.time)
+    if key is None:
+        return coach.messages.reminder("build_pause_none"), None
+    return coach.messages.reminder("build_pause").format(key=key), None
 
 
 def catch_up(coach: Coach, snap: Snapshot) -> list[str]:
-    """The new build's steps already due (their supply or time reached) that are no tech (a
-    unit, gas, a base, a pylon) and not done: skipped silently (you passed them; done later,
-    they count). Tech steps stay: they are what the build is about. Their labels."""
+    """The build's steps already due (their supply or time reached) that are no tech (a unit,
+    gas, a base, a pylon) and not done: skipped silently (you passed them; done later, they
+    count). Tech steps stay: they are what the build is about. Their labels. For a !build
+    typed while the prompts were paused (Coach._evaluate)."""
     tracker = coach.tracker
     if tracker is None:
         return []

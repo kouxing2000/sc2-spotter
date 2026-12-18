@@ -62,10 +62,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "the coach after the opening (any race, --race): a step left behind skipped, the next "
         "upgrade, what banked money is for",
     ),
-    "build_switch": (
-        "scenarios.build_switch",
+    "build_pause": (
+        "scenarios.build_pause",
         "plays Protoss, fast: carrierturtle stuck at its stargate, twilight and blink instead; "
-        "the coach changes to a blink build and says it once (deviation 365)",
+        "the build's prompts pause, said once with !build of a blink build, which resumes them "
+        "(deviation 366)",
     ),
     "spend_expand": (
         "scenarios.spend_expand",

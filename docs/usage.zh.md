@@ -162,7 +162,7 @@ uv run copilot play --mode 3v3 --teammate --ally protoss,zerg           # 队友
 | --- | --- |
 | `!on` / `!off` | 打开 / 关掉整个副驾（总开关） |
 | `!voice on\|off` | 语音（静音） |
-| `!build list` / `!build KEY` / `!build off` | 列出 build、换 build、不跟 build |
+| `!build list` / `!build KEY` / `!build off` | 列出 build、换 build、不跟 build。你明显换了打法时，教练说一次“换打法了，不再提示开局；要换打 !build KEY”，之后不再提 build 的步骤；打 `!build KEY` 就按那个 build 接着提示 |
 | `!army list` / `!army NAME` | 列出 / 切换当前 build 的兵种配比 |
 | `!scout` | 选中的单位去探路，和探路键一样；选着正在探路的单位时是收回（见 [features.zh.md](features.zh.md#微操)）。`!scout on\|off` 还是教练的侦查提醒 |
 | `!reinforce` | 给电脑补兵（[见下](#给电脑补兵)）：`!reinforce` 补开局选的那么多（默认你兵力的 70%），`!reinforce 100` 这一次补 100%（多少都行）；`!reinforce off\|remind\|auto` 改模式 |

@@ -17,11 +17,12 @@ Rules (config `coach.<rule>`, lines in config/messages.zh.yaml `reminders`):
                    with the steps that need it (not one that more than 3 need); the next
                    step is the build's real next one (Steven, 2026-11-27; rules_skip.py). The
                    steps that need it come back once it is there (deviation 207)
-  build_switch     you clearly went another way: a step build_skip keeps stuck 60 s and two
+  build_pause      you clearly went another way: a step build_skip keeps stuck 60 s and two
                    kinds of tech the build never asks for (a twilight council, blink): the
-                   closest build of the library instead, said once ("看你出了暮光议会、闪烁,
-                   开局换成: ..."), or the step left out when none fits (Steven, 2026-12-17;
-                   rules_switch.py, deviation 365)
+                   build's prompts stop for the rest of the game (the coach goes on as with no
+                   build), said once with the closest build's command ("换打法了, 不再提示开局;
+                   要换打 !build 3gateblink"); !build KEY resumes (Steven, 2026-12-18;
+                   rules_pause.py, deviation 366, which replaced 365's switch of build)
   upgrade_next     an idle upgrade building and the next level of a chain the army uses:
                    "锻炉空着: 升地面攻击二级", or "地面攻击二级要先有暮光议会" (upgrades.py)
   build_prereq     the current step (near or due) needs a building that is neither built nor
@@ -77,6 +78,7 @@ its own module (RaceProfile.coach).
 
 from __future__ import annotations
 
+import copy
 from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
@@ -87,10 +89,10 @@ from copilot.coach import (
     economy,
     rules_build,
     rules_lost,
+    rules_pause,
     rules_production,
     rules_skip,
     rules_supply,
-    rules_switch,
     spend,
     upgrades,
 )
@@ -253,19 +255,23 @@ class Coach:
         # the line of this evaluation; what upgrade_next and bank_minerals would say
         self._skip_clock: dict[int, float] = {}
         self._skip_line: Line | None = None
-        # build_switch (deviation 365, rules_switch.py): the builds to pick from (the pipeline's;
-        # None: the library's, read when first needed), the opponents' races (a build meant for
-        # one first), when you last chose a build in game (!build), the switches made by the
-        # coach, every change of build this game (the summary), the event to leave (the
-        # pipeline takes it), the line of this evaluation, each build's tech
-        self.switch_pool: list[BuildOrder] | None = None
-        self.switch_meant: frozenset[str] = frozenset()
-        self._chosen_at: float | None = None
-        self.auto_switches = 0
-        self.switches: list[dict[str, Any]] = []
-        self.switch_record: dict[str, Any] | None = None
-        self._switch_line: Line | None = None
+        # build_pause (deviation 366, rules_pause.py): the builds its line may name (the
+        # pipeline's; None: the library's, read when first needed), the opponents' races (a
+        # build meant for one first), when you last chose a build in game (!build), the pause of
+        # this game (its record, with `resumed` once a !build ends it: the summary), the event to
+        # leave (the pipeline takes it), the build's tracker set aside while paused (None: not
+        # paused), a !build typed while paused (its passed steps skipped at the next
+        # evaluation), the line of this evaluation, each build's tech; every !build this game
+        self.suggest_pool: list[BuildOrder] | None = None
+        self.suggest_meant: frozenset[str] = frozenset()
+        self.chosen_at: float | None = None
+        self.pause: dict[str, Any] | None = None
+        self.pause_record: dict[str, Any] | None = None
+        self.held: BuildTracker | None = None
+        self._catch_up = False
+        self._pause_line: Line | None = None
         self._build_tech: dict[tuple[str, str, str], frozenset[str]] = {}
+        self.switches: list[dict[str, Any]] = []
         self._upgrade_tip: upgrades.UpgradeTip | None = None
         self._spend: spend.Advice | None = None
         self._more_at = float("-inf")
@@ -394,22 +400,27 @@ class Coach:
         )
 
     def set_build(self, build: BuildOrder | None, chosen_at: float | None = None) -> None:
-        """Follow another build from now on (`!build`; build_switch's change, rules_switch.py).
-        Steps already built count as done: the tracker counts what exists, against what the
-        game started with. `chosen_at`: the game time you chose it in game (!build): no
-        build_switch away from it for build_switch.chosen_hold_s, and the summary lists it."""
+        """Follow another build from now on (`!build`). Steps already built count as done: the
+        tracker counts what exists, against what the game started with. `chosen_at`: the game
+        time you chose it in game (!build): no build_pause for build_pause.chosen_hold_s, and
+        the summary lists it. While the build's prompts are paused (build_pause, rules_pause.py;
+        deviation 366) a !build ends the pause: the prompts go on with this build, and with
+        build_pause.catch_up its steps already passed are skipped at its first evaluation."""
         if chosen_at is not None:
-            self._chosen_at = chosen_at
-            before = self.tracker.order.key if self.tracker is not None else None
-            self.switches.append(
-                {
-                    "time": round(chosen_at, 1),
-                    "clock": rules_switch.clock(chosen_at),
-                    "by": "chat",
-                    "from": before,
-                    "to": build.key if build is not None else None,
-                }
-            )
+            self.chosen_at = chosen_at
+            old = self.tracker if self.tracker is not None else self.held
+            change: dict[str, Any] = {
+                "time": round(chosen_at, 1),
+                "clock": rules_pause.clock(chosen_at),
+                "from": old.order.key if old is not None else None,
+                "to": build.key if build is not None else None,
+            }
+            if self.held is not None and self.pause is not None:  # resumed
+                change["resumed"] = True
+                self.pause["resumed"] = {k: change[k] for k in ("time", "clock", "to")}
+                self._catch_up = build is not None and self.cfg.build_pause.catch_up
+            self.switches.append(change)
+        self.held = None
         self.build = build
         self.tracker = self._tracker(build)
         self.status = None
@@ -421,7 +432,7 @@ class Coach:
         self._last_fired.pop("build_behind", None)
         self._streak.pop("build_behind", None)
         self._skip_clock, self._skip_line = {}, None
-        self._switch_line = None
+        self._pause_line = None
         self.said_log.forget("skip")
         self.army = dict(build.army) if build is not None and build.army else dict(self.cfg.army)
         self.army_name = ""
@@ -433,6 +444,25 @@ class Coach:
         self._off_map = frozenset()
         self._fit_map()  # the new build on this map (deviation 313), when it is read
         self._next_eval = float("-inf")  # look at it on the next step
+
+    def pause_build(self, record: dict[str, Any], next_line: str) -> None:
+        """build_pause (rules_pause.py, deviation 366): the build's prompts stop for the rest of
+        the game. The coach goes on as with no build: its tracker set aside (`held`: the summary
+        reads it, nothing else), no status, the army mix back to coach.army; the build itself,
+        its plan and its scout timings kept. `next_line`: the build's line on screen meanwhile.
+        A !build ends it (set_build)."""
+        self.pause = dict(record, resumed=None)
+        self.pause_record = dict(record)
+        self.held, self.tracker, self.status = self.tracker, None, None
+        self.next_line = next_line
+        self.army = dict(self.cfg.army)
+        self.army_name = ""
+        self._streak.pop("bank_minerals", None)  # its lines were about the build's step
+
+    @property
+    def build_paused(self) -> bool:
+        """The build's prompts are paused now (build_pause; deviation 366)."""
+        return self.held is not None
 
     def set_rule(self, rule: str, on: bool) -> None:
         """Switch one of the coach's rules (!plan, !scout, !afford, !more, !gasmore; deviation
@@ -547,19 +577,26 @@ class Coach:
             rules_skip.bring_back(self, snap)  # skipped for want of a building that is there now
             self.status = self.tracker.update(snap, self._skipper(auto_supply))
             self._note_completed(self.status)
-            self._skip_line = self._check_skip(snap) if self.enabled else None
-            # deviation 365: nothing skipped, a clear switch to another build (or the stuck
-            # step left out); rules_switch.py
-            self._switch_line = None
-            if self._skip_line is None and self.enabled:
-                self._switch_line = self._check_switch(snap)
-            if self._skip_line is not None or self._switch_line is not None:
-                # the next step is current from now (of the new build after a switch)
-                tracker = self.tracker
-                if tracker is not None:
-                    self.status = tracker.update(snap, self._skipper(auto_supply))
+            if self._catch_up:  # a !build typed while the prompts were paused (deviation 366)
+                self._catch_up = False
+                caught = rules_pause.catch_up(self, snap)
+                if self.pause is not None and self.pause.get("resumed") is not None:
+                    self.pause["resumed"]["caught_up"] = caught
+                if caught:  # the next step not passed is current from now
+                    self.status = self.tracker.update(snap, self._skipper(auto_supply))
                     self._note_completed(self.status)
-            if self.status is not None:
+            self._skip_line = self._check_skip(snap) if self.enabled else None
+            # deviation 366: nothing skipped, a clear switch to another style pauses the build's
+            # prompts (rules_pause.py): no tracker and no status from here
+            self._pause_line = None
+            if self._skip_line is None and self.enabled:
+                self._pause_line = self._check_pause(snap)
+            tracker = self.tracker
+            if self._skip_line is not None and tracker is not None:
+                # the next step is current from now
+                self.status = tracker.update(snap, self._skipper(auto_supply))
+                self._note_completed(self.status)
+            if tracker is not None and self.status is not None:
                 self.next_line = self._next_line(self.status, snap)
         self._track_busy(snap)  # deviation 187: after the build's status (gas_wait reads it)
         self._track_gas(snap)
@@ -587,7 +624,7 @@ class Coach:
             "money_taken": self._money_taken,
             "build_behind": self._build_behind,
             "build_skip": self._take_skip_line,
-            "build_switch": self._take_switch_line,
+            "build_pause": self._take_pause_line,
             "expand_soon": self._expand_soon,
             "open_map": self._open_map,
             "building_lost": self._building_lost,
@@ -612,20 +649,25 @@ class Coach:
         capped = set(self.cfg.capped)
         for rule, rule_cfg in self.cfg.rules().items():
             if not rule_cfg.enabled:
+                self._not_said(rule)
                 continue
             if not self._ready(rule, snap.time, rule_cfg) and rule != "build_next":
                 if checks[rule](snap) is None:  # cleared while waiting: start over
                     self._streak.pop(rule, None)
+                self._not_said(rule)
                 continue
             line = checks[rule](snap)
             if line is None:
                 self._streak.pop(rule, None)
+                self._not_said(rule)
                 continue
             if self._said_lately(rule, line[0], snap.time):
+                self._not_said(rule)
                 continue  # the same words again too soon (deviation 344)
             if rule in capped:
                 if len(self._capped_times) >= self.cfg.max_per_min:
                     self.held_back += 1
+                    self._not_said(rule)
                     continue
                 self._capped_times.append(snap.time)
             self._last_fired[rule] = snap.time
@@ -643,6 +685,15 @@ class Coach:
                 while len(self.line_steps) > LINE_STEPS_KEPT:
                     del self.line_steps[next(iter(self.line_steps))]
         return sorted(out, key=lambda r: -r.priority)
+
+    def _not_said(self, rule: str) -> None:
+        """A rule's check that did not speak this evaluation: what it noted for its line (the
+        steps it is about, its shown keys) is dropped, so a later line of the rule does not carry
+        it. Deviation 366: bank_minerals worked out "晶矿多了, 先造星门" while it waited, and its
+        next line, "晶矿多了, 花钱", went out about the Stargate's step (the voice drops a line
+        about a step once the build's prompts are paused)."""
+        self._about.pop(rule, None)
+        self._shown.pop(rule, None)
 
     # ------------------------------------------------------------ the map's bases (deviation 313)
 
@@ -743,13 +794,13 @@ class Coach:
     def _check_skip(self, snap: Snapshot) -> Line | None:
         return rules_skip.check_skip(self, snap)
 
-    def _take_switch_line(self, snap: Snapshot) -> Line | None:
-        """The build switch of this evaluation (rules_switch.check_switch), once."""
-        line, self._switch_line = self._switch_line, None
+    def _take_pause_line(self, snap: Snapshot) -> Line | None:
+        """The build's pause of this evaluation (rules_pause.check_pause), once."""
+        line, self._pause_line = self._pause_line, None
         return line
 
-    def _check_switch(self, snap: Snapshot) -> Line | None:
-        return rules_switch.check_switch(self, snap)
+    def _check_pause(self, snap: Snapshot) -> Line | None:
+        return rules_pause.check_pause(self, snap)
 
     def _upgrade_next(self, snap: Snapshot) -> Line | None:
         return upgrades.upgrade_next(self, snap)
@@ -1071,22 +1122,27 @@ class Coach:
         return out
 
     def build_summary(self) -> dict[str, object] | None:
-        if self.tracker is None:
+        """The build followed (while its prompts are paused, the one paused, as it was then)."""
+        tracker = self.tracker if self.tracker is not None else self.held
+        if tracker is None:
             return None
         current = self.status.current if self.status is not None else None
         return {
-            "name": self.tracker.order.name,
-            "steps": len(self.tracker.order.steps),
-            "done": len(self.tracker.done),
+            "name": tracker.order.name,
+            "steps": len(tracker.order.steps),
+            "done": len(tracker.done),
             "current": current.label if current is not None else None,
-            "key": self.tracker.order.key,
+            "key": tracker.order.key,
             # 2026-11-27: the steps left behind and skipped (rules_skip.py)
-            "skipped": [self.tracker.order.steps[i].label for i in sorted(self.tracker.skipped)],
+            "skipped": [tracker.order.steps[i].label for i in sorted(tracker.skipped)],
             # the steps for a base this map does not give us (deviation 313)
-            "not_on_map": [self.tracker.order.steps[i].label for i in sorted(self._off_map)],
-            # each change of build this game: !build ("chat") and build_switch's ("auto",
-            # deviation 365), with from, to and why
+            "not_on_map": [tracker.order.steps[i].label for i in sorted(self._off_map)],
+            # each !build this game, with from and to (resumed: it ended the pause)
             "switches": [dict(s) for s in self.switches],
+            # build_pause (deviation 366): the prompts paused now; the pause of this game (when,
+            # why, the build named) and the !build that ended it (`resumed`), None: none
+            "paused": self.held is not None,
+            "pause": copy.deepcopy(self.pause),
         }
 
     def wanted_units(self) -> set[str]:

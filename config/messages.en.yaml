@@ -138,9 +138,10 @@ reminders:
   # Steven, 2026-11-27 ("我的钱花不光, 他也不知道怎么让我去花掉它", "他对我的兵种攻防也不管")
   production_more_to: "Every {name} is busy and money is banking: get to {target}"   # with the number to have
   build_skip: "Skip {name} for now"                       # a step left behind; build_next names the next one
-  # you clearly went another way: the closest build instead, once (Steven 2026-12-17; deviation 365)
-  build_switch: "You went {tech}: build switched to {name}; type !build {key} to go back"
-  build_switch_none: "You went {tech}: no build fits, {name} left out for now"   # no build fits: the stuck step left out
+  # you clearly went another way: the build's prompts paused, once, with the command of the build
+  # closest to yours (Steven 2026-12-18; deviation 366)
+  build_pause: "New style: build prompts paused; to switch, type !build {key}"
+  build_pause_none: "New style: build prompts paused"   # no build fits
   build_helped: "Made {name} for you"                   # auto_step made the build's step
   upgrade_next: "The {maker} is idle: research {item}"            # an idle upgrade building
   upgrade_prereq: "{item} needs a {building} first"         # its building missing

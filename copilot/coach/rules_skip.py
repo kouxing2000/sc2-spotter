@@ -78,8 +78,7 @@ def check_skip(coach: Coach, snap: Snapshot) -> Line | None:
 def leave_out(coach: Coach, run: list[BuildStep], needing: list[BuildStep], snap: Snapshot) -> None:
     """Skip `run` (a step and the rest of its run) and, with build_skip.dependents, the later
     steps that need its item while there is none (`needing`): those come back once it is there
-    (bring_back). build_switch leaves a stuck step out this way when no build fits (deviation
-    365)."""
+    (bring_back)."""
     tracker = coach.tracker
     if tracker is None or not run:
         return

@@ -1623,6 +1623,6 @@ uv run copilot gui
 
 **哪里不对告诉 Claude**：菜单出来的位置挡住了什么；字太小或者灰的那项看不清；键盘哪一步不灵（焦点、空格、上下键、Esc）；菜单点了以后窗口失去焦点或者别的程序跳到前面。
 
-## 换了打法，教练跟着换 build（2026-12-17，偏差 365）
+## 换了打法，教练不再提示开局（2026-12-17 偏差 365，2026-12-18 改成偏差 366）
 
-你 3v3 那局（`runs/20261217-210744`）选了 carrierturtle，出的是机械台、暮光议会、闪烁，教练卡在星门到最后。现在：build 的关键一步（后面好几步都要它，比如航母 build 的星门）落后一分钟，你又出了两样这个 build 里没有的科技（建筑或者闪烁、冲锋这种关键研究），教练换成库里和你最像的 build，说一次“看你出了闪烁、暮光议会，开局换成：……；想换回打 !build carrierturtle”，屏幕上 `Build: carrierturtle -> 3gateblink (...)`。一局只换一次；开局后用 `!build` 选的，5 分钟内不换。没有合适的就只说一次“先不提星门了”。不用专门测：下次正常玩，换了打法 Claude 看日志（`build_switch` 事件和赛后摘要里的 `build changed at ...`）。听着不对（换得太早、换错 build、不该换的时候换了）告诉 Claude；不想要：配置里 `coach.build_switch.enabled: false`。
+你 3v3 那局（`runs/20261217-210744`）选了 carrierturtle，出的是机械台、暮光议会、闪烁，教练卡在星门到最后。按你 12-18 说的（“不要主动切换 build……只做最简短的提醒，或者告知用户可以通过什么命令来切换到某个 build”）现在是：build 的关键一步（后面好几步都要它，比如航母 build 的星门）落后一分钟，你又出了两样这个 build 里没有的科技（建筑或者闪烁、冲锋这种关键研究），教练说一次“换打法了，不再提示开局；要换打 !build 3gateblink”（库里和你最像的 build；没有合适的就只说前半句），屏幕上 `Build paused (...). !build 3gateblink`，之后这局不再提 build 的任何一步（侦查、人口、升级、作战计划、钱多了“花钱”这些照说）。build 不会自己换。想要提示就打 `!build 3gateblink`（或者 `!build carrierturtle` 回原来的），已经过了的兵和气矿那几步自动跳过。一局只暂停一次；开局后用 `!build` 选的，5 分钟内不暂停。不用专门测：下次正常玩，换了打法 Claude 看日志（`build_pause` 事件和赛后摘要里的 `build paused at ...`）。听着不对（停得太早、不该停的时候停了、建议的 build 不对）告诉 Claude；不想要：配置里 `coach.build_pause.enabled: false`。

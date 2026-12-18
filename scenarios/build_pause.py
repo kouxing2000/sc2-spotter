@@ -1,28 +1,35 @@
-"""build_switch: you clearly go another way, the coach changes the build (Steven, 2026-12-17, a
-3v3, runs/20261217-210744: carrierturtle picked, a robotics facility, a twilight council and
-blink instead; the build stuck at its Stargate from 4:43 to the end, "晶矿多了, 先造星门" 14
-times. "其实他是用的航母战术, 但是我还是用了闪烁"; copilot/coach/rules_switch.py, deviation 365;
-rule 7).
+"""build_pause: you clearly go another way, the build's prompts pause (Steven, 2026-12-18:
+"我觉得其实不要主动切换 build. 如果发现用户偏离严重, 就不再提醒用户, 现在只做最简短的提醒, 或者
+告知用户可以通过什么命令来切换到某个 build"; the case, his 3v3 of 2026-12-17: carrierturtle picked,
+a robotics facility, a twilight council and blink instead, "晶矿多了, 先造星门" 13 times;
+copilot/coach/rules_pause.py, deviation 366, which replaced 365's switch of build; rule 7).
 Plays Protoss, carrierturtle, on Simple64 against a VeryEasy Terran, not realtime; nobody plays
 but the synthetic human; auto_worker, auto_supply and auto_gas off. 1v1 against Terran: the
-builds it may change to are those meant for Terran (as the start window lists them).
+builds the line may name are those meant for Terran (as the start window lists them).
 
 Setup (debug, at the start: the opening he made, carrierturtle's steps before its stargate):
 all resources (5000 minerals, 5000 gas), four pylons, a gateway, a forge, a cybernetics core,
 two assimilators, a nexus at the natural, two photon cannons, six stalkers (supply 24: the
 stargate's step, at 23, is due). Then the human (his commands, as Steven's): a probe warps in a
 twilight council by a pylon; once it is done, he researches blink. Nobody makes a stargate.
+Phase 2, RESUME_S after the pause: he types "!build <the build the line named>" in the game
+chat (bot.chat_send: the copilot reads it back as his chat, the handler a typed one goes to).
 
-Checks, by switch + AFTER_S (END_S at the latest):
-  1. said once: one build_switch line, "看你出了闪烁、暮光议会, 开局换成: <the new build>; 想换回打
-     !build carrierturtle"; the new build has a blink step
+Checks (the game ends AFTER_S after the !build, END_S at the latest):
+  1. said once: one build_pause line, "换打法了, 不再提示开局; 要换打 !build <key>", and the build
+     it names has a blink step
   2. when: stuck_s (60 s) after the stargate became the build's step, give or take WINDOW_S
      (the evaluation every 0.5 s; blink must be researching by then: it is, from about 45 s)
-  3. stargate before: a line named the stargate before the switch (the build was stuck there)
-  4. quiet after: no coach line names the stargate from the switch on
-  5. event: one build_switch event (events.jsonl), from carrierturtle to the new build, why
-     naming the Stargate; the summary's build `switches` has it (by auto)
-  6. blink: the human's blink research started (the game took his order)
+  3. stargate before: a line named the stargate before the pause
+  4. quiet while paused: from the pause to the !build no coach line names a build step (no
+     build rule's line, no line about a step, none naming the stargate), and the coach still
+     talks (some other line meanwhile: money banked, the scout)
+  5. kept: while paused the build is still carrierturtle, with no tracker (no step followed)
+  6. event: one build_pause event (events.jsonl), from carrierturtle, naming that key, why
+     naming the Stargate; the summary's build `pause` has it, resumed with that key
+  7. resumed: after the !build the coach follows that build (its tracker), a build line is said,
+     and the !build's build_switch event is marked resumed
+  8. blink: the human's blink research started (the game took his order)
 Pass: all of them.
 """
 
@@ -50,21 +57,27 @@ if TYPE_CHECKING:
 BUILD = "carrierturtle"
 STUCK = "STARGATE"
 STUCK_WORDS = "星门"  # how the coach names it (zh)
-END_S = 100.0  # no switch by then: FAIL
-AFTER_S = 15.0  # how long the game goes on after the switch (check 4)
+END_S = 110.0  # no pause and resume by then: FAIL
+RESUME_S = 15.0  # how long after the pause he types the !build (check 4's window)
+AFTER_S = 10.0  # how long the game goes on after the !build (check 7)
 WINDOW_S = 10.0
+# the rules whose lines name a build step (bank_minerals' "先造星门" is a line about a step)
+STEP_RULES = ("build_next", "build_behind", "build_afford", "build_prereq", "build_skip")
 U = UnitTypeId
 
 
-class BuildSwitchScenario:
+class BuildPauseScenario:
     def __init__(self, language: str = "zh") -> None:
         self.words = load_messages(race="protoss", language=language)
         self.language = language
         self.heard: list[dict[str, Any]] = []
         self.human: SyntheticHuman | None = None
         self.stuck_at: float | None = None  # the stargate the build's step from
-        self.switch_at: float | None = None
-        self.new_key: str | None = None
+        self.pause_at: float | None = None
+        self.named: str | None = None  # the build the pause line named (its event's key)
+        self.typed_at: float | None = None  # the !build
+        self.resumed_key: str | None = None  # the build followed after it
+        self.kept: list[bool] = []  # while paused, each step: carrierturtle, no tracker
         self.twilight_ordered: float | None = None
         self.blink_ordered: float | None = None
         self.blink_seen = False
@@ -79,11 +92,16 @@ class BuildSwitchScenario:
             out = step(snap, *args)
             t = round(snap.time, 1)
             for r in out:
-                self.heard.append({"t": t, "rule": r.rule, "text": r.text})
-                if r.rule == "build_switch" and self.switch_at is None:
-                    self.switch_at = t
-                    tracker = coach.tracker
-                    self.new_key = tracker.order.key if tracker is not None else None
+                self.heard.append({"t": t, "rule": r.rule, "text": r.text, "steps": list(r.steps)})
+                if r.rule == "build_pause" and self.pause_at is None:
+                    self.pause_at = t
+                    record = coach.pause or {}
+                    self.named = record.get("key")
+            if coach.build_paused:
+                build = coach.build
+                self.kept.append(build is not None and build.key == BUILD and coach.tracker is None)
+            elif self.typed_at is not None and coach.tracker is not None:
+                self.resumed_key = coach.tracker.order.key
             status = coach.status
             current = status.current if status is not None else None
             if self.stuck_at is None and current is not None and current.item == STUCK:
@@ -141,7 +159,11 @@ class BuildSwitchScenario:
             self.blink_seen = (
                 self.blink_seen or bot.already_pending_upgrade(UpgradeId.BLINKTECH) > 0
             )
-        done = self.switch_at is not None and t >= self.switch_at + AFTER_S
+        pause_at = self.pause_at
+        if self.typed_at is None and pause_at is not None and t >= pause_at + RESUME_S:
+            await bot.chat_send(f"!build {self.named or BUILD}")
+            self.typed_at = round(t, 1)
+        done = self.typed_at is not None and t >= self.typed_at + AFTER_S
         if done or t >= END_S:
             self.finished = True
             await bot.client.leave()
@@ -149,71 +171,88 @@ class BuildSwitchScenario:
     def results(
         self, stuck_s: float, run_dir: Path | None, summary: dict[str, Any]
     ) -> dict[str, Any]:
-        heard, switch_at = self.heard, self.switch_at
-        switches = [h for h in heard if h["rule"] == "build_switch"]
-        new = load_library().find(self.new_key, "protoss") if self.new_key else None
-        expected = None
-        if new is not None:
-            tech = self.words.joined(
-                [self.words.unit_name(n) for n in ("BLINKTECH", "TWILIGHTCOUNCIL")], pause=True
-            )
-            name = new.localized(self.language).name
-            expected = self.words.reminder("build_switch").format(tech=tech, name=name, key=BUILD)
-        before = [h for h in heard if switch_at is not None and h["t"] < switch_at]
-        after = [
+        heard, pause_at, typed_at, named = self.heard, self.pause_at, self.typed_at, self.named
+        pauses = [h for h in heard if h["rule"] == "build_pause"]
+        new = load_library().find(named, "protoss") if named else None
+        expected = self.words.reminder("build_pause").format(key=named) if named else None
+        before = [h for h in heard if pause_at is not None and h["t"] < pause_at]
+        paused = [
             h
             for h in heard
-            if switch_at is not None and h["t"] >= switch_at and h["rule"] != "build_switch"
+            if pause_at is not None
+            and h["t"] >= pause_at
+            and (typed_at is None or h["t"] < typed_at)
+            and h["rule"] != "build_pause"
         ]
-        events = switch_events(run_dir)
+        after = [h for h in heard if typed_at is not None and h["t"] > typed_at]
+        events = kind_events(run_dir, "build_pause")
+        chat = [e for e in kind_events(run_dir, "build_switch") if e.get("key") == named]
         build = summary.get("build") or {}
-        by_auto = [s for s in build.get("switches") or [] if s.get("by") == "auto"]
+        pause = build.get("pause") or {}
         stuck_at = self.stuck_at
+
+        def names_a_step(h: dict[str, Any]) -> bool:
+            return h["rule"] in STEP_RULES or bool(h["steps"]) or STUCK_WORDS in h["text"]
+
         checks = {
-            "said_once": len(switches) == 1 and switches[0]["text"] == expected,
+            "said_once": len(pauses) == 1 and pauses[0]["text"] == expected,
             "blink_build": new is not None and any(s.item == "BLINKTECH" for s in new.steps),
             "when": (
-                switch_at is not None
+                pause_at is not None
                 and stuck_at is not None
-                and stuck_s <= switch_at - stuck_at <= stuck_s + WINDOW_S
+                and stuck_s <= pause_at - stuck_at <= stuck_s + WINDOW_S
             ),
             "stargate_before": any(STUCK_WORDS in h["text"] for h in before),
-            "quiet_after": bool(after) and not any(STUCK_WORDS in h["text"] for h in after),
+            "quiet_while_paused": (
+                typed_at is not None and bool(paused) and not any(map(names_a_step, paused))
+            ),
+            "kept": bool(self.kept) and all(self.kept),
             "event": (
                 len(events) == 1
                 and events[0].get("from") == BUILD
-                and events[0].get("to") == self.new_key
+                and events[0].get("key") == named
                 and "Stargate" in str(events[0].get("why"))
+                and pause.get("key") == named
+                and (pause.get("resumed") or {}).get("to") == named
             ),
-            "summary": len(by_auto) == 1 and by_auto[0].get("to") == self.new_key,
+            "resumed": (
+                named is not None
+                and self.resumed_key == named
+                and any(h["steps"] for h in after)
+                and len(chat) == 1
+                and chat[0].get("resumed") is True
+            ),
             "blink": self.blink_seen,
         }
         return {
-            "scenario": "build_switch",
+            "scenario": "build_pause",
             "verdict": "PASS" if all(checks.values()) else "FAIL",
             "checks": checks,
             "stuck_at": stuck_at,
-            "switch_at": switch_at,
-            "new_build": self.new_key,
+            "pause_at": pause_at,
+            "named": named,
             "expected": expected,
+            "typed_at": typed_at,
+            "resumed_key": self.resumed_key,
             "twilight_ordered": self.twilight_ordered,
             "blink_ordered": self.blink_ordered,
             "events": events,
-            "summary_switches": build.get("switches"),
+            "build_switch_events": chat,
+            "summary_build": build,
             "heard": heard,
         }
 
 
-def switch_events(run_dir: Path | None) -> list[dict[str, Any]]:
-    """The run's `build_switch` events (events.jsonl)."""
+def kind_events(run_dir: Path | None, kind: str) -> list[dict[str, Any]]:
+    """The run's events of this kind (events.jsonl)."""
     path = run_dir / "events.jsonl" if run_dir is not None else None
     if path is None or not path.exists():
         return []
     out = []
     for line in path.read_text(encoding="utf-8").splitlines():
-        if '"build_switch"' in line:
+        if f'"{kind}"' in line:
             event = json.loads(line)
-            if event.get("kind") == "build_switch":
+            if event.get("kind") == kind:
                 out.append(event)
     return out
 
@@ -226,26 +265,27 @@ def run(cfg: Config, **_: object) -> int:
         "macro": {k: off for k in ("auto_worker", "auto_supply", "auto_gas")},
     }
     cfg = with_overrides(cfg, changes)
-    scenario = BuildSwitchScenario(cfg.game.language)
+    scenario = BuildPauseScenario(cfg.game.language)
     outcome = run_copilot_game(
         cfg,
         realtime=False,
-        run_prefix="scenario-build_switch",
+        run_prefix="scenario-build_pause",
         scenario=scenario,
-        game_time_limit=int(END_S + AFTER_S),
+        game_time_limit=int(END_S + 20),
     )
-    results = scenario.results(cfg.coach.build_switch.stuck_s, outcome.run_dir, outcome.summary)
+    results = scenario.results(cfg.coach.build_pause.stuck_s, outcome.run_dir, outcome.summary)
     results["game_error"] = outcome.error
     write_json(outcome.run_dir / "scenario.json", results)
     for h in results["heard"]:
-        print(f"[build_switch] {h['t']:5.1f}s {h['rule']}: {h['text']}")
+        print(f"[build_pause] {h['t']:5.1f}s {h['rule']}: {h['text']}")
     print(
-        f"[build_switch] the stargate the step from {results['stuck_at']}; switched at "
-        f"{results['switch_at']} to {results['new_build']}; twilight ordered at "
+        f"[build_pause] the stargate the step from {results['stuck_at']}; paused at "
+        f"{results['pause_at']}, naming {results['named']}; !build typed at "
+        f"{results['typed_at']}, then following {results['resumed_key']}; twilight ordered at "
         f"{results['twilight_ordered']}, blink at {results['blink_ordered']}"
     )
-    print(f"[build_switch] checks: {results['checks']}")
-    print(f"\n[build_switch] result: {results['verdict']}")
+    print(f"[build_pause] checks: {results['checks']}")
+    print(f"\n[build_pause] result: {results['verdict']}")
     print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
     if outcome.error:
         return 1

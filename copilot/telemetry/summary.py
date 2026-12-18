@@ -420,13 +420,23 @@ def _coach_lines(summary: dict[str, Any]) -> list[str]:
         lines.append(
             f"  build: {build['done']}/{build['steps']} steps done"
             + (f" (next: {current})" if current else "")
+            + (" (paused)" if build.get("paused") else "")
         )
-        # changed in game: !build (chat) or build_switch (auto; deviation 365)
+        # its prompts paused (build_pause, deviation 366), and a !build that ended it
+        pause = build.get("pause")
+        if pause:
+            named = f"!build {pause['key']} named" if pause.get("key") else "no build named"
+            resumed = pause.get("resumed")
+            lines.append(
+                f"    build paused at {pause.get('clock')}: {pause.get('stuck')} stuck, you went "
+                f"{', '.join(pause.get('tech') or [])}; {named}"
+                + (f"; resumed at {resumed.get('clock')}" if resumed else "")
+            )
+        # changed in game with !build
         for s in build.get("switches") or []:
-            how = "!build" if s.get("by") != "auto" else "you went " + ", ".join(s.get("tech", []))
             lines.append(
                 f"    build changed at {s.get('clock')}: {s.get('from') or 'none'} -> "
-                f"{s.get('to') or 'none'} ({how})"
+                f"{s.get('to') or 'none'} (!build)"
             )
     group = summary.get("auto_group")
     if group and (group.get("done") or group.get("skipped_steps")):

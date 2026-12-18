@@ -170,7 +170,7 @@ paths:
   copilot/coach/rules_build.py: [coach, auto_step]  # the skipper auto_step's peek uses (pipeline.py)
   copilot/coach/rules_lost.py: coach.building_lost  # a key building lost (deviation 304)
   copilot/coach/map_bases.py: [coach.map_bases, auto_step]  # the map's bases (deviation 313)
-  copilot/coach/rules_switch.py: [coach.build_switch, coach.build_skip]  # another build (deviation 365); its leave-out is build_skip's
+  copilot/coach/rules_pause.py: coach.build_pause  # the build's prompts paused when you go another way (deviation 366)
   "copilot/coach/rules_*.py": coach
   copilot/coach/spend.py: coach
   copilot/coach/upgrades.py: coach

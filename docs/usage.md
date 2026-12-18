@@ -162,7 +162,7 @@ Each switch has its own command, listed in the README's [feature tables](../READ
 | --- | --- |
 | `!on` / `!off` | turn the whole copilot on / off (the master switch) |
 | `!voice on\|off` | voice (mute) |
-| `!build list` / `!build KEY` / `!build off` | list the builds, change the build, no build |
+| `!build list` / `!build KEY` / `!build off` | list the builds, change the build, no build. When you clearly go another way, the coach says once "New style: build prompts paused; to switch, type !build KEY" and names no build step after it; `!build KEY` starts the prompts again with that build |
 | `!army list` / `!army NAME` | list / change the current build's army composition |
 | `!scout` | the units you have selected go scouting, as the scout key does; with a scouting unit selected, calls it back ([features.md](features.md#micro)). `!scout on\|off` is still the coach's scouting reminders |
 | `!reinforce` | reinforcements for the Computer ([below](#reinforcements-for-the-computer)): `!reinforce` sends the amount chosen at the start (70% of your army by default), `!reinforce 100` 100% this once (any amount); `!reinforce off\|remind\|auto` changes the mode |
