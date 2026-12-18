@@ -162,9 +162,9 @@
    uv run copilot gui --shortcut   # 桌面上多一个 “SC2 Copilot”
    ```
 
-5. 双击桌面上的 **SC2 Copilot**。第一次打开时，窗口用 Windows 的显示语言（中文 Windows 显示中文，其他显示英文），标签页右边的 中文 | English 可以切换。选你的种族、电脑和地图，按 **开始游戏**。
+5. 双击桌面上的 **SC2 Copilot**。第一次打开时，窗口用 Windows 的显示语言（中文 Windows 显示中文，其他显示英文），标签页右边的 中文 | English 可以切换。选你的种族、电脑和地图（**+ 添加** 加一个盟友或对手），按 **开始游戏**。
 
-![中文的开局窗口](docs/media/start-window-zh.png)
+![中文的开局窗口：2v2，你和我们的队友（副驾来打）对两个电脑](docs/media/start-window-zh.png)
 
 中文语音：在 Windows 的语言设置里添加“中文（简体）”，勾选“文本到语音转换”。装在别的位置、语音、更多地图、2v2 地图：[docs/setup.zh.md](docs/setup.zh.md)。
 
