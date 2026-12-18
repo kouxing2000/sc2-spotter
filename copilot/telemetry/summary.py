@@ -421,6 +421,13 @@ def _coach_lines(summary: dict[str, Any]) -> list[str]:
             f"  build: {build['done']}/{build['steps']} steps done"
             + (f" (next: {current})" if current else "")
         )
+        # changed in game: !build (chat) or build_switch (auto; deviation 365)
+        for s in build.get("switches") or []:
+            how = "!build" if s.get("by") != "auto" else "you went " + ", ".join(s.get("tech", []))
+            lines.append(
+                f"    build changed at {s.get('clock')}: {s.get('from') or 'none'} -> "
+                f"{s.get('to') or 'none'} ({how})"
+            )
     group = summary.get("auto_group")
     if group and (group.get("done") or group.get("skipped_steps")):
         skipped = ", ".join(f"{k} {v}" for k, v in sorted(group["skipped_steps"].items()))

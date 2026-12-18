@@ -13574,3 +13574,26 @@ Steven："删掉旧地图，120 不改，名字先不改"。
 - **旧组队地图**：偏差 359 以后 `Maps\Teams` 下直接放的旧地图（挪人的那种）没人用了。46 张（86 MB）放进了 Windows 回收站；留下 `RustBucketLE_1v3` 一张：Steven 保留的 5 局回放里 `runs/20261217-083840` 用的是它，它从 12-15 08:30 起没改过，回放现在还能开（偏差 360 的规则：最近 5 局的回放和对应的地图留着）。等那局被新的对局挤出最近 5 局，这张也可以删。`Slowdive_2v3`、`_2v4` 在那几局之后（12-16 21:25）重新生成过，对应的回放本来就开不了，一起删了。删完 `copilot preflight` READY，窗口的图数和删之前一样（1v2 24、1v3 18、2v2 25、2v3 16、2v4 7、3v3 16），`Teams\Pinned` 159 张都在。
 - **120 格**（`config/map_terrain.yaml` 的 `far_min`，偏差 358）：不改。CanyonofTribulation 120.4 格照样算守得住。
 - **名字**（“Copilot”是微软的商标，11-30 起列给 Steven 定）：先不改。
+
+## 换了打法，教练跟着换 build（2026-12-17；偏差 365）
+
+Steven 的 3v3（`runs/20261217-210744`，神族，赢了）："其实他是用的航母战术，但是我还是用了闪烁"。问他换了打法教练该怎么办，他选“Switch build (Recommended)”：教练看出来，换成库里最接近的 build，说一次。
+
+- **原因**（这局的事实）：选的是 carrierturtle。他 4:58 起机械台，5:09/5:15 暮光议会，5:52–5:58 闪烁，6:12 冲锋，闪烁追猎。build 的两个光子炮被 build_skip 跳过，4:43（283.2 秒）起当前一步是星门，一直到结束（10/41 步）：4:46 “下一步：星门”，4:58 “落后了：星门”，然后 “晶矿多了，先造星门，V S” 13 次（5:04 到 13:22）。星门到点、能造、钱够，但 build_skip 从不跳过后面超过 `max_dependents`（3）步都要它的步骤（航母 build 后面的虚空、舰队航标、航母都要星门），所以这一步永远不走。
+- **改法**（`copilot/coach/rules_switch.py`，规则 `build_switch`，`coach.build_switch`）：
+  - **什么时候算换了打法**：build_skip 这次没跳东西，并且 ① 当前一步是 build_skip 不跳的那种（后面超过 3 步要它）；② 落后（build_behind 的钟：到点、能造、钱够）或被越过（build_skip 的钟）满 `stuck_s`（60 秒）；③ 你有 `min_tech`（2）样这个 build 从来不要的科技。科技 = 科技建筑（从已装 burnysc2 的表算：能研究东西的、别的单位或建筑要它的；去掉基地、人口、气矿建筑和一直都在的；光子炮这类防御不算），造好没造好都算，按基本形态（折跃门算传送门）；或者种族的关键研究（`config/races/<race>.yaml` 的 `research`：闪烁、冲锋、兴奋剂……），研究完或正在研究。攻防等级、折跃门研究不算打法。“build 要的”= 它的步骤和兵种比例里的东西，加上它们要的（造它的第一个建筑、科技前置、挂件，一直往上）。开局慢不算：传送门、控制核心晚了，它后面的科技都还没有；只多一个锻炉或一个机械台（比如为了侦测）只算一样。
+  - **换成哪个**：同种族的 build（流水线给：1v1 对已知种族，只看打这个种族的，和开局窗口列的一样；组队、对随机看全部），不是当前的，并且包含你所有 build 外的科技；按科技的相似度（两边都有的 ÷ 任一边有的）最高的，相同时先打对面种族的、再看你缺的少的、再按 key。相似度要至少 `min_fit`（0.6），并且比当前 build 高。
+  - **换的时候**：走和 `!build` 一样的 `Coach.set_build`（进度、作战计划、build_next、bank_minerals 都跟新 build；已经造的算做完）。另外（`catch_up`，默认开，`!build` 没有这一步）：新 build 里已经到点、不是科技、还没做的步骤（兵、气矿、基地、水晶塔）悄悄跳过，不然一换就叫你补两个使徒。说一次（中英文在 `config/messages.*.yaml`）：“看你出了闪烁、暮光议会，开局换成：……；想换回打 !build carrierturtle”；屏幕（只有 ASCII）`Build: carrierturtle -> 3gateblink (you went Blink, Twilight Council)`；`build_switch` 事件（from、to、why、tech、fit、fit_before、others、caught_up）；`summary.json` 的 `build.switches` 和打印的摘要 `build changed at 1:00: carrierturtle -> 3gateblink (you went ...)`。`!build` 也记进 `switches`（by chat）。
+  - **没有合适的**：只把卡住的那步（和要它的步骤）先不提，用 build_skip 的办法（`rules_skip.leave_out`，从 `check_skip` 抽出来，行为不变：那个建筑出现了，要它的步骤回来），说一次“看你出了……，没有合适的开局，先不提星门了”，屏幕 `Left out: Stargate (...)`。
+  - **不来回换**：一局最多自动换 `max_switches`（1）次，之后只“先不提”；开局后 `!build`（包括 `!build off`）选的，`chosen_hold_s`（300 秒）内什么都不做；`enabled: false` 关掉。`ControlHandler` 给 `set_build` 传 `chosen_at`。
+  - 配置的默认值写进 `config/default.yaml`；`voice.chat_rules` 加 `build_switch`（发到聊天，和 build_skip 一样）。
+- **这局按新代码**：5:43（343 秒，星门落后 60 秒）时他 build 外的科技是机械台、暮光议会（锻炉、控制核心、传送门 carrierturtle 自己也要），换成 3gateblink：相似度 0.83（sentryblink、robo、adept 0.71，blink 0.67；carrierturtle 0.43）。3gateblink 到点没做的两个使徒和折跃棱镜悄悄跳过，下一步是闪烁（他 5:52 开始升）。5:44 那句和后面 10 句“先造星门”都不会有。
+- **测试**：
+  - `tests/test_build_switch.py`（17 个）：这局（5:43 换成 3gateblink，说一次、带 `!build carrierturtle`，之后不再提星门，下一步闪烁，跳过的是两个使徒和棱镜，屏幕 ASCII）；事件和摘要；这局的候选和分数；一局一次（第二次只“先不提”，why 写明已经换过）；慢星门没有 build 外科技不换；只多一个机械台不换；控制核心晚了不换；`!build` 选的 5 分钟内不换（摘要里有 chat 那条）；关掉不换；没有合适的 build 只先不提、星门出现后要它的步骤回来；1v1 对虫族只从打虫族的 build 里挑、3v3 看全部；人族（fastbc 卡在星港，走生化：兵营科技挂件、工程站、兴奋剂、战斗盾）和虫族（zvtmuta 卡在飞龙塔，走蟑螂：蟑螂巢、蟑螂速度、跳虫速度）也换；科技建筑的名单；build 的科技；正在研究的算；打印的摘要。
+  - `tests/test_suite_covers.py` 加 `coach.build_switch`；`config/suites.yaml` 的 lean 加 `build_switch`（covers `coach`、`coach.build_switch`）；`config/changed.yaml` 把 `rules_switch.py` 映射到 `coach.build_switch`、`coach.build_skip`。
+- **场景** `scenarios/build_switch.py`（`copilot scenario build_switch`，不是实时，Simple64，对 VeryEasy 人族）：debug 摆出 carrierturtle 星门之前的开局（水晶塔、传送门、锻炉、控制核心、两个气矿、分矿基地、两个光子炮、6 个追猎，人口 24），模拟玩家用自己的命令造暮光议会、好了升闪烁，不造星门。判：说一次、内容对、新 build 有闪烁；星门成为当前一步后 60–70 秒内换；换之前提过星门、之后一句都不提；一个 `build_switch` 事件；摘要里有；闪烁真的在升。
+- **对局**（窗口化、无人值守；每次开之前查了没有 SC2 在跑、主 checkout 的 `runs\` 里没有你最近写的局；证据在本 worktree 的 `runs\`）：
+  - build_switch：PASS，`runs/scenario-build_switch-20261217-215617`，墙钟 33 秒：0.5 秒起当前一步是星门，16.1 秒“落后了：星门”，60.5 秒换成 3gateblink，之后下一步是折跃门科技。lean 里又跑一次 PASS（`-220255`，35 秒，同样 60.5 秒）。
+  - `copilot suite lean --changed master --dry-run` 要整个 lean（`rules.py`、`pipeline.py`、`commands.py`、`summary.py` 是核心，78 项）。跑了 11 项（`--only`，`runs/suite-lean-20261217-215808`，373 秒）：build_switch、spend（`leave_out` 的重构）、coach、coach_steps、afford、map_bases、protoss_build、zerg_build、sim-t-tvz211、sim-p-sentryblink、logcheck，都 PASS。除了 build_switch 的两局，哪一局都没有 `build_switch` 事件（照 build 打的没被误换）。
+- **没验证的**：真人对局里没换过；阈值（60 秒、两样、0.6）是按这一局定的。一局只换一次，换错了要打 `!build KEY` 换回。
+- **检查**：`ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 全部 3017 个过（100 秒，当时没有星际2在跑）。
