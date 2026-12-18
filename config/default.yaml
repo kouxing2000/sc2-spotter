@@ -44,11 +44,13 @@ game:
   # One console line says what was done. false: only the -window* arguments, as before.
   screen_move: true
   screen_wait_s: 20.0
-  # A game you play (play, the sandbox, the drill; Steven 2026-12-13): SC2 stays open this many
-  # seconds after the game's result before the copilot leaves it (burnysc2 saves the replay,
-  # leaves and quits SC2 at once), so the game's own end screen stays up. 0: leave at once.
-  # Unattended games (autotest, scenario, simtest, suite, spike) never wait. Deviation 255.
-  end_linger_s: 5.0
+  # A game you play (play, the sandbox, the drill; Steven 2026-12-13): the replay is saved the
+  # moment the game's result comes, the summary printed, then SC2 stays open this many seconds
+  # before the copilot leaves the game and closes SC2, so the game's own end screen and its
+  # score screen stay up. Close SC2 yourself to finish sooner. 0: leave at once; at most 600.
+  # Unattended games (autotest, scenario, simtest, suite, spike) never wait. Deviations 255, 364
+  # (Steven 2026-12-17: "游戏结束是不是可以停在得分画面啊不要急于结束啊"; 5 s before).
+  end_linger_s: 60.0
 
 # The 2v2 teammate (docs/2v2-proposal.md; Steven 2026-12-13): the copilot plays the ally itself,
 # a Protoss on its own base, when game.allies[0].controller is teammate (`copilot play

@@ -282,10 +282,11 @@ class GameConfig(_Strict):
     # (copilot/sc2_window.py); false: the arguments only. It waits at most screen_wait_s
     screen_move: bool = True
     screen_wait_s: float = Field(default=20.0, gt=0.0, le=120.0)
-    # a person's game: SC2 stays open this long after the result, the game's end screen up
-    # (Steven 2026-12-13; deviation 255; copilot/bot.py on_end). 0: leave at once; unattended
-    # games never wait
-    end_linger_s: float = Field(default=5.0, ge=0.0, le=60.0)
+    # a person's game: SC2 stays open this long after the result and its replay, the game's
+    # end and score screens up (Steven 2026-12-13, deviation 255; 60 s and the replay first
+    # since 2026-12-17, deviation 364; copilot/runner.py Session._end). Closing SC2 ends it
+    # sooner. 0: leave at once; at most 10 minutes; unattended games never wait
+    end_linger_s: float = Field(default=60.0, ge=0.0, le=600.0)
 
     @field_validator("team_ai_builds")
     @classmethod

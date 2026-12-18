@@ -24,6 +24,11 @@ same SC2), and a new CopilotBot with a run folder of its own. SC2 and its window
 5 s on a 1v1 map. When the connection closes while SC2 still runs (its own menu's Restart,
 which the copilot cannot follow), the game ends with one line that says so and points to
 `!restart`, not a traceback; SC2 then closes as before.
+
+The end (Session._end; deviation 364): the replay is saved the moment the result comes. A game a
+person plays then has its summary printed and SC2 stays open game.end_linger_s (60 s): the
+game's own end screen, and its score screen if he goes there. Closing SC2 ends the wait at once;
+after it the game is left and SC2 quit, quietly when he has left the game already.
 """
 
 from __future__ import annotations
@@ -190,6 +195,7 @@ class Game:
     # request: the previous bot's restart_asked_at)
     restart: dict[str, Any] | None = None
     asked_at: float | None = None
+    replay_error: str | None = None  # the replay was asked for and not saved: why
 
 
 class Session:
@@ -288,6 +294,8 @@ class Session:
             summary["restart"] = began
         if error == MENU_RESTART:
             summary["ended"] = ENDED_MENU_RESTART
+        if game.replay_error is not None:  # the game ended well; only the replay is missing
+            summary["replay_error"] = game.replay_error
         summary.update(
             race=bot.cfg.game.race,
             result=outcome.result,
@@ -362,7 +370,7 @@ class Session:
                     print(f"[copilot] {MENU_RESTART}", flush=True)
                     bot.connection_lost(MENU_RESTART)
                     return
-                await self._end(client)
+                await self._end(server, client)
                 return
 
     async def _create(self, server: Any) -> tuple[Any, int]:
@@ -408,17 +416,67 @@ class Session:
         where = ", ".join(f"{k}: ({x:g}, {y:g})" for k, (x, y) in sorted(self.pins.players.items()))
         print(f"[copilot] start locations (seed {self.pins.seed}): {where}", flush=True)
 
-    async def _end(self, client: Any) -> None:
-        """The game's end, as burnysc2's _host_game: the replay, the game left, SC2 quit."""
-        from sc2.protocol import ConnectionAlreadyClosedError
+    async def _end(self, server: Any, client: Any) -> None:
+        """The game's end, as burnysc2's _host_game: the replay saved at once, the game left,
+        SC2 quit. A person's game (bot.end_linger_s; deviation 364) has its summary printed
+        and stays open game.end_linger_s in between: SC2's own end screen, and its score screen
+        if he goes there. Steven's 3v3 (runs/20261217-210744): he clicked the score screen in
+        the old 5 s wait, which came before the replay; the replay failed ("Game not
+        initialized") and none was kept. Closing SC2 ends the wait at once."""
+        from sc2.protocol import ConnectionAlreadyClosedError, ProtocolError
 
-        if client.save_replay_path is not None:
-            await client.save_replay(client.save_replay_path)
-        try:
+        game = self.current()
+        linger = game.bot.end_linger_s()
+        saved = await self._save_replay(client)
+        if linger <= 0:
+            try:
+                await client.leave()
+            except ConnectionAlreadyClosedError:
+                print("[copilot] the connection closed before the game ended", flush=True)
+            await client.quit()
+            return
+        result = game.bot.result.name if game.bot.result is not None else "The game ended"
+        replay = {True: "the replay is saved; ", False: "no replay; ", None: ""}[saved]
+        self.finish(None)  # the summary now, not after the wait
+        print(
+            f"[copilot] {result}: {replay}SC2 stays open {linger:g} s (game.end_linger_s); "
+            "close it to finish sooner",
+            flush=True,
+        )
+        if await compat.linger(server, linger):
+            compat.forget_exited(server)
+            print("[copilot] SC2 was closed", flush=True)
+            return
+        print(f"[copilot] {linger:g} s are up: SC2 closes", flush=True)
+        # he may have left the game in SC2 (its score screen): SC2 then answers "Game not
+        # initialized", or the connection is gone; nothing more to save or say
+        with suppress(ProtocolError, OSError):
             await client.leave()
-        except ConnectionAlreadyClosedError:
-            print("[copilot] the connection closed before the game ended", flush=True)
-        await client.quit()
+        with suppress(ProtocolError, OSError):
+            await client.quit()
+
+    async def _save_replay(self, client: Any) -> bool | None:
+        """The game's replay (client.save_replay_path) saved now; burnysc2's leave then saves
+        none again. True: saved; False: not saved, the end goes on with one line, an event and
+        summary.json's replay_error; None: no replay asked for (game.save_replays off, or the
+        game left itself and burnysc2 saved it then)."""
+        from sc2.protocol import ProtocolError
+
+        game = self.current()
+        path, client.save_replay_path = client.save_replay_path, None
+        if path is None:
+            return None
+        began = time.perf_counter()
+        try:
+            await client.save_replay(path)
+        except (ProtocolError, OSError) as e:  # the end goes on
+            game.replay_error = f"{type(e).__name__}: {e}"
+            print(f"[copilot] replay not saved: {game.replay_error}", flush=True)
+            game.telemetry.emit("replay", saved=False, error=game.replay_error)
+            return False
+        seconds = round(time.perf_counter() - began, 3)
+        game.telemetry.emit("replay", saved=True, file=Path(path).name, seconds=seconds)
+        return True
 
     async def _restart(self, server: Any, client: Any, player_id: int) -> tuple[Any, int] | None:
         """!restart: this game's replay (SC2 keeps no replay of a restarted game; 0.06 s, R1),
@@ -429,12 +487,7 @@ class Session:
 
         old = self.current()
         asked = old.bot.restart_asked_at or time.perf_counter()
-        replay, client.save_replay_path = client.save_replay_path, None
-        if replay is not None:
-            try:
-                await client.save_replay(replay)
-            except (ProtocolError, OSError) as e:  # the restart goes on
-                print(f"[copilot] replay not saved: {type(e).__name__}: {e}", flush=True)
+        await self._save_replay(client)  # a failure: one line, the restart goes on
         await old.bot.on_end(Result.Undecided)  # hotkeys stopped; "重新开始" plays on
         self.finish(None)
         self.restarts += 1

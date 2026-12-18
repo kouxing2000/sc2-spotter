@@ -13574,3 +13574,47 @@ Steven："删掉旧地图，120 不改，名字先不改"。
 - **旧组队地图**：偏差 359 以后 `Maps\Teams` 下直接放的旧地图（挪人的那种）没人用了。46 张（86 MB）放进了 Windows 回收站；留下 `RustBucketLE_1v3` 一张：Steven 保留的 5 局回放里 `runs/20261217-083840` 用的是它，它从 12-15 08:30 起没改过，回放现在还能开（偏差 360 的规则：最近 5 局的回放和对应的地图留着）。等那局被新的对局挤出最近 5 局，这张也可以删。`Slowdive_2v3`、`_2v4` 在那几局之后（12-16 21:25）重新生成过，对应的回放本来就开不了，一起删了。删完 `copilot preflight` READY，窗口的图数和删之前一样（1v2 24、1v3 18、2v2 25、2v3 16、2v4 7、3v3 16），`Teams\Pinned` 159 张都在。
 - **120 格**（`config/map_terrain.yaml` 的 `far_min`，偏差 358）：不改。CanyonofTribulation 120.4 格照样算守得住。
 - **名字**（“Copilot”是微软的商标，11-30 起列给 Steven 定）：先不改。
+
+## 打完先存录像，星际2再停 60 秒（2026-12-17；偏差 364）
+
+Steven 今晚的 3v3（`runs/20261217-210744`，13:30 胜利）：结果出来以后副驾按偏差 255 先停 5 秒，再存录像、离开、关游戏。他在这 5 秒里点了“得分画面”，SC2 离开了这局，接着 `client.save_replay` 报 `ProtocolError: ['Game not initialized.']`（events.jsonl 的 `error`，摘要的 `error` 也是这句），录像没存下来，SC2 在得分画面上被关掉。他说“游戏结束是不是可以停在得分画面啊不要急于结束啊”，主会话问他怎么办，他选了“Stay 60 s”：结果一出来马上存录像，然后星际2开着停 60 秒，再关。
+
+**改了什么**
+- `copilot/runner.py` 的 `Session._end`：等的时间从 `on_end` 挪到 runner 的结束路径上，放在存录像后面。顺序是：存录像（`_save_replay`），然后看要不要等（`bot.end_linger_s()`，规则没变：只等你玩的局、而且 SC2 给了结果，不等无人值守、出错结束、撞时长上限、!restart 的局）。
+  - 不等：照旧离开、退出 SC2，然后在 `_run_locked` 写摘要。
+  - 要等：先 `finish(None)`，摘要马上打出来、写进 `summary.json` 和 `runs/index.jsonl`；然后打一行 `[copilot] Victory: the replay is saved; SC2 stays open 60 s (game.end_linger_s); close it to finish sooner`，等 `compat.linger`；最后离开、退出。时间到了先打 `[copilot] 60 s are up: SC2 closes`。他已经在 SC2 里离开这局（得分画面）时，`leave`、`quit` 会报 `ProtocolError` 或连接已关，这两个错误不打出来。
+- `_save_replay`（`_end` 和 `_restart` 共用）：先取出 `client.save_replay_path`、再清空（burnysc2 的 `leave` 就不会再存一次），然后存。失败（`ProtocolError` 或 `OSError`，连接断了也算）时打一行 `[copilot] replay not saved: …`，发事件 `replay`（`saved: false`、`error`），摘要多一个 `replay_error`。比赛结果不受影响，`error` 还是空的，后面照样离开、退出（以前这里直接抛出去，整局记成出错）。存成功的事件是 `replay`（`saved: true`、`file`、`seconds`）。
+- `copilot/compat.py`：
+  - `linger(server, seconds)`：每 0.25 秒看一次 SC2 进程（`Popen.poll`），进程没了就马上返回 True。这期间不给 SC2 发任何请求，所以他离开这局也不影响。
+  - `forget_exited(server)`：SC2 是他关的时候，把已经退出的进程从 burnysc2 的 SC2Process 里拿掉。不然 kill switch 会去 kill 一个已经没了的进程，再打一行 ERROR `KILLED`（偏差 347 的 R1 记过这一行）。websocket、临时文件夹、端口照常清理。
+- `copilot/bot.py` 的 `on_end`：不再等，马上返回（不再 `import asyncio`）。事件 `end` 照旧带 `linger_s`。
+- 配置 `game.end_linger_s`（`config/default.yaml`、`copilot/config.py`）：默认从 5 改成 60，上限从 60 提到 600（10 分钟），0 还是不等。
+- 摘要在等之前就打出来了：`finish` 本来就只写文件、打摘要，挪到等之前不乱。`wall_seconds` 因此不再算等的这段（3v3 那局的 841.9 里有 5 秒是等的）。开局窗口的日志框马上就能看到摘要，状态栏显示上面那行“stays open 60 s”；窗口上方的大字结果还是等 SC2 关掉、进程结束以后才出（`gui.py` 的 `tick` 看进程）。
+- 控制台的这几行和别的控制台行一样只有英文；中文写在 `docs/usage.zh.md`。
+- 文档：`docs/usage.md`、`docs/usage.zh.md`（5 秒改成 60 秒、录像先存、可以自己关星际2提早结束）；`docs/manual-test.md` 偏差 255 那条第 3 项改成 60 秒、录像不会丢。
+
+**单测**（`tests/test_end_linger.py`，重写，9 条；SC2Process、建局、burnysc2 的对局循环都是假的）
+- 默认 60 秒，像 `copilot play` 那样开：调用顺序是 `on_end`、`save_replay`、`wait 60`、`leave`、`quit`、关 SC2。等的那一刻录像文件已经在、`summary.json` 已经写好（result Victory）。控制台里摘要的 `result:` 在“stays open”那行前面，那行又在“60 s are up”前面；没有 Traceback，事件 `replay` saved，游戏锁放开。
+- 存录像失败（`Game not initialized`）：有人玩和无人值守的局都照样离开、退出，`error` 是空的，`replay_error` 有值，只打一行；有人玩的局那行写 “no replay”。
+- 等的时候他离开这局：之后的 `leave` 抛 `ProtocolError`、`quit` 抛 `ClientConnectionResetError`，都不打出来，结果 Victory、没有 error，游戏锁放开。
+- 等的时候 SC2 关了（用真的 `compat.linger`，假进程第一次看就已经退出）：不到 10 秒结束，不再发 `leave`、`quit`，进程被 `forget_exited` 拿掉，最后一行是 `[copilot] SC2 was closed`，没有 error，游戏锁放开。
+- `compat.linger`：SC2 一直开着就等满（0.1 秒）；第 4 次看到进程退出就马上返回；没有进程就等满。`forget_exited` 只拿掉已经退出的进程。
+- 不等的几种（无人值守、出错结束、设成 0、撞时长上限、!restart）`end_linger_s()` 都是 0；有人玩、正常结束是 60。经过 runner 的无人值守局不等。`on_end` 马上返回。
+- `tests/test_restart.py`：原来断言 `on_end` 等了 5 秒，改成断言 `on_end` 不等；!restart 的局 `end_linger_s()` 是 0，正常结束的是 60。
+
+**真机检查**（窗口化，无人值守，语音和热键关；照 `copilot play` 开成 interactive，1.5 秒 debug 杀光对面，判胜利；一次性脚本 `end_replay_check.py` 和截图放在各自的 run 文件夹里，`runs\` 不进 git，在这个 worktree 下；每次开之前查了没有 SC2 在跑、主 checkout 的 `runs\` 里没有最近写的局、没有游戏锁）：
+- `runs/endreplay-check-20261217-214125`（`end_linger_s` 改成 10，等的第 3 秒在副驾自己的连接上发一个 RequestLeaveGame，模拟点“得分画面”）：结果出来以后 63 ms，`replay.SC2Replay`（8550 字节，MPQ 头）就在文件夹里，事件 `end` 到 `replay` 0.064 秒。leave 之后状态变成 `launched`，没报错；这时再存录像会报 `['Not in a game']`（他那局点得分画面以后是 `Game not initialized`，都是“已经不在这局里了”，处理也一样）。10.0 秒后 “10 s are up”，`leave`、`quit` 没出声，1.0 秒后 run 结束；result Victory，error、replay_error 都是空的，copilot.log 里没有 Traceback、KILLED，SC2 进程没了，游戏锁放开。截图：等的第 1 秒是 SC2 自己的结束画面（胜利动画放到一半），第 5、8 秒（API 离开以后）SC2 窗口是黑的，不是得分画面：API 的离开和点按钮不一样，SC2 开着、窗口在，只是没有画面。
+- `runs/endreplay-check-20261217-214223`（默认 60 秒，等的第 5 秒按 PID 杀掉本次检查自己开的 SC2_x64）：结果到录像 63 ms；杀掉以后 0.72 秒等待结束（每 0.25 秒看一次，加上 SC2 进程退出要一点时间），等了 5.8 秒，不是 60 秒。打的是 `[copilot] SC2 was closed`，没有 `KILLED`，没有 Traceback，error 是空的，游戏锁放开。第 4 秒的截图：大字“胜利”、人族徽章、“本地玩家”，三个按钮“得分画面(S)”“倒回(W)”“返回游戏(R)”。
+- `runs/endreplay-check-20261217-214313`（默认 60 秒，不改配置，第 3 秒 API 离开，然后等满）：结果到录像 62 ms；等了 60.0 秒，“60 s are up: SC2 closes”，1.0 秒后 run 结束；没有 error，没有 Traceback，SC2 进程没了，游戏锁放开。摘要 `wall_seconds` 18.9，不含等的 60 秒。
+- 三局的事件 `end` 到 `summary` 都在 0.07 秒以内，也就是摘要在等之前写好了。
+
+**检查**
+- `ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过。
+- pytest 全部 3014 个过（111 秒，SC2PATH 指向空目录，当时没有 SC2 在跑）。
+- `copilot suite lean --changed master --dry-run` 要跑整个 lean（`bot.py`、`compat.py`、`runner.py` 算 core，77 项，约 20 分钟），没全跑。跑了 smoke 三项加 restart：`copilot suite lean --only logcheck,restart,sim-t-tvz211` 全部 PASS（restart 41 秒，logcheck 23 秒，sim-t-tvz211 127 秒；`runs/suite-lean-20261217-214515`，restart 的三局都有录像，事件 `replay` saved，0.07–0.08 秒）；`copilot suite nightly --only auto-terran` PASS（62 秒，`runs/suite-nightly-20261217-214729`）。
+
+**没验证的**
+- 没有真人点“得分画面”。检查里是用 API 发 RequestLeaveGame 模拟的，SC2 的反应不完全一样：API 离开以后窗口是黑的，点按钮会进得分画面。不过两种都是“这局已经离开了”，副驾之后的 `leave`、`quit` 走同一条路。
+- 只跑了胜利。失败、F10 投降（那时 SC2 也给结果，同样存录像、等 60 秒；他自己先离开了这局，录像可能存不下来，会只打一行，不再算出错）、组队局（2v2、3v3）的结束都没在真机上跑。
+- “他关掉 SC2”是按 PID 杀进程模拟的，没点窗口右上角的关闭；关闭按钮会不会先弹确认框没看。
+- 别的变化：游戏锁在等的 60 秒里还占着，开局窗口的“开始”按钮要等 SC2 关掉才能再点。想马上开下一局就自己关掉星际2。sandbox 的 `--waves`（场景自己离开这局）和抢回练习结束时也会等 60 秒（以前 5 秒），规则没改。

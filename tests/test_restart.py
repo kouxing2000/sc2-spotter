@@ -94,17 +94,7 @@ class ClosingSpeaker(RecordingSpeaker):
         self.closed += 1
 
 
-def test_the_next_step_ends_the_game_and_on_end_lets_the_line_finish(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from copilot import bot as bot_module
-
-    slept: list[float] = []
-
-    async def sleep(seconds: float) -> None:
-        slept.append(seconds)
-
-    monkeypatch.setattr(bot_module.asyncio, "sleep", sleep)
+def test_the_next_step_ends_the_game_and_on_end_lets_the_line_finish() -> None:
     bot = a_bot(interactive=True)
     speaker = ClosingSpeaker()
     bot.copilot.speaker = speaker
@@ -115,12 +105,13 @@ def test_the_next_step_ends_the_game_and_on_end_lets_the_line_finish(
     assert not isinstance(RestartGame(), Exception)  # past burnysc2's `except Exception`
     bot.client = SimpleNamespace(_game_result={1: Result.Victory})  # type: ignore[assignment]
     asyncio.run(bot.on_end(Result.Undecided))
-    assert speaker.closed == 0 and slept == []  # "重新开始" plays on; no end-screen wait
+    assert speaker.closed == 0  # "重新开始" plays on
+    assert bot.end_linger_s() == 0.0  # no end-screen wait (the runner's, deviation 364)
     played = a_bot(interactive=True)
     played.copilot.speaker = (other := ClosingSpeaker())
     played.client = SimpleNamespace(_game_result={1: Result.Victory})  # type: ignore[assignment]
     asyncio.run(played.on_end(Result.Victory))
-    assert other.closed == 1 and slept == [5.0]  # an ordinary end: as before
+    assert other.closed == 1 and played.end_linger_s() == 60.0  # an ordinary end: as before
 
 
 def test_a_closed_connection_in_a_step_passes_burnysc2_as_connection_lost() -> None:

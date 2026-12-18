@@ -398,3 +398,32 @@ async def sc2_still_running(server: Any, wait_s: float = 2.0, every_s: float = 0
             return True
         await asyncio.sleep(every_s)
         waited += every_s
+
+
+async def linger(server: Any, seconds: float, every_s: float = 0.25) -> bool:
+    """SC2 left open `seconds` after a person's game, its replay saved (the game's own end and
+    score screens; deviation 364): True when SC2 was closed before then, which ends the wait
+    at once. SC2's process is polled every `every_s`; nothing is sent to SC2 (the player may
+    have left the game from its end screen, and SC2 then answers "Game not initialized")."""
+    import asyncio
+    import time
+
+    process = sc2_process(server)
+    end = time.monotonic() + seconds
+    while True:
+        if process is not None and process.poll() is not None:
+            return True
+        left = end - time.monotonic()
+        if left <= 0:
+            return False
+        await asyncio.sleep(min(every_s, left))
+
+
+def forget_exited(server: Any) -> None:
+    """SC2 closed by the player during the end's wait (linger): burnysc2's kill switch then
+    leaves it alone, where it would kill the exited process and log `KILLED` as an error
+    (sc2process.py _clean). Its websocket, temporary folder and port are cleaned as always."""
+    sc2 = getattr(server, "_process", None)
+    process = getattr(sc2, "_process", None)
+    if process is not None and process.poll() is not None:
+        sc2._process = None  # type: ignore[union-attr]

@@ -10,7 +10,6 @@ never stepped); on_start replaces it, first thing, with the copilot of the race 
 
 from __future__ import annotations
 
-import asyncio
 import gc
 import time
 from dataclasses import replace
@@ -476,11 +475,12 @@ class CopilotBot(BotAI):
         self.telemetry.emit("connection_lost", loop=loop, sc2_running=True, text=text)
 
     def end_linger_s(self) -> float:
-        """How long SC2 stays open after the game's result before burnysc2 leaves it and quits
-        SC2 (game.end_linger_s; Steven 2026-12-13, deviation 255): the game's own end screen
-        stays up. A person's game only (play, the sandbox, the drill), and only when SC2 gave
-        the result: not a game left on an error (burnysc2 then calls on_end with Defeat, the
-        game still on), the wall limit or !restart."""
+        """How long SC2 stays open after the game's result, its replay saved, before the runner
+        leaves the game and quits SC2 (game.end_linger_s; Steven 2026-12-13, deviation 255; 60 s
+        since deviation 364, copilot/runner.py Session._end): the game's own end screen and its
+        score screen stay up. A person's game only (play, the sandbox, the drill), and only
+        when SC2 gave the result: not a game left on an error (burnysc2 then calls on_end with
+        Defeat, the game still on), the wall limit or !restart."""
         if not self.interactive or self.wall_capped or self.restart_asked_at is not None:
             return 0.0
         if not compat.game_results(getattr(self, "client", None)):
@@ -489,7 +489,9 @@ class CopilotBot(BotAI):
 
     async def on_end(self, game_result: Result) -> None:
         """burnysc2 calls it at the game's result; the runner at !restart (RestartGame, which
-        burnysc2 does not end a game for): "重新开始" then plays on (close keep_voice)."""
+        burnysc2 does not end a game for): "重新开始" then plays on (close keep_voice). It
+        returns at once: the runner saves the replay next, then waits `linger_s` (deviation
+        364; until deviation 364 the wait was here, before the replay)."""
         self.result = game_result
         gc.unfreeze()  # the next game in this process (scenario --compare) frees this one's
         restarted = self.restart_asked_at is not None
@@ -505,7 +507,3 @@ class CopilotBot(BotAI):
             linger_s=linger,
             restarted=restarted,
         )
-        if linger > 0:  # burnysc2's end path, after the last step: no step waits on it
-            text = f"{game_result.name}: SC2 stays open {linger:g} s (game.end_linger_s)"
-            print(f"[copilot] {text}", flush=True)
-            await asyncio.sleep(linger)
