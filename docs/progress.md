@@ -13739,7 +13739,7 @@ Steven 今晚那局（主 checkout 的 `runs/20261218-200948`）：20:34:58 胜�
 - 别的变化：sandbox 的 `--waves`、抢回练习这种场景自己离开这局的，以前 API 离开后黑屏等 60 秒，现在第一次 ping（0.5 秒内）就关星际2，那行也是 “you left the game”。
 - 文档：`docs/usage.md`、`docs/usage.zh.md`（得分画面画不出来，点了就关）；`docs/manual-test.md` 偏差 255 那条第 3 项加一句，新加一节“点‘得分画面’直接退出”。
 
-**单测**（`tests/test_end_linger.py`，9 条变 16 条；假的 SC2Process、假的客户端，客户端的 `ping` 回 `status`）
+**单测**（`tests/test_end_linger.py`，9 条变 15 条；假的 SC2Process、假的客户端，客户端的 `ping` 回 `status`）
 - 默认开着：`linger` 拿到了客户端。
 - 他点了得分画面（假客户端回 `launched`）：经过 runner，一个 ping 就结束，调用是 `on_end`、`save_replay`、`wait 60`、`quit`、关 SC2（没有 `leave`），最后一行 “you left the game: closing SC2”，Victory、没有 error、录像在、游戏锁放开。
 - 按出厂的间隔（0.25 / 0.5 秒）：0.3 秒时离开，等待在 0.3–1.0 秒之间结束（下一个 ping），两个 ping 相隔至少 0.45 秒。
