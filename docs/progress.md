@@ -13789,6 +13789,11 @@ Steven 的 2v4（主 checkout 的 `runs/20261218-200948`，24:38 赢）：15:07 
 - **没验证的**：Steven 那局两次被拒到底是哪一处返回空，日志里没有（只能推测是 `still_in()` 空了）；按新办法那局会给几号也只是推测（6 号）。“最后看到的”电脑要是其实已经输了或退出了、藏着建筑的是另一个，补的兵会刷给一个不在的玩家，星际2怎么处理没试过。新的 `reinforce_nobody` 语音没听过。副驾队友（真人队友）那条路还是只有单测。场景里的“没看到的建筑”是 debug 造的虫巢，不是电脑自己开的分矿。
 ## 真点“得分画面”以后 ping 照样回答：每次检查问四样，有一样不回就关（2026-12-18；偏差 371，改正偏差 370 的判断）
 
+> 主会话 12-18 晚上用鼠标真点过（Steven 同意借屏幕）：
+> - 点“得分画面”：`runs/endleave-check-20261218-221441`。键鼠输入在等待的 7.3 秒，9.6 秒判定 `unanswered`（observation 1.5 秒没回答，ping 回答 `ended`，query 照旧报“already ended”），22:15:09.763 打出 `you left the game: closing SC2`，0.55 秒后星际2 进程没了。从点击到关掉约 2.9 秒。
+> - 点“返回游戏”：`runs/endleave-check-20261218-221526`。回到地图画面（截图看过），118 次检查都回答了（最慢 0.032 秒），60 秒到了才关（`time`）。“返回游戏”后不会误关。
+> - 没试：“倒回”、失败、F10 投降、团队局。
+
 偏差 370 用 API 的“离开这局”代替点击试的，那时星际2 的状态变成 `launched`。主会话随后用真鼠标点“得分画面”，370 的判断不起作用：
 - 主 checkout 的 `runs/endleave-check-20261218-210433`（`scoreclick3.out`）：等的第 10 秒左右点，星际2 黑屏，可是 115 个 ping 点之前、点之后都回 `ended`，等满了 60 秒。
 - `runs/endleave-check-20261218-212242`：同样的局加了探针（`probe_leave.py`）：每个 ping 之后再发空的 RequestQuery、RequestObservation、RequestGameInfo。点之前：ping `ended`，query 回错误 “Not supported if game has already ended”，observation、game_info 都正常回答，0–16 毫秒。21:23:03–04 点了以后，最后一个完整的检查记在 21:23:05；下一个检查的 ping 回 `ended`、query 回那个错误，observation 一直不回答，等到 60 秒上限再加 1 秒走了 370 的 lost（“SC2 stopped answering”）。连接被关掉时 observation 才以 “Game has already ended” 结束（burnysc2 的 `ConnectionAlreadyClosedError`，就是连接断了），等了 56.3 秒（`probe6-probe.jsonl` 的最后一行，给主会话的任务里说“哪一个不知道”，这一行其实写着）。所以真点击以后不回答的是 observation（只见过这一次）。

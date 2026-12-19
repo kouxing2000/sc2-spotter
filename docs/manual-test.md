@@ -1641,8 +1641,8 @@ uv run copilot gui
 
 12-18 你那局（`runs/20261218-200948`）胜利后点了“得分画面”，星际2 黑屏卡住，你手动关掉的。副驾开的局没有菜单画面，得分画面画不出来。现在结束后那 60 秒里副驾每半秒问星际2 几个问题（ping、query、observation、game_info），你一离开就关掉星际2。真用鼠标点了以后星际2 还回答 ping，但 observation 再也不回答（偏差 371；370 只问 ping，所以真点了还是黑屏）：一次检查 1.5 秒没回完就当你离开了（`game.end_check_within_s`）。Claude 试过不点的 60 秒（不误关）和 API 的“离开这局”（离开后 0.5 秒星际2 进程没了）；真的鼠标点击要你来，下次打完顺便看：
 
-1. 胜利或失败画面出来后，点“得分画面(S)”：两秒左右星际2 自己关掉，不再黑屏。控制台（或开局窗口的日志）最后是 `[copilot] you left the game: closing SC2`，前面有 `Victory: the replay is saved`，对局文件夹里有 `replay.SC2Replay`；`copilot.log` 里有一行 `end wait: unanswered ...`，写着哪个问题没回答。
-2. 另一局点“返回游戏(R)”：星际2 不关，能接着看地图，60 秒到了才关（`60 s are up: SC2 closes`）。这一项要紧：“返回游戏”以后星际2 还回不回答 observation 没试过，要是被关掉了告诉 Claude。
+1. （Claude 12-18 22:15 用鼠标真点过：点后约 1.5 秒判定离开、2.3 秒星际2 进程没了，没回答的是 observation，`runs/endleave-check-20261218-221441`。你打完一局再看一次就行。）胜利或失败画面出来后，点“得分画面(S)”：两秒左右星际2 自己关掉，不再黑屏。控制台（或开局窗口的日志）最后是 `[copilot] you left the game: closing SC2`，前面有 `Victory: the replay is saved`，对局文件夹里有 `replay.SC2Replay`；`copilot.log` 里有一行 `end wait: unanswered ...`，写着哪个问题没回答。
+2. （Claude 12-18 22:15 用鼠标真点过：回到地图画面，118 次检查都回答了，60 秒到了才关，`runs/endleave-check-20261218-221526`。）另一局点“返回游戏(R)”：星际2 不关，能接着看地图，60 秒到了才关（`60 s are up: SC2 closes`）。这一项要紧：“返回游戏”以后星际2 还回不回答 observation 没试过，要是被关掉了告诉 Claude。
 3. 有机会点一下“倒回(W)”看看会怎样（API 局里没试过）：如果星际2 被关掉了、或者倒回能看但被关掉，告诉 Claude。
 4. F10 投降：投降就离开了这局，星际2 应该马上关，不等 60 秒。
 
