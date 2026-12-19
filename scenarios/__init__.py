@@ -247,7 +247,9 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     ),
     "reinforce": (
         "scenarios.reinforce",
-        "the Computer's reinforcements: a won fight, the ask, !reinforce at its main, the summary",
+        "the Computer's reinforcements: a won fight, the ask, !reinforce at its main, the summary; "
+        "--matchup team: a 2v2, your side's army, a part for each enemy at its own main, none "
+        "for an enemy with nothing left (deviation 368)",
     ),
     "restart": (
         "scenarios.restart",

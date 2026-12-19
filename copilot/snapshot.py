@@ -159,6 +159,9 @@ class UnitView:
     # An enemy cloaked or burrowed that we do not detect (the proto's CloakState Cloaked): only
     # a scan or a detector shows it (Terran's auto_scan, 2026-11-26)
     cloaked: bool = False
+    # the player who owns it (the raw `owner`; 0: not known, a test's stand-in): which enemy of a
+    # team game a unit or building is (reinforce's split, deviation 368)
+    owner: int = 0
 
     @property
     def life(self) -> float:
@@ -438,6 +441,9 @@ class Snapshot:
     expansions: tuple[Point, ...] = ()
     enemy_halls: tuple[Point, ...] = ()
     enemy_starts: tuple[Point, ...] = ()
+    # every enemy building known: in sight and remembered (SC2's snapshots), each with its owner:
+    # which enemy of a team game still has something (reinforce, deviation 368)
+    enemy_buildings: tuple[UnitView, ...] = ()
 
     @property
     def supply_left(self) -> float:
@@ -716,6 +722,7 @@ def _fast_view(unit: Unit, own: bool, facts: TypeFacts) -> UnitView:
         buffs=_raw_buffs(buff_ids) if own and buffed else frozenset(),
         invulnerable=buffed and _invulnerable(buff_ids),
         cloaked=not own and p.cloak == CLOAKED_HIDDEN,
+        owner=p.owner,
     )
 
 
@@ -764,7 +771,16 @@ def _unit_view(unit: Unit, own: bool) -> UnitView:
         # tests' stand-ins may have no proto
         invulnerable=_invulnerable(getattr(getattr(unit, "_proto", None), "buff_ids", ())),
         cloaked=not own and getattr(getattr(unit, "_proto", None), "cloak", 0) == CLOAKED_HIDDEN,
+        owner=_owner(unit),
     )
+
+
+def _owner(unit: Unit) -> int:
+    """Its player (the raw `owner`); 0 for a test's stand-in that has none."""
+    owner = getattr(getattr(unit, "_proto", None), "owner", None)
+    if owner is None:
+        owner = getattr(unit, "owner_id", 0)
+    return owner if isinstance(owner, int) else 0
 
 
 class SnapshotBuilder:
@@ -993,6 +1009,7 @@ class SnapshotBuilder:
             expansions=self._expansions,
             enemy_halls=enemy_halls,
             enemy_starts=tuple(enemy_start_points(starts, ally_halls)),
+            enemy_buildings=tuple(structures),
         )
         lap("rest")
         return snap

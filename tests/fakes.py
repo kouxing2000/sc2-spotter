@@ -33,9 +33,11 @@ from copilot.lease.models import (
 from copilot.macro.auto_cancel import CANCEL_BUILDING, AutoCancel
 from copilot.macro.auto_supply import AutoSupply
 from copilot.micro.behaviors.support_safety import SupportSafety
+from copilot.micro.strength import Strength
 from copilot.pipeline import Copilot
 from copilot.races import get_race
 from copilot.races.zerg_creep import TUMOR_BY_QUEEN
+from copilot.reinforce import Reinforce
 from copilot.snapshot import (
     NON_ARMY_TYPES,
     EffectView,
@@ -98,6 +100,38 @@ def unit(
 # ---------------------------------------------------------------- units the tests share
 # One definition each (they were copied into 4-6 test files; test audit, 2026-11-25). A test
 # that needs another value passes it: marine(1, pos, health_max=55.0).
+
+
+def marine_line(n: int, at: Point = (30.0, 30.0), first: int = 1) -> list[UnitView]:
+    """n marines in rows of ten at `at`, tags from `first` (the reinforce tests' army: 50 each
+    by REINFORCE_VALUES)."""
+    return [marine(first + i, (at[0] + 0.5 * (i % 10), at[1] + 0.5 * (i // 10))) for i in range(n)]
+
+
+# the reinforce tests' unit values (test_reinforce, test_reinforce_team): minerals + gas
+REINFORCE_VALUES = {
+    "MARINE": 50.0,
+    "MARAUDER": 125.0,
+    "ROACH": 100.0,
+    "ZERGLING": 25.0,
+    "HYDRALISK": 150.0,
+    "RAVAGER": 200.0,
+    "QUEEN": 150.0,
+}
+
+
+def reinforcer(changes: dict[str, Any] | None = None, race: str = "zerg") -> Reinforce:
+    """A Reinforce (copilot/reinforce.py) allowed, with `changes` to `reinforce:`, the values
+    above, zh unit names and the default's race `race` (test_reinforce, test_reinforce_team)."""
+    from copilot.reinforce import all_unit_names
+
+    cfg = config({"reinforce": changes or {}})
+    strength = Strength.of_config(cfg.behaviors.auto_join)
+    strength.value_of = REINFORCE_VALUES.get
+    messages = load_messages(race="terran", language="zh")
+    r = Reinforce(cfg.reinforce, strength, messages, all_unit_names("zh"), enemy_race=race)
+    r.allowed = True
+    return r
 
 
 def marine(tag: int, pos: Point = (50.0, 50.0), hp: float = 1.0, **kw: Any) -> UnitView:

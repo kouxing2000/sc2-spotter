@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import Game, config, marine, snapshot, unit
+from fakes import REINFORCE_VALUES, Game, config, marine_line, reinforcer, snapshot, unit
 from pydantic import ValidationError
 
 from copilot.assists import CHOICE, REINFORCE_PERCENTS, catalog
@@ -18,38 +18,24 @@ from copilot.coach.messages import load_messages
 from copilot.config import ReinforceConfig
 from copilot.control.chat import REINFORCE, ControlAction, hotkey_action, parse_chat
 from copilot.feature_tables import block_of
-from copilot.micro.strength import Strength
-from copilot.reinforce import Reinforce, all_unit_names, parse_args
+from copilot.reinforce import Reinforce, parse_args
 from copilot.snapshot import Point, Snapshot, UnitView
 from copilot.telemetry import runs
 from copilot.telemetry.recorder import reinforce_report
 
-VALUES = {
-    "MARINE": 50.0,
-    "MARAUDER": 125.0,
-    "ROACH": 100.0,
-    "ZERGLING": 25.0,
-    "HYDRALISK": 150.0,
-    "RAVAGER": 200.0,
-    "QUEEN": 150.0,
-}
+VALUES = REINFORCE_VALUES
 MSG = load_messages(race="terran", language="zh")
 START: Point = (100.0, 100.0)  # the Computer's main
 HOME: Point = (30.0, 30.0)  # where our army stands
 
 
 def make(changes: dict[str, Any] | None = None, race: str = "zerg") -> Reinforce:
-    cfg = config({"reinforce": changes or {}})
-    strength = Strength.of_config(cfg.behaviors.auto_join)
-    strength.value_of = VALUES.get
-    r = Reinforce(cfg.reinforce, strength, MSG, all_unit_names("zh"), enemy_race=race)
-    r.allowed = True
-    return r
+    return reinforcer(changes, race)
 
 
 def army(n: int, at: Point = HOME, first: int = 1) -> list[UnitView]:
     """n marines in a line at `at` (50 each)."""
-    return [marine(first + i, (at[0] + 0.5 * (i % 10), at[1] + 0.5 * (i // 10))) for i in range(n)]
+    return marine_line(n, at, first)
 
 
 def roach(tag: int, pos: Point) -> UnitView:
@@ -165,10 +151,7 @@ def test_off_and_not_allowed_say_nothing() -> None:
     shut = make()
     shut.allowed = False
     assert won(shut) is None and shut.fight.killed == 0  # not even weighed
-    two = make()
-    two.one_vs_one = False
-    assert won(two) is None
-    assert two.request(snap(army(50), 100), "chat") == MSG.reminder("reinforce_not_here")
+    assert shut.request(snap(army(50), 100), "chat") == MSG.reminder("reinforce_not_here")
 
 
 def test_auto_sends_after_a_won_fight() -> None:

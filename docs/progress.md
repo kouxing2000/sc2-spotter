@@ -13698,3 +13698,23 @@ Steven（看了偏差 365 以后）："我觉得其实不要主动切换 build�
 - QuickEdit 关着时鼠标选不了字；要复制用窗口菜单的“编辑 → 标记”（这样选着时副驾一样会停，按回车或 Esc 就接着走）。命令结束后恢复。
 - 进程被强杀（任务管理器结束、`taskkill /F`）时来不及放回，那个窗口的 QuickEdit 会一直关着；cmd 回到提示符时会不会自己放回没看。窗口属性里重新勾上，或者关掉窗口重开。
 - 同一个窗口里同时跑两个副驾命令（一个还没结束就开另一个）：先关的那个结束时就放回，另一个剩下的时间不再挡点击。
+## 组队局也能给电脑补兵（2026-12-18；偏差 368）
+
+Steven 在一局 2v4（主 checkout 的 `runs/20261218-150851`）里两次打 `!reinforce`（loop 21904、22286），两次都回“只有你自己玩的一对一才能补兵”。他问：“为什么我们的 reinforce 不能在多人对战的时候使用？能不能把它改成也能使用？”。补多少他选的是 “Your whole side”。
+
+- **改了什么**（`copilot/reinforce.py`、`copilot/bot.py`、`copilot/pipeline.py`、`copilot/snapshot.py`）：
+  - **哪些局**：去掉 `one_vs_one` 的限制，`allowed` 不变（你自己玩的局，`copilot play`、开局窗口；autotest、场景、simtest、suite 照样不补）。`!reinforce [N]`、热键、提醒和自动在 1v2、1v3、2v2、2v3、2v4、3v3 里都能用。开局窗口（`copilot/gui.py`）本来就不按模式藏或禁补兵，没改。
+  - **补多少**：`ours` = 你的兵加盟友的兵（电脑盟友，或副驾的队友：`Snapshot.allies`，按同样的办法算价值，非兵种按 `non_army_types("random")`）；`theirs` = 最近 `enemy_memory_s` 里看到的所有敌人的兵；目标还是 ratio × ours − theirs。打赢一波的判断：兵力下限（`min_army_value`）和杀敌占比按你自己的兵（分数是你的），“敌人剩不到 30%”按我方的兵。
+  - **怎么分**：每个还在的敌人一样多（目标 ÷ 还在的人数）。理由：好预测（“补 1600，两个电脑各 800”）；只看我们看到的东西，按“看到的它的兵”分的话，没看到兵的电脑反而分得多，按“它剩的”分也一样不可靠；Steven 要的是每个电脑都再打一仗。一份配不出兵（太少）的那个电脑这次没有。
+  - **还在不在**：API 在对局中没有玩家的状态（`ResponseObservation.player_result` 只在对局结束那一步有；`game_info` 的 `player_info` 开局后不变），所以按我方看到的：一个敌人**出局** = 它知道的建筑一个都没了（看得到的和记得的；星际2 看过的建筑在重新看到那块地之前一直留着快照），**并且**它的出生点看过、那时那里没有它的建筑（`start_clear`，看到它在出生点附近 `NEAR_START` 有建筑就清掉）。再看到它的任何建筑就回来。还没看到过的敌人算在。1v1 唯一的敌人一直算在。看不出来的：电脑建筑还在就退出了（S11a：电脑是快没东西了才走），我们照样算它在，给它补的兵会刷出来没人管（`_send_reinforcements` 只发给开局的敌人 id，不会报错）；它在没看到过的地方还藏着建筑、出生点看过是空的、知道的建筑全死了，会被错算出局，下次看到它的建筑就回来。
+  - **各补各的**：兵种按各自的（单位的 `owner`，`UnitView.owner` 新加的），见得太少按它的种族（`game_info.player_races`；随机的看到它的单位后改，`_find_enemy_races`）；位置在它自己的基地后面（看到的它的基地，或它的出生点；它什么都不知道时用所有敌人的），离我方的兵（含盟友的）最远。`debug_create_unit` 用那个敌人的玩家号；`enemy_players()` 只给我方之后的 id（钉的地图：`p > pins.ours`；1v1：另一个；没钉的组队图：盟友之后），永远不给盟友。
+  - **一次请求**：一次 `!reinforce` 是一次请求，给每个还在的敌人排一份；`max_per_game` 和 `cooldown_s` 数请求，不数份。
+  - **说的话**（中英都有，短）：组队时“给2个电脑补了1650的兵，我方兵力的百分之100”（`reinforce_sent_team`），聊天“补兵 1650（我方的100%，分给2个电脑）：…”（`reinforce_chat_team`），一次请求一条聊天；屏幕（ASCII）`AI-reinforce: 1650 (100%) to 2 AIs`。`reinforce_not_here` 不再提一对一（“只有你自己玩的局才能补兵”）。1v1 的话没变。
+  - **记录**：每份一个 `reinforce` 事件，加 `player`、`request`、`part`、`split`、`yours`、`allies`、`hall`；摘要的 `reinforce` 加 `players`（每个玩家几份、多少），`line` 在组队时写每个玩家补了什么（“0:03 1650 (100% of your side, chat; player 3 825: 6 ROACH, 9 ZERGLING; player 4 825: ...)”）；1v1 的 line 不变。
+- **场景** `copilot scenario reinforce --matchup team`（`scenarios/reinforce.py` 的 `TeamScenario`；lean 项 `reinforce_team`）：Flat64_2v2，我们人族 + 电脑盟友（人族）对虫族（3）和神族（4），都是 VeryEasy。摆好双方的兵、给 3 和 4 各看一些自己的兵种，打 `!reinforce 100`；检查分成两份、ours 含盟友、theirs 两家都算、各自兵种、各自主基地后面、离我方够远、刷出来的就是这些；再把 4 的东西全杀掉、在它出生点放一个 SCV 看一眼，再打一次，只给 3、按全额。约 23 秒。
+- **结果**：
+  - 组队：PASS，`runs/scenario-reinforce-team-20261218-161141`（本 worktree），墙钟 22.9 秒。第一次（0:03）ours 3150 = 你的 2150 + 盟友 1000，theirs 1525，目标 1625（100%），每份 812：玩家 3 得 825（6 蟑螂、9 跳虫），刷在 (21.6, 18.5)，它的主基地 (24.5, 22.5) 后面，离我方最近的兵 36.9；玩家 4 得 825（3 追猎、3 狂热者），刷在 (65.5, 17.9)，主基地 (63.5, 22.5) 后面，最近 35.9；数到的新单位正好是这些。杀掉 4 的 25 个单位、出生点看过以后，还在的只有 [3]。第二次（0:07）ours 3150、theirs 1525、目标 1625，只给 3：1650（12 蟑螂、18 跳虫），split 1。我们和盟友没多出任何单位。事件的玩家 [3, 4, 3]；摘要 count 2、value 3300、players 3: 2 份 2475，4: 1 份 825。之前两次（`-160147`、`-160240`）也 PASS，数字一样；第一次没扣掉摆好的兵，加了“只数新单位”。
+  - 1v1 没变：`copilot scenario reinforce` PASS，`runs/scenario-reinforce-20261218-161154`，墙钟 24.4 秒：目标 1431（ours = 你的 2044，盟友 0，theirs 0），补 1425（9 蟑螂、21 跳虫，看到的兵种），主基地 (59.5, 27.5) 后面，最近 25.8。
+  - `copilot suite lean --changed master --dry-run` 要整个 lean（`bot.py`、`pipeline.py`、`snapshot.py` 是核心，79 项，约 19 分钟）。跑了 10 项（`--only reinforce,reinforce_team,logcheck,coach,macro,restart,cocontrol,join,sim-t-tvz211,sim-p-sentryblink`）：10 项全 PASS，`runs/suite-lean-20261218-160839`，274 秒。
+- **检查**：`ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 全部 3052 个过（118 秒，当时没有星际2在跑）。新单测 `tests/test_reinforce_team.py` 15 个（我方全部兵力、1v1 不变、没东西的敌人不补和回来、没看到过的算在、1v1 的敌人不出局、最后的建筑在别处死了也出局、盟友永远不补、各自兵种、各自基地、什么都不知道用所有敌人的基地、数请求不数份、组队里打赢一波照样问、话和摘要、pipeline 每份一个事件一条聊天、not_here 不提一对一）；`test_reinforce.py` 和它共用的放进了 `tests/fakes.py`（`reinforcer`、`marine_line`、`REINFORCE_VALUES`）。`test_only_autotest_spawns_units` 改成查 `spawn.player` 只发给敌人 id、`enemy_players` 只取我方之后的 id。
+- **没验证的**：真人组队局里没补过（场景用的是电脑盟友，Steven 2v4 里副驾队友的那条路只有单测）；场景里 4 出局是 SCV 看到的还是 debug 全图看到的没分开；电脑带着建筑退出看不出来（上面）；新的话语音念起来怎样没听过。

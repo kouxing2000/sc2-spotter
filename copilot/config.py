@@ -2248,8 +2248,9 @@ ReinforceMode = Literal["off", "remind", "auto"]
 class ReinforceConfig(_Strict):
     """Reinforcements for the Computer (Steven, 2026-12-14, "give the opponent a few more units,
     for one more fight"; copilot/reinforce.py, deviation 264). A game a person plays only (play,
-    the start window); 1v1 only. `!reinforce [percent]` sends them now; on remind the
-    coach asks after a won fight, on auto it sends them then."""
+    the start window), 1v1 and team games (deviation 368: your side's army, an equal part to
+    each enemy still in). `!reinforce [percent]` sends them now; on remind the coach asks after
+    a won fight, on auto it sends them then."""
 
     mode: ReinforceMode = "remind"
     # the Computer's army after it: this percent of yours (minerals + gas, as auto_join weighs;

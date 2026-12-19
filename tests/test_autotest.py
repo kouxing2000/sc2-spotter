@@ -333,8 +333,8 @@ def test_spawn_names_are_checked_and_a_race_sets_its_own(tmp_path: Path) -> None
 
 def test_only_autotest_spawns_units() -> None:
     """`copilot play` never gets help: debug_create_unit is in copilot/ only in autotest.py,
-    and in bot.py for the Computer's reinforcements (deviation 264), which make units for the
-    other player only: never ours."""
+    and in bot.py for the Computer's reinforcements (deviation 264), which make units for an
+    enemy only (a team game's: each spawn's enemy, deviation 368): never ours or an ally's."""
     package = Path(__file__).resolve().parents[1] / "copilot"
     users = sorted(
         p.relative_to(package).as_posix()
@@ -347,7 +347,11 @@ def test_only_autotest_spawns_units() -> None:
     method = bot[bot.index("async def _send_reinforcements") :]
     method = method[: method.index("\n    async def ", 10)]
     assert "debug_create_unit(" in method
-    assert "owner = 2 if self.player_id == 1 else 1" in method
+    assert "if spawn.player not in self._reinforce_enemies:" in method  # the enemies only
+    assert "(UnitTypeId[name], count, at, spawn.player)" in method
+    players = bot[bot.index("    def enemy_players") :]
+    players = players[: players.index("\n    def ", 10)]
+    assert "if p > pins.ours" in players  # past our side's players (us, the allies)
 
 
 def test_a_team_game_judges_what_the_copilot_does_not_the_economy() -> None:

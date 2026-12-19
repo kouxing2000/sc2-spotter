@@ -105,6 +105,8 @@ class CopilotBot(BotAI):
         self.first_step_at: float | None = None
         # a team game's start locations, pinned at launch (the runner sets them; deviation 359)
         self.start_pins: Pins | None = None
+        # the enemies the Computer's reinforcements go to (on_start: enemy_players)
+        self._reinforce_enemies: dict[int, tuple[Point | None, str]] = {}
         self.hotkeys: HotkeyListener | None = None
         self.cfg = cfg
         self.telemetry: Telemetry = telemetry if telemetry is not None else NullTelemetry()
@@ -233,6 +235,9 @@ class CopilotBot(BotAI):
         self.copilot.reinforce.allowed = self.interactive or bool(
             getattr(self.scenario, "reinforce", False)
         )
+        # who gets them: every enemy (a team game's too, deviation 368), never an ally
+        self._reinforce_enemies = self.enemy_players()
+        self.copilot.reinforce.set_enemies(self._reinforce_enemies)
         self.copilot.controls.restart_allowed = self.restartable  # !restart (deviation 347)
         if self.scenario is not None:
             await self.scenario.on_start(self)
@@ -297,6 +302,7 @@ class CopilotBot(BotAI):
         self.sink.begin_frame(restore_for(snap.selection, snap.selected_other))
         if self.enemy_race is not None:  # random: burnysc2 has it once an enemy is seen
             self.copilot.reinforce.enemy_race = self.enemy_race.name.lower()
+        self._find_enemy_races()
         pressed = self.hotkeys.drain() if self.hotkeys is not None else []
         self.copilot.step(snap, pressed)
         if self.teammate is not None and self._mate_sink is not None:
@@ -428,18 +434,69 @@ class CopilotBot(BotAI):
         for line in self.copilot.drain_chat():
             await self.chat_send(line, team_only=True)
 
+    def enemy_players(self) -> dict[int, tuple[Point | None, str]]:
+        """Each enemy's player id -> (its start, None when not known; its race, random while
+        not known): a team game's from its pins (players past ours, deviation 359), a 1v1's the
+        other player with the one enemy start; never us or an ally. Races: SC2's game info (a
+        random Computer's comes from its units: _find_enemy_races)."""
+        from sc2.data import Race
+
+        def race(player: int) -> str:
+            value = self.game_info.player_races.get(player, Race.Random.value)
+            try:
+                return Race(value).name.lower()
+            except ValueError:
+                return "random"
+
+        pins = self.start_pins
+        if pins is not None:
+            return {p: (pins.players[p], race(p)) for p in sorted(pins.players) if p > pins.ours}
+        allies, opponents = self.cfg.game.lineup()
+        if not allies and len(opponents) == 1:  # a 1v1
+            other = 2 if self.player_id == 1 else 1
+            starts = list(self.enemy_start_locations)
+            start = (float(starts[0].x), float(starts[0].y)) if len(starts) == 1 else None
+            return {other: (start, race(other))}
+        first = 2 + len(allies)  # [us, allies..., opponents...] (copilot.teams.player_list)
+        return {p: (None, race(p)) for p in range(first, first + len(opponents))}
+
+    def _find_enemy_races(self) -> None:
+        """A random enemy's race, from the first unit or building of its seen (Unit.race: the
+        game data's), for its reinforcements' mix. Nothing once every race is known."""
+        reinforce = self.copilot.reinforce
+        unknown = set(reinforce.unknown_races())
+        if not unknown:
+            return
+        from sc2.data import Race
+
+        for u in self.all_enemy_units:
+            if u.owner_id not in unknown:
+                continue
+            try:
+                found = Race(u.race)
+            except Exception:  # a type burnysc2 has no data for (compat.py)
+                continue
+            if found in (Race.Terran, Race.Zerg, Race.Protoss):
+                reinforce.set_race(u.owner_id, found.name.lower())
+                unknown.discard(u.owner_id)
+                if not unknown:
+                    return
+
     async def _send_reinforcements(self) -> None:
         """The Computer's reinforcements the pipeline queued (copilot/reinforce.py, deviation
-        264): debug_create_unit for the other player of a 1v1, at the spot it chose. Not the
+        264; team games, deviation 368): debug_create_unit for each spawn's enemy, at the spot
+        it chose; never for us or an ally (only the ids enemy_players gave). Not the
         CommandLedger's: it orders nobody (the Computer's AI takes them, spike S11b)."""
         spawns = self.copilot.reinforce.drain()
         if not spawns:
             return
-        owner = 2 if self.player_id == 1 else 1
         for spawn in spawns:
+            if spawn.player not in self._reinforce_enemies:
+                print(f"[copilot] reinforce: player {spawn.player} is not an enemy", flush=True)
+                continue
             at = Point2(spawn.at)
             orders = [
-                (UnitTypeId[name], count, at, owner)
+                (UnitTypeId[name], count, at, spawn.player)
                 for name, count in spawn.units
                 if name in UnitTypeId.__members__ and count > 0
             ]
