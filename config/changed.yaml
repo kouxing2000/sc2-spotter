@@ -214,6 +214,7 @@ sections:
   game.screen_wait_s: smoke
   game.end_linger_s: smoke      # only a game a person plays stays open
   game.end_close_on_leave: smoke  # in that wait only (deviation 370)
+  game.end_check_within_s: smoke  # in that wait only (deviation 371)
   game.quick_edit_off: unit     # the console window's QuickEdit (deviation 367): no game reads it
   game: core
   teammate: smoke              # the 2v2 teammate's settings (copilot/teammate/)

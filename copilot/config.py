@@ -287,10 +287,14 @@ class GameConfig(_Strict):
     # since 2026-12-17, deviation 364; copilot/runner.py Session._end). Closing SC2 ends it
     # sooner. 0: leave at once; at most 10 minutes; unattended games never wait
     end_linger_s: float = Field(default=60.0, ge=0.0, le=600.0)
-    # 2026-12-18 (deviation 370): in that wait SC2 is pinged every 0.5 s; once the player has
+    # 2026-12-18 (deviation 370): in that wait SC2 is checked every 0.5 s; once the player has
     # left the game (its score screen: an API game draws none, SC2's window went black) SC2 is
     # closed at once. false: the wait runs out (or he closes SC2), as before
     end_close_on_leave: bool = True
+    # a check SC2 has not answered in this many seconds: he has left the game (deviation 371:
+    # after the real click SC2 answers the ping, never the observation; before it a check takes
+    # about 50 ms at most; copilot/compat.py CHECK_WITHIN_S)
+    end_check_within_s: float = Field(default=1.5, ge=0.2, le=10.0)
     # Windows' QuickEdit in the console window a copilot command runs in (2026-12-18, deviation
     # 367: a click there selected text, and every print waited, the command with it): true =
     # off while the command runs, put back when it ends (copilot/console.py; copilot/main.py

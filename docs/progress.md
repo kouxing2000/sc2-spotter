@@ -13720,6 +13720,8 @@ Steven 在一局 2v4（主 checkout 的 `runs/20261218-150851`）里两次打 `!
 - **没验证的**：真人组队局里没补过（场景用的是电脑盟友，Steven 2v4 里副驾队友的那条路只有单测）；场景里 4 出局是 SCV 看到的还是 debug 全图看到的没分开；电脑带着建筑退出看不出来（上面）；新的话语音念起来怎样没听过。
 ## 点“得分画面”就关星际2，不再黑屏等 60 秒（2026-12-18；偏差 370）
 
+> 更正（偏差 371）：真用鼠标点“得分画面”以后 ping 照样回答 `ended`，下面只看 ping 的判断对真点击不起作用；现在每次检查问四样（ping、query、observation、game_info），有一样 1.5 秒不回就关。下面的“真机检查”是 API 离开代替点击的结果。
+
 Steven 今晚那局（主 checkout 的 `runs/20261218-200948`）：20:34:58 胜利，他点了“得分画面”，星际2 黑屏，20:35:38 他自己关掉（copilot.log 的 `[copilot] SC2 was closed`）。他问：“到了得分画面就黑屏卡住了，能直接退出吗？”。API 开的星际2 没有菜单画面，点“得分画面”客户端离开这局，什么也画不出来，只能等偏差 364 的 60 秒或者手动关。12-17 的 3v3（`runs/20261217-210744`）也证明点了以后客户端已经不在这局里（存录像报 `Game not initialized.`）。
 
 **改了什么**
@@ -13760,3 +13762,54 @@ Steven 今晚那局（主 checkout 的 `runs/20261218-200948`）：20:34:58 胜�
 - 没有真人点“得分画面”。检查里用 API 的 RequestLeaveGame 代替，星际2 回 `launched`；点按钮以后的状态是推断的（12-17 那局点了以后存录像报 `Game not initialized`，就是不在这局里了）。真点的步骤写进了 `docs/manual-test.md`。
 - “返回游戏”以后状态应该还是 `ended`（不关），“倒回”在 API 局里会变成什么没试：如果不是 `in_game`、`in_replay`、`ended`，副驾会把星际2 关掉。
 - 只跑了胜利；失败、F10 投降、组队局没在真机上跑（走同一条路）。
+## 真点“得分画面”以后 ping 照样回答：每次检查问四样，有一样不回就关（2026-12-18；偏差 371，改正偏差 370 的判断）
+
+偏差 370 用 API 的“离开这局”代替点击试的，那时星际2 的状态变成 `launched`。主会话随后用真鼠标点“得分画面”，370 的判断不起作用：
+- 主 checkout 的 `runs/endleave-check-20261218-210433`（`scoreclick3.out`）：等的第 10 秒左右点，星际2 黑屏，可是 115 个 ping 点之前、点之后都回 `ended`，等满了 60 秒。
+- `runs/endleave-check-20261218-212242`：同样的局加了探针（`probe_leave.py`）：每个 ping 之后再发空的 RequestQuery、RequestObservation、RequestGameInfo。点之前：ping `ended`，query 回错误 “Not supported if game has already ended”，observation、game_info 都正常回答，0–16 毫秒。21:23:03–04 点了以后，最后一个完整的检查记在 21:23:05；下一个检查的 ping 回 `ended`、query 回那个错误，observation 一直不回答，等到 60 秒上限再加 1 秒走了 370 的 lost（“SC2 stopped answering”）。连接被关掉时 observation 才以 “Game has already ended” 结束（burnysc2 的 `ConnectionAlreadyClosedError`，就是连接断了），等了 56.3 秒（`probe6-probe.jsonl` 的最后一行，给主会话的任务里说“哪一个不知道”，这一行其实写着）。所以真点击以后不回答的是 observation（只见过这一次）。
+
+**改了什么**
+- `copilot/compat.py`：
+  - 一次检查（`check_game`）= `CHECK_REQUESTS`：ping、空的 query、observation、game_info，在这局自己的连接上一个接一个发（`ask_sc2`：ping 用 burnysc2 的 `Client.ping`，别的用 `Client._execute`），同一时间连接上只有一个请求，从不取消（370 的理由：burnysc2 第二次取消就 `sys.exit(2)`）。每个回答记进 `GameCheck`（哪个请求、ok / error / gone、状态或错误、用了几秒）。遇到第一个说明他离开了的就停，后面的不再发：
+    - 状态不在 `STILL_IN_GAME`（`in_game`、`in_replay`、`ended`）里，哪个请求的状态都算（`launched` 这条照旧，sandbox、抢回练习自己离开时就是它）；
+    - 回了错误，只有 query 的 “already ended”（不分大小写的子串，`QUERY_ENDED`，即 “Not supported if game has already ended”，burnysc2 的 `is_game_over_error` 也认它）不算；别的错误都算离开，错误原文记进日志；意外的异常也算错误，不抛出来；
+    - 连接没了（`ConnectionAlreadyClosedError`、`OSError`）：照 370，星际2 进程一秒内没了是 `closed`，还在是 `lost`。
+  - `linger(..., within_s=CHECK_WITHIN_S)`：每 0.5 秒开始一次检查（上一个回完才开下一个）。一个检查开始后 `within_s` 秒还没回完：他离开了，返回 `LINGER_UNANSWERED`（新），不再发任何请求。`game_status` 去掉了（`ask_sc2` 代替）。
+  - **期限 1.5 秒**（`CHECK_WITHIN_S`，配置 `game.end_check_within_s`）：点之前每个请求都在 16 毫秒（Windows 时钟的一格）内回答，整个检查最多约 50 毫秒（下面三局 268 个检查：最慢 0.047 秒）；1.5 秒是它的 30 倍，星际2 一秒只画几帧也够。每 0.5 秒查一次，星际2 不再回答以后最多 0.5 + 1.5 = 2 秒等待结束（要求的约 2 秒）。再短误判的余地小，再长黑屏多等。
+  - 时间到时还有检查没回完：等到它的期限（最多 1.5 秒），回完照旧 `time`，不回就 `unanswered`（370 是等 1 秒、`lost`）。60 秒上限最多多 1.5 秒，星际2 卡死也一样。
+  - `linger` 返回 `Lingered`（以前是字符串）：为什么结束、等了几秒、回完的检查数和最慢的、什么说明他离开了、最后一个检查的回答；`unanswered` 时还有哪个请求没回、那个检查在等待的第几秒开始。`text()` 是一行。
+  - `close_sc2(server)`：`unanswered` 以后直接结束星际2 进程（`Popen.terminate`，burnysc2 的 kill switch 也是这样），等它没了（最多 2 秒），`forget_exited`（kill switch 不再记 `KILLED`）；`SC2Process` 照旧关连接（没回答的那个请求随之以 gone 结束）、删临时文件夹、还端口。不先关连接的理由：aiohttp 关 websocket 要发关闭帧再等星际2 的关闭帧，burnysc2 连的时候给的 `timeout=120`；370 的 lost 在 60 秒上限时那样关过，0.5 秒就好了，但点完 1.5 秒时星际2 还回不回关闭帧没见过，先结束进程不靠它。
+- `copilot/runner.py` 的 `Session._end`：
+  - `unanswered`：打一行 `[copilot] you left the game: closing SC2`（和 `left` 一样），不发 `leave`、`quit`，`close_sc2`。
+  - 每次等待结束都往这局的 copilot.log 写一行（`RUN_LOG.note`，不上控制台），例如 `end wait: unanswered after 21.52 s: no answer to observation in 1.52 s, its check began at 20.00 s (ping ended 0.312 s, query error ['Not supported if game has already ended'] 0.000 s); 38 checks answered, the slowest 0.047 s`。下一次真点击就能看出没回答的是哪一个、点之前最慢的检查多久。events.jsonl 写不了：摘要在等之前就写了、事件文件已经关了。
+  - 其余照 370、364：先存录像，摘要在等之前打出来，只等你玩的局，手动关星际2 马上结束，`left`（状态、错误）照旧发 `quit`，`time` 照旧 `leave`、`quit`，什么都不抛；`game.end_close_on_leave: false` 什么都不问（364 的样子）。
+- 配置 `game.end_check_within_s`（`config/default.yaml`、`copilot/config.py`，默认 1.5，0.2–10；`config/changed.yaml` 算冒烟）。
+
+**单测**（`tests/test_end_linger.py`，15 条变 22 条；假的 SC2 回答四种请求，query 回那个已知错误，可以让某个请求慢、报错、连接断、永远不回）
+- 出厂配置：`end_check_within_s` 1.5，等于 `CHECK_WITHIN_S`，交给了 `linger`。
+- 经过 runner 的真点击：ping `ended`、query 已知错误、observation 不回：`within_s`（这里 0.2）后结束，调用只有 `on_end`、`save_replay`、`wait 60`、关 SC2（没有 `leave`、`quit`，没发 game_info），星际2 被结束、被忘掉，最后一行 “you left the game: closing SC2”，copilot.log 那行写着 “no answer to observation”、“ping ended”、“query error”，没有 error，录像在，锁放开。
+- 出厂间隔（0.25 / 0.5 / 1.5 秒）：0.3 秒时点，observation 不再回答：结束在那个检查开始后 1.5–1.7 秒、点后 2.5 秒内，写着 observation；之后什么都没发；连接上同时最多一个请求。
+- 四个请求哪个不回都算离开，写着那个请求，后面的不发。
+- 一直回答：每个检查按 ping、query、observation、game_info 的顺序，同时最多一个，下一个在上一个回完之后，时间到 `time`，检查都回完、最慢的记下了。慢但在期限内（observation 0.15 秒，期限 0.4）照旧在这局里。
+- 错误：四个请求哪个回 “Game not initialized” 都算离开（写着请求和原文）；query 换个说法的 “ALREADY ENDED” 不算；game_info 抛 RuntimeError 算离开、不抛出来。任何请求的状态是 `launched` 算离开。
+- 连接没了：进程随后没了是 `closed`，还在是 `lost`（约 1 秒），只发了一个请求。经过 runner 的 `lost`、`left`（`launched`）照旧。
+- 上限：星际2 关了马上 `closed`；时间到时检查还在回（game_info 0.2 秒）：等它回完、`time`；时间到时 ping 不回：期限 1.0 秒到就 `unanswered`，只发了一个请求。
+- `close_sc2`：结束、忘掉；不肯退出的留给 kill switch；没有进程什么都不做。`ask_sc2` 的名字和结果。
+- 关掉（`end_close_on_leave: false`）、手动关星际2、无人值守不等：原来的几条照旧。
+
+**真机检查**（窗口化，语音和热键关，照 `copilot play` 开成 interactive，出厂配置；1.5 秒 debug 杀光对面判胜利；脚本 `runs/endleave-check-371/end_leave_check.py`，370 那个改的：包住 `check_game` 记下每个检查，和代替点击的离开共用一把锁、拿到锁才开始计时；加了只读的“桌面”记录：每 50 毫秒读 `GetLastInputInfo`（整个会话最后一次键盘或鼠标输入）、星际2 窗口在不在前面、是不是最小化。开之前查了没有 SC2 在跑、主 checkout 的 `runs\` 最近的局是 20:09 那局。四个文件夹和脚本文件夹复制到了主 checkout 的 `runs\`）：
+- 不点，60 秒：`runs/endleave-check-20261218-214209`：115 个检查都回完，最慢 0.031 秒，`time after 60.02 s`，星际2 1.6 秒后没了（`leave`、`quit`）。`runs/endleave-check-20261218-214448`：同样 115 个，最慢 0.016 秒；这一局星际2 窗口从启动到等待的第 29.8 秒一直在最前面，那段时间一直有人在用键盘或鼠标（每 0.1 秒左右一次输入），之后窗口不在前面（没最小化），检查照样都回答。两局都没有误判，没有 error、Traceback、KILLED、ERROR，锁放开。
+- `runs/endleave-check-20261218-214046`（第一局，不点，那时还没有桌面记录）：前 38 个检查都回完（最慢 0.047 秒），等待的第 20.00 秒那个检查 ping 用了 0.312 秒（平时 0–16 毫秒）、query 回已知错误、observation 1.52 秒不回答，`unanswered`，星际2 0.44 秒后没了，那个 observation 在星际2 被结束的同时以 gone 结束（之后 0.3 秒）。我没点；后面两局都看到有人一直在打字、动鼠标，而星际2 窗口启动后在最前面会收到这些按键，得分画面的热键是 S。所以最可能是有人的按键进了星际2、开了得分画面（和真点击一样，ping 变慢一下、observation 不回）；没法确认。
+- 代替点击（RequestLeaveGame）：`runs/endleave-check-20261218-214640`：等待的第 3 秒发离开，星际2 1.156 秒后回答 `launched`；排在锁后面的检查第一个 ping 就看到 `launched`，同一毫秒 `left`，“you left the game: closing SC2”，`quit`；星际2 在等待结束后 0.52 秒没了（发离开后 1.67 秒），run 1.03 秒后返回；Victory，录像在（结果到录像文件 0.062 秒），没有 error、Traceback、KILLED、ERROR，锁放开。
+- 主会话的真点击（下一步）：在合并了本偏差的 checkout 里、没有星际2 在跑时：`uv run --no-sync python runs/endleave-check-371/end_leave_check.py runs/endleave-check-371/out --no-leave`。它先打 `[check] run folder: ...`，胜利画面出来 1 秒后打 `[check] CLICK NOW ...`（墙钟时间），这时点“得分画面”；最后打等待怎么结束（`unanswered` 和没回答的请求、那个检查在第几秒开始）、等待和星际2 结束的墙钟时间，以及等待里键盘鼠标输入的时刻和最后一次输入到等待结束隔了几秒（点击的时刻）。全部在那个 run 文件夹的 `check_report.json`（`lingered`、`checks`、`desk`）。
+
+**检查**
+- `ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 3073 个过、8 个跳过（107 秒，SC2PATH 指向空目录，当时没有星际2在跑）。
+- 没跑 suite：`compat.py`、`runner.py` 算核心，`--changed master` 要整个 lean；改的只在你玩的局结束后的等待里，无人值守的局不等，也就不检查。
+
+**没验证的**
+- 新代码还没有真点击过（主会话接着做，命令在上面）；observation 在真点击后不回答只见过一次（212242），214046 那次的原因是推断。
+- “返回游戏(R)”以后 observation 还回不回答没试过：要是也不回，副驾会在他回去看地图时关掉星际2。`docs/manual-test.md` 第 2 项让 Steven 试；要是这样，告诉 Claude（调大 `game.end_check_within_s` 没用，得换判断）。
+- 星际2 最小化时检查回不回答没试（窗口只是不在前面时照样回答，214448）。
+- 只跑了胜利；失败、F10 投降、组队局没在真机上跑（走同一条路）。
+- 期限 1.5 秒只按这台机器的数定的；更慢的机器（星际2 卡顿超过 1.5 秒）会被当成离开，那时把 `game.end_check_within_s` 调大。

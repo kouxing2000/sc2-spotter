@@ -57,6 +57,11 @@ game:
   # stays until the wait runs out or you close StarCraft II. Deviation 370 (Steven 2026-12-18:
   # "到了得分画面就黑屏卡住了，能直接退出吗？").
   end_close_on_leave: true
+  # After that click StarCraft II still answers some questions but never others (deviation
+  # 371): a check it has not answered in this many seconds means you have left. Before the click
+  # it answers in about 50 ms. Raise it if StarCraft II ever closes while you are still on the
+  # Victory or Defeat screen. 0.2 to 10.
+  end_check_within_s: 1.5
   # Windows' QuickEdit in the console window a copilot command runs in (deviation 367): a click
   # in the window starts selecting text, and while text is selected Windows holds every line the
   # copilot prints, and the copilot with it (2026-12-18: `copilot play` froze before SC2
