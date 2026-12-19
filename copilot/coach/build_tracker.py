@@ -58,6 +58,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
+import yaml
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
 
@@ -216,7 +217,10 @@ def resolve_path(path: str | Path) -> Path:
 def load_build(path: str | Path) -> BuildOrder:
     """Read and check a build file; every problem names the file and the step."""
     file = resolve_path(path)
-    data = safe_load(file.read_text(encoding="utf-8")) or {}
+    try:
+        data = safe_load(file.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as e:  # a ValueError: the library leaves the file out (deviation 372)
+        raise ValueError(f"{file}: not valid YAML: {e}") from e
     if not isinstance(data, dict):
         raise ValueError(f"{file}: the top level must be a mapping")
     unknown_top = sorted(set(data) - TOP_KEYS)

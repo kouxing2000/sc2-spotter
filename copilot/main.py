@@ -25,6 +25,11 @@ copilot images download [--overwrite] [--yes]  Blizzard's official race emblems 
                                        site into images/, once you type yes (the start
                                        window's offer does the same; copilot/official_emblems.py)
 copilot builds                         list the build orders (keys for --build and !build)
+copilot builds --check [FILE_OR_KEY ...] [--timeline]  check build files without a game (all of
+                                       builds/ when none is named; copilot/coach/build_check.py)
+copilot builds --check KEY --game [--vs RACE] [--seed N]
+                                       one game, under 4 minutes: is every step done? PASS or
+                                       FAIL with the first step not done (scenarios/build_game.py)
 copilot docs [--check]                 the feature tables of README.md and README.zh.md from the
                                        assists and docs/assists.yaml (copilot/feature_tables.py)
 copilot autotest [--race R] [--vs Z] [--difficulty D] [--ai-build A] [--build KEY] [--games N]
@@ -311,6 +316,11 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
 def _cmd_builds(args: argparse.Namespace) -> int:
     from copilot.coach.library import load_library
 
+    if args.targets and not args.check:
+        print("copilot builds: name files or keys with --check", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    if args.check:
+        return _check_builds(args)
     cfg = _load(args)
     library = load_library()
     print(f"{'key':8} {'race':8} {'vs':26} {'steps':>5}  description")
@@ -327,6 +337,35 @@ def _cmd_builds(args: argparse.Namespace) -> int:
         print(f"not loaded: {problem}")
     print("use: copilot play --build KEY (or none); in game: !build list, !build KEY, !army list")
     return 1 if library.problems else 0
+
+
+def _check_builds(args: argparse.Namespace) -> int:
+    """--check (copilot/coach/build_check.py); with --game, one build's game after its check
+    passed (scenarios/build_game.py, under a game slot: exit code 4 when none is free)."""
+    from copilot.coach.build_check import run_check
+
+    if args.game and len(args.targets) != 1:
+        print("copilot builds --check --game: name one build (a key or a file)", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    code = run_check(args.targets, show_timelines=args.timeline)
+    if code or not args.game:
+        return code
+    return _with_game_lock(_build_game, args)
+
+
+def _build_game(args: argparse.Namespace) -> int:
+    from copilot.coach.build_check import find_files
+    from copilot.coach.build_tracker import load_build
+
+    files, _ = find_files(args.targets)
+    if len(files) != 1:  # a key two races use (onebase): name the file
+        names = ", ".join(str(f) for f in files)
+        print(f"copilot builds --game: {args.targets[0]} is {names}; name one file")
+        return EXIT_CONFIG_ERROR
+    build = load_build(files[0])
+    module = importlib.import_module("scenarios.build_game")
+    cfg = module.game_config(_load(args), build, args.vs)
+    return int(module.run_build_game(cfg, build, seed=args.seed))
 
 
 def _cmd_docs(args: argparse.Namespace) -> int:
@@ -875,7 +914,36 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sim.set_defaults(func=_in_a_game_slot(_cmd_simtest))
     builds = sub.add_parser(
-        "builds", parents=[config], help="list the build orders and the matchup defaults"
+        "builds",
+        parents=[config],
+        help="list the build orders and the matchup defaults; --check: check build files",
+    )
+    builds.add_argument(
+        "targets",
+        nargs="*",
+        metavar="FILE_OR_KEY",
+        help="with --check: build files or keys (default: every file in builds/)",
+    )
+    builds.add_argument(
+        "--check",
+        action="store_true",
+        help="check build files without a game: what the loader refuses, the tech order, the "
+        "race, supply and time order, the plan, the words (exit 1 on an error)",
+    )
+    builds.add_argument(
+        "--timeline",
+        action="store_true",
+        help="with --check: every build's steps, not only those named",
+    )
+    builds.add_argument(
+        "--game",
+        action="store_true",
+        help="with --check KEY: then one unattended game (under 4 minutes) that plays the "
+        "build; PASS when every step got done",
+    )
+    builds.add_argument("--vs", help="--game: the Computer's race (default: the build's first vs)")
+    builds.add_argument(
+        "--seed", type=int, help="--game: the player's and SC2's seed (simtest.yaml)"
     )
     builds.set_defaults(func=_cmd_builds)
     docs = sub.add_parser(
@@ -1113,8 +1181,8 @@ def exclusive_run(args: argparse.Namespace) -> bool:
         return True
     if args.command == "autotest":
         return not args.fast
-    if args.command == "simtest":
-        return False  # fast and unattended: it shares the game slots
+    if args.command in ("simtest", "builds"):
+        return False  # fast and unattended (builds --game): it shares the game slots
     if args.command == "scenario":
         return args.name == "sandbox" or bool(getattr(args, "drill", False))
     return True

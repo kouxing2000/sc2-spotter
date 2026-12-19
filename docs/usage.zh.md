@@ -70,6 +70,9 @@ uv run copilot play --assist auto_gas=off --assist join=off           # 开局�
 uv run copilot play --race zerg --assist creep=remind,coach=off       # 铺军毯只提醒，教练不说话
 uv run copilot play --assist army_group=3                            # 新兵编进 3 队（默认 2）
 uv run copilot builds                                                # 列出所有 build 和每个对阵的默认
+uv run copilot builds --check                                        # 检查所有 build 文件，不开游戏（有错误时退出码 1）
+uv run copilot builds --check tvz211                                 # 查一个 build：问题，加上它的每一步和中英文说法
+uv run copilot builds --check tvz211 --game                          # 再打一局（4 分钟内）：每一步都做到了就是 PASS
 uv run copilot runs                                                  # 最近 20 局和它们的合计
 uv run copilot runs prune --dry-run                                  # 现在会删掉的旧回放、地图副本和测试目录
 uv run copilot screens                                               # 你的显示器和 --screen 的值

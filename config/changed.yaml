@@ -64,6 +64,7 @@ paths:
   "data/**": core               # the game's ids
   # a build is followed by whoever plays it, decided as the game starts (default_builds,
   # random): any coach or simtest item may play the one changed
+  builds/TEMPLATE.yaml: unit     # never played: the library leaves it out (deviation 372)
   "builds/**": core
   config/refusals.yaml: core    # every item's verdict
   config/default.yaml: by-section
@@ -182,6 +183,7 @@ paths:
   copilot/coach/requirements.py: coach
   copilot/coach/tell.py: [coach, auto_queens]
   copilot/coach/key_path.py: auto_chrono.key_path  # what auto_chrono boosts first (deviation 340)
+  copilot/coach/build_check.py: unit  # copilot builds --check: no game imports it (deviation 372)
   "copilot/coach/**": core
 
   # scenarios/: the harness every item runs through is core; a scenario's module, its rig,

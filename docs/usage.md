@@ -70,6 +70,9 @@ uv run copilot play --assist auto_gas=off --assist join=off           # auto gas
 uv run copilot play --race zerg --assist creep=remind,coach=off       # creep only reminds, the coach is quiet
 uv run copilot play --assist army_group=3                            # new units go to group 3 (default 2)
 uv run copilot builds                                                # every build, and each matchup's default
+uv run copilot builds --check                                        # check every build file, no game (exit 1 on an error)
+uv run copilot builds --check tvz211                                 # one build: the findings and its steps, zh / en words
+uv run copilot builds --check tvz211 --game                          # then one game (under 4 minutes): PASS when every step got done
 uv run copilot runs                                                  # the last 20 games and their totals
 uv run copilot runs prune --dry-run                                  # old replays, map copies and test runs that would be deleted now
 uv run copilot screens                                               # your monitors and their --screen values

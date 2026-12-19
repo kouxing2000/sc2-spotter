@@ -3,6 +3,11 @@
 One `.yaml` per build, `race: zerg`; the step format is explained at the top of `hgp.yaml`. Each
 researched file names its sources in its header comment.
 
+To add a build: copy [`builds/TEMPLATE.yaml`](../TEMPLATE.yaml), then check it with
+`uv run copilot builds --check KEY` (no game) and `uv run copilot builds --check KEY --game`
+(one game, under 4 minutes); see
+[CONTRIBUTING.md, "Adding a build"](../../CONTRIBUTING.md#adding-a-build).
+
 Researched builds (2026-11-23, Spawning Tool top-rated 12-worker builds, patches 5.0.11–5.0.15,
 cross-checked against a second source; the local game is 5.0.17, which brought 12 workers back):
 

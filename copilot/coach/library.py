@@ -9,7 +9,10 @@ its short `key`.
   !build list / !build 3rax / !build off      in game (copilot/pipeline.py)
 
 A file that does not load is reported and left out, so one broken file does not stop a game;
-so is a file in a race's folder that is for another race.
+so is a file in a race's folder that is for another race. `builds/TEMPLATE.yaml`, the
+commented example a new build starts from (CONTRIBUTING.md, "Adding a build"), is no build to
+play: never listed. `copilot builds --check` checks it with the rest (copilot/coach/
+build_check.py, deviation 372).
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT, TEAM_MODES
 
 BUILDS_DIR = REPO_ROOT / "builds"
 NO_BUILD = "none"
+TEMPLATE = "TEMPLATE.yaml"  # builds/TEMPLATE.yaml: the example to copy, never played
 
 
 @dataclass
@@ -62,7 +66,7 @@ def load_library(folder: Path = BUILDS_DIR) -> Library:
     """Every build under `folder`. Read again only when a file changed (name, size or time):
     every Copilot loads it, and reading 27 files took 0.5 s (tests build hundreds; Steven,
     2026-11-23: no test run longer than 3 min). A copy each time: callers may change it."""
-    files = sorted(folder.rglob("*.yaml"))
+    files = sorted(p for p in folder.rglob("*.yaml") if p.name != TEMPLATE)
     signature = tuple((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in files)
     cached = _CACHE.get(folder)
     if cached is None or cached[0] != signature:

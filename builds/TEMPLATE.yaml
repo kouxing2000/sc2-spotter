@@ -1,0 +1,93 @@
+# The template for a new build (CONTRIBUTING.md, "Adding a build"). Copy it to
+# builds/<race>/<key>.yaml (terran, protoss or zerg), change what is below, then:
+#
+#   uv run copilot builds --check <key>          # no game: the file, the tech order, the words
+#   uv run copilot builds --check <key> --game   # one game, under 4 minutes: is every step done?
+#
+# This file is checked with the others (`copilot builds --check`) and never played: the build
+# library leaves out builds/TEMPLATE.yaml. The fields in detail: builds/protoss/README.md (the
+# plan, scouting, chrono, two languages), builds/terran/README.md, builds/zerg/README.md.
+#
+# Say where the build comes from on these first lines: a Spawning Tool link, a pro's guide or
+# video, a patch; "ours" for what no source says. Names are burnysc2's UnitTypeId and UpgradeId
+# names, checked when the file loads (MARINE, SUPPLYDEPOT, STIMPACK, BLINKTECH...).
+
+# The name in both languages: { zh: ..., en: ... }; one plain string is used for both.
+name:
+  zh: "人族模板：一兵营开矿，反应堆陆战队（示例）"
+  en: "Terran template: 1-rax expand, reactor marines (example)"
+# The short name typed in --build and !build: one ASCII word, unique in the race (the file name
+# when left out).
+key: template
+race: terran            # terran, protoss or zerg: the build's folder too
+vs: [zerg, terran, protoss]   # the opponents it is for (and random); all when left out
+# One line each; the English one must be ASCII (it is shown on the game screen).
+description:
+  zh: "一兵营开矿，反应堆陆战队，兴奋剂（模板）"
+  en: "1-rax expand, reactor marines, stim (template)"
+
+# The steps, in the order the coach says them. Each one:
+#   supply: N  or  time: "m:ss"   when it is due (one of the two; supply never goes down, time
+#                                 never goes back; Zerg: a drone that becomes a building takes
+#                                 one supply off, so "18 gas, 17 pool" is fine)
+#   item       what to make: a unit, a building, an add-on or an upgrade
+#   say        the Chinese words the coach speaks; "第二个..." counts (second, third...)
+#   say_en     the English words (ASCII); when left out the label is said, with "second" etc.
+#              where say counts. Give it when the Chinese says more than the label
+#   label      ASCII, on the game screen (the item when left out)
+#   chrono     Protoss only, optional: true where the source chrono boosts it
+# A step is done when you have as many of the item as the steps up to it ask for, counting the
+# ones on the way; an upgrade once it is being researched. Its makers and requirements (a
+# barracks before a factory, a tech lab before stim) must be made in an earlier step or be
+# there at the start: `copilot builds --check` says which. While auto_supply is on auto the
+# copilot builds the supply depots (pylons, overlords) and their steps are skipped.
+steps:
+  - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
+  - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
+  - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
+  - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
+  - { supply: 20, item: COMMANDCENTER, say: 开分矿, say_en: "expand", label: Command Center }
+  - { supply: 20, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
+  - { supply: 22, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }
+  - { supply: 24, item: BARRACKS, say: 第二个兵营, label: Barracks }
+  - { supply: 26, item: REFINERY, say: 第二个气矿, label: Refinery }
+  - { supply: 28, item: BARRACKSTECHLAB, say: 兵营科技挂件, label: Barracks Tech Lab }
+  - { supply: 30, item: STIMPACK, say: 兴奋剂, label: Stimpack }
+  - { supply: 34, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }
+  - { supply: 38, item: TERRANINFANTRYWEAPONSLEVEL1, say: 步兵攻击一级, label: Infantry Weapons 1 }
+
+# What to make when a production building is idle: each unit's share of the army (any positive
+# numbers). The coach names the unit furthest below its share that the idle building can make.
+army:
+  MARINE: 8
+  MARAUDER: 2
+# Optional: other mixes to switch to in game with !army NAME.
+armies:
+  bio: { MARINE: 8, MARAUDER: 2 }
+  marines: { MARINE: 1 }
+
+# Optional: what the army is for, phase by phase (builds/protoss/README.md, "The plan"). The
+# first phase starts at once; each later one when every `when` condition holds (time, supply,
+# army_supply, a unit and how many, an upgrade: done). Squad targets: our_main, our_ramp,
+# our_natural, our_third, enemy_main, enemy_natural, enemy_third, enemy_mineral_line,
+# map_center, ally_main. Units named here need words in config/races/<race>.zh.yaml and .en.yaml.
+plan:
+  - posture: defend              # defend, harass or attack
+    label: Hold the natural      # ASCII, on screen
+    say: 先守分矿
+    say_en: "Hold the natural"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: attack
+    when: { STIMPACK: done, MARINE: 16 }
+    label: Stim push
+    say: 兴奋剂好了，进攻对面分矿
+    say_en: "Stim is done: attack their natural"
+    squads:
+      - { name: main, units: rest, target: enemy_natural }
+
+# Optional: when to scout, with what, what to look at (builds/protoss/README.md, "Scouting").
+# who: worker, unit, or the race's own (terran: reaper, scan; protoss: hallucination, observer,
+# adept, oracle; zerg: overlord, zergling, changeling). source: where the timing comes from.
+scout:
+  - { who: worker, when: { supply: 16 }, look: [gas, natural], source: "ours: an SCV after the barracks" }

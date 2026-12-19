@@ -28,7 +28,8 @@ OPTIONS = {
     # --teammate: the 2v2 teammate (2026-12-13)
     "autotest": "--ai-build --ally --assist --build --config --difficulty --fast --games --lang "
     "--map --minutes --mode --race --seed --teammate --vs",
-    "builds": "--config",
+    # --check, --timeline, --game: a build file checked, and played (deviation 372)
+    "builds": "--check --config --game --seed --timeline --vs targets",
     "docs": "--check",  # the README's feature tables (2026-12-01)
     "gui": "--config --lang --shortcut",
     "images": "",

@@ -13843,3 +13843,52 @@ Steven 的 2v4（主 checkout 的 `runs/20261218-200948`，24:38 赢）：15:07 
 - 星际2 最小化时检查回不回答没试（窗口只是不在前面时照样回答，214448）。
 - 只跑了胜利；失败、F10 投降、组队局没在真机上跑（走同一条路）。
 - 期限 1.5 秒只按这台机器的数定的；更慢的机器（星际2 卡顿超过 1.5 秒）会被当成离开，那时把 `game.end_check_within_s` 调大。
+
+## 外人也能加 build、自己验证：`copilot builds --check`、一局的 `--game`、模板（2026-12-18；偏差 372）
+
+Steven 12-18：项目以后开源，别的开发者想贡献新的教练 build，代码结构要稳、build 要灵活、好验证。
+
+**改了什么**
+- `copilot builds --check [FILE_OR_KEY ...]`（新，`copilot/coach/build_check.py`，不开游戏；不写就查 `builds/` 下所有文件）。先是游戏加载时 `load_build` 拒绝的一切（未知的键、名字、人口或时间、说法、星空加速、作战计划和侦察），YAML 写坏了也算（`load_build` 现在把 `yaml.YAMLError` 变成 `ValueError`：库照旧跳过这个文件，不再让整个库加载失败）。然后是游戏里才会绊倒的：
+  - 科技顺序：每一步的生产者（其中一个）、科技前置、生产者要的挂件、升级的上一级，都由前面的步骤造或开局就有（主基地、农民；虫族的幼虫和领主）。前置就是教练自己的（`requirements.py` 的 `static_needs`：burnysc2 的 `TRAIN_INFO`、`RESEARCH_INFO`，和 build_prereq 开局前读的同一份），升级等级是 `RESEARCH_INFO` 的 `required_upgrade`；科技别名照 burnysc2（`UNIT_TECH_ALIAS`：主巢算孵化场，折跃门算传送门，轨道算指挥中心……）。挂件由它的建筑造；执政官由两个圣堂造（burnysc2 没有它的行，`MERGED`）。
+  - 种族：每一步、army、armies、计划里的单位、侦察的 `who` 都是这个种族的（`unit_race`：从这个种族的农民和主基地出发，同一张表里能造出来的，加上形态和别名）。
+  - 造得出来：WARPGATE、SIEGETANKSIEGED 这种是别的单位的形态，报错并说该写哪个；army 里的单位也查。
+  - 顺序：人口不往回走、时间不倒退（警告：教练按顺序往下走，后面写得更低的马上就到）；虫族的工蜂变建筑会少 1 人口，所以“18 气、17 池”不算（每个之前的工蜂建筑允许少 1）；人口超过 200 是错误。
+  - 计划：等的单位、升级必须是这个 build 造的（步骤或 army），小队要的单位也是（警告）。
+  - 说法：计划和 armies 里的每个单位、升级在两种语言的 `config/races/<race>.<lang>.yaml` 或 `messages` 里有名字（错误，说该改哪个文件）。
+  - YAML 里同一个映射写了两次的键（YAML 静默留下后一个：错误，说第几行）。
+  - 库：文件放在自己种族的文件夹，同一种族 key 不重复；不带参数时再查每个种族 `default_builds` 指的 build 都能加载。
+  - 每条都是 `文件: 第几步 (ITEM): error/warning: 什么问题、怎么改`；有错误时退出码 1，目标不存在 2。点名的 build（或 `--timeline`）再打一张时间线：每步的人口或时间、ITEM、中文 / 英文说法、`C` 表示星空加速。
+- `copilot builds --check KEY --game`（新，`scenarios/build_game.py`）：上面的检查通过后开一局（无人值守、窗口化，`_with_game_lock`，忙时退出码 4）：simtest 的模拟玩家（careful 档）照 build 打，副驾在旁边，快速模式，对 build 第一个 `vs` 种族的 VeryEasy 电脑（`--vs` 可换），Simple128，种子取 simtest.yaml（`--seed` 可换）。每一步做没做以教练的 tracker 为准（和真实对局一样：开始了就算）。每一步都做了就离开（PASS）；模拟玩家走完了整张单子、20 游戏秒没有新完成的也离开；离 `limits.max_wall_s` 不到 25 秒时离开；游戏自己结束（计划的进攻打赢了 VeryEasy）也停。
+  - 判定：每一步都做了是 PASS（auto_supply 接手的补给、地图上没有的基地算做了，单独写出来），否则 FAIL，写第一步没做的和原因：玩家到点 60 秒后放弃了（和它的原因）、到点了到最后还没做、没到点（或最后 20 秒才到点）就结束了——最后这种写“out of time: not proven wrong”：build 比一局检查长，不能说它错。然后每一步计划的人口/时间对实际开始的时间和人口，比计划晚 8 人口或 30 秒以上的步骤合起来一行（不算失败）。
+  - 最后列出这台 SC2 的游戏数据和 burnysc2 的表（离线检查用的）不一样的地方，只看这个 build 用到的单位和它们的前置链。
+  - 结果写进这局 run 文件夹的 `buildgame.json`（还有 `simtest.json`）。退出码 0 是 PASS，1 是 FAIL 或游戏出错。
+  - `--difficulty`、`--map` 没给：`tests/test_command_line.py` 要求共享选项只定义一次，而且一个命令的检查每个贡献者应该打同样的局；更难的测试用 `copilot simtest`。
+- `builds/TEMPLATE.yaml`（新）：有注释的人族模板（13 步、army、armies、两段计划、一个侦察），每个字段怎么写都在注释里。`--check` 查它（没有问题），库（`library.py` 的 `TEMPLATE`）不加载它，游戏里永远不会用到。
+- `copilot builds` 不带 `--check` 时给了文件或 key：报错，退出码 2。`builds` 不占游戏锁（`exclusive_run`），`--game` 自己拿锁。
+- 文档：`CONTRIBUTING.md` 新加 “Adding a build”（英文：复制模板、字段、两种语言、`--check`、`--game` 和判定怎么读、PR 里放什么：来源链接、`--check` 的输出、`--game` 的判定和 SC2 版本），常用命令里加一行；`docs/usage.md`、`docs/usage.zh.md` 的命令块加三行；三个种族 README 开头加一句指向模板和检查。
+- `config/changed.yaml`：`builds/TEMPLATE.yaml: unit`、`copilot/coach/build_check.py: unit`（没有对局读它们）；`scenarios/build_game.py` 按 by-import（没有 suite 项、没有静态导入它的模块）。
+- 守则 7 的场景、标签、颜色不适用：这不是游戏里的行为；`--game` 本身就是一个场景式的检查。
+
+**跑了全部 build**（49 个 + 模板）：
+- 第一遍有 6 个虫族 build 报“人口往回走”（hgp、roach、zvp2base、zvpmacro、zvtroach 的“18 气、17 池”，pool12 的“12 池、11 气”）：是检查错了（工蜂变建筑少 1 人口），改了检查，build 没动。
+- 现在 0 个错误、0 个警告。**没有改任何 build。**
+- 原来以为旋风在 5.0.12 以后不要科技挂件（`requirements.py` 的文档字符串那样写），检查里先放了一个例外。第一局 3gateblink 的 `--game` 把旋风放进了对比（每局的 GameFacts 都读所有机械单位），游戏数据和 burnysc2 的表一样：要挂件（和 tvtmech 那条记的 5.0.14 补丁说明一致）。例外删了；`requirements.py` 那句旧话没改（不影响行为：游戏数据照样优先）。
+
+**一局的检查**（开之前都查了没有 `SC2_x64`、主 checkout 的 `runs\` 最近一局是 22:16；文件夹都复制到了主 checkout 的 `runs\`。3gateblink、tvz211 是改“走完单子”的算法和加“晚了”那行之前跑的，两局每一步都做了，判定不受影响）：
+- `uv run --no-sync copilot builds --check 3gateblink --game`：`runs/buildgame-3gateblink-20261218-225602`，**PASS 23/23**，6:12 结束，墙钟 88 秒（命令共 91 秒）。差异：FORGE、GATEWAY 的科技前置 burnysc2 是 PYLON，这台 SC2 是 NEXUS（开局就有，不影响）。
+- `tvz211`：`runs/buildgame-tvz211-20261218-225841`，**PASS 27/27**，7:05 结束，墙钟 106 秒（命令 109 秒）。第 11 步以后大多比计划晚 6–37 人口（第 19 步早 2）：大概是副驾自动造农民和兵，人口涨得比 build 写的快（没细查）。
+- `zvtroach`：第一次 `runs/buildgame-zvtroach-20261218-230042` FAIL 29/30：第 30 步（@5:40 GLIALRECONSTITUTION）的指令已经发了，但 20 秒的“走完单子没新进展”从玩家走完之前的最后一次完成算起，tracker 还没看到它就离开了。改成从玩家走完单子那一刻算起；再跑 `runs/buildgame-zvtroach-20261218-230314`，**PASS 30/30**，6:24 结束，墙钟 94 秒（命令 97 秒）。差异：RAVAGER 的前置 burnysc2 是 HATCHERY，这台 SC2 是 ROACHWARREN（离线检查靠蟑螂这个生产者已经要蟑螂巢）。
+- 最后的代码再跑一局：`hgp` `runs/buildgame-hgp-20261218-231733`，**PASS 18/18**，5:17 结束，墙钟 75 秒（命令 78 秒）。第 17 步蜘蛛爪（CENTRIFICALHOOKS）比计划晚 20 人口：要等主巢升完（4:17 开始，5:15 才研究），单子里 @44 主巢、@46 蜘蛛爪本来就做不到，“晚了”那行把它点出来了。
+- 长 build 的样子：`masscarrier`（49 步，最后 @188）`runs/buildgame-masscarrier-20261218-230509`：9:32 计划的进攻打赢了 VeryEasy，游戏自己结束，FAIL 38/49，第 38 步 9:32 刚到点；墙钟 151 秒。之后改了：游戏自己结束时写“the game ended by itself (Victory)”，最后 20 秒才到点的步骤写“out of time: not proven wrong”。所以长 build（大概 150 人口以上）一局检查打不完，看它做到了哪一步。
+
+**单测** `tests/test_build_check.py`（36 个）：`builds/` 下每个文件没有错误（至少 50 个，模板在第一个）；模板被查、不被加载；科技顺序的错误（闪烁、蟑螂、掠夺者、兴奋剂、蟑螂速度、刺蛇巢、星港、巨像、幽灵、旋风的挂件、跳虫要血池）；升级等级；开局就有的和别名；形态、变形的警告；少补给建筑的警告；种族来自表；别的种族的名字；人口、时间往回走和超过 200；工蜂建筑的余量；升级两次；计划的警告；说法缺了；重复的键和坏 YAML（库跳过它）；文件夹、重复 key、默认 build；命令行（全部 0、点名 0 和时间线、坏文件 1、找不到 2、不带 `--check` 给 key 2、`--game` 要一个目标）；`--game` 的判定（PASS、放弃、到点没做、没到点、最后 20 秒才到点）、游戏数据的差异、对局设置。`tests/test_command_line.py` 的 `builds` 选项更新。
+
+**检查**：`ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 3129 个全过（112 秒，SC2PATH 指向空目录，当时没有星际2在跑）。没跑 suite：`build_tracker.py`、`library.py` 算核心（`--changed master` 要整个 lean），改的只是坏 YAML 的报错和跳过模板，游戏里的 build 没变；上面四局已经让 coach 加载并跟完了三个种族的 build。
+
+**没验证的、已知问题**
+- 离线检查的科技前置是 burnysc2 4.11 时代的静态表；和 5.0.17 的游戏数据不一样的地方只在 `--game` 里列出（见过的三条都不影响离线检查的结论）。升级在 API 里没有前置字段，只能靠表。
+- `--game` 只证明 careful 的模拟玩家对 VeryEasy 能把每一步做出来，不证明时机好、打得赢；比计划晚很多的步骤只写出来、不判失败。
+- 长 build 一局打不完（见 masscarrier）；`--game` 没有“从第 N 步开始”的选项。
+- 2v2 用的 build（onebase、2v2rax、teamcarrier）的 `--game` 打的是 1v1。
+- 贡献者不写中文时 `say` 只能先填英文，等维护者补中文（CONTRIBUTING 里写了）；检查不判断 `say` 是不是中文。

@@ -71,6 +71,7 @@ uv run copilot scenario macro                   # idle workers, auto Supply Depo
 uv run copilot scenario sandbox                 # realtime, you get an army to fight with from the start
 uv run copilot simtest --race protoss --build blink --vs zerg --difficulty Easy   # the simulated player (below)
 uv run copilot simtest --race terran --build tvtstd --profile sloppy --assist auto_supply=remind
+uv run copilot builds --check tvz211 --game     # one build played through: PASS when every step got done (Adding a build)
 uv run copilot spike                            # spikes S1-S8 (below)
 ```
 
@@ -122,6 +123,52 @@ Spikes are in no suite; run them on their own (S1–S7 take no game lock, S8 tak
 ### Merging branches: `copilot integrate`
 
 `uv run copilot integrate BRANCH [BRANCH ...]` merges the branches in a temporary worktree outside the repository (starting from `--base`, default `master`), runs ruff, mypy, pytest and `copilot suite lean` there (`--suite nightly|none`, `--only a,b`, `--changed`: only the lean items the merged branches can affect), and prints a table with the tested tree's hash; logs go to `runs\integrate-<time>\`. It never pushes, and never changes master: `--apply` (the same merges in this checkout, only if everything passed and the tree matches) is refused onto master, so the merge into master stays a person's. If a branch adds a dependency, run `uv sync` first.
+
+## Adding a build
+
+A build is one YAML file in `builds/<race>/` (`terran`, `protoss`, `zerg`): the steps the coach says in order, the army mix it asks for, and optionally a battle plan and scouting timings. No Python is needed.
+
+1. **Copy the template** and name the file after the build's key:
+
+   ```powershell
+   Copy-Item builds\TEMPLATE.yaml builds\protoss\mybuild.yaml
+   ```
+
+   [`builds/TEMPLATE.yaml`](builds/TEMPLATE.yaml) explains every field in its comments. It is checked with the other files and never played.
+2. **Fill it in.** The fields in short (the details, with examples: the race READMEs, [Protoss](builds/protoss/README.md) for the plan, scouting, chrono and the two languages, [Terran](builds/terran/README.md), [Zerg](builds/zerg/README.md)):
+   - `name`, `description` (`{ zh: ..., en: ... }`; the English description is ASCII: it is shown on the game screen), `key` (one ASCII word, unique in the race, typed in `--build` and `!build`), `race`, `vs` (the opponents it is for).
+   - `steps`: each with `supply: N` or `time: "m:ss"`, an `item` (burnysc2's `UnitTypeId` or `UpgradeId` name: `GATEWAY`, `STALKER`, `BLINKTECH`), `say`, optional `say_en` and `label`; `chrono: true` for Protoss where the source chrono boosts it.
+   - `army`: each unit's share of the army; `armies`: other mixes for `!army NAME`.
+   - `plan` and `scout`: optional.
+   - In the header comment: where the build comes from (a Spawning Tool link, a pro's guide or video, the patch); "ours" for whatever no source says.
+3. **Two languages.** The coach speaks Chinese or English (`--lang en`). `say` is the Chinese line and `say_en` the English one (ASCII); without `say_en` the step says its `label`, with "second", "third"... where `say` counts. If you do not write Chinese, put the English words in `say` too and say so in the pull request: a maintainer fills in the Chinese. Every unit and upgrade the plan or an army mix names needs words in `config/races/<race>.zh.yaml` and `<race>.en.yaml` (`unit_names`, `upgrade_names`); the check below names any that is missing.
+4. **Check it, no game needed:**
+
+   ```powershell
+   uv run copilot builds --check mybuild      # by key, or a file path; no argument: every file in builds\
+   ```
+
+   It loads the file as a game does, then checks:
+   - the tech order: each step's maker, tech requirement, add-on and upgrade level are made by an earlier step or there at the start (a town hall and workers; Zerg's larva and overlord). The requirements are burnysc2's tables, as the coach reads them: a Twilight Council before Blink, a Spawning Pool before Zerglings, a tech lab before a Marauder, a Lair before Lair tech, +1 before +2;
+   - every item, army unit, plan unit and scout is of the build's race, and something makes it (`WARPGATE`, `SIEGETANKSIEGED` are forms: name `GATEWAY`, `SIEGETANK`);
+   - supply never goes down from one step to the next, and time never goes back (a drone that becomes a building takes one supply off: Zerg's "18 gas, 17 pool" is fine); no supply over 200;
+   - the plan waits only for what the build makes; the words above; a key given twice in a YAML mapping; the race's folder, and keys unique within a race.
+
+   Each problem names the file, the step and what to fix, for example `builds/protoss/mybuild.yaml: step 13 (BLINKTECH): error: needs TWILIGHTCOUNCIL first ...`. **Errors** mean a game would not follow the build as written (or not load it); **warnings** are allowed but look wrong. The exit code is 1 when there is an error. Then it prints the build's timeline: each step's supply or time, item, Chinese and English words, and `C` for chrono. CI runs the same check on every file in `builds\` ([`tests/test_build_check.py`](tests/test_build_check.py)), so a pull request with an error fails.
+5. **Check it in a game** (needs StarCraft II, [setup](docs/setup.md)):
+
+   ```powershell
+   uv run copilot builds --check mybuild --game      # --vs RACE: another opponent; --seed N
+   ```
+
+   After the check above passes, it plays one unattended game (windowed, under 4 minutes of wall time): the simulated player of `copilot simtest`, careful profile (no mistakes on purpose, a person's reaction time and APM; a step it cannot do 60 s after it is due it gives up), follows the build with the copilot beside it, in fast mode, against a VeryEasy Computer of the build's first `vs` race on Simple128. It stops when every step is done, when the player has been through the list and nothing more got done for 20 game seconds, or before the 4 minutes are up. The verdict:
+   - `PASS: 23/23 steps done`: the coach counted every step done (as in a game: started counts). Steps the copilot's auto_supply took over, and steps for a base the map does not have, count and are named.
+   - `FAIL`: the first step not done and why: the player gave it up (and its reason: not affordable, nothing to make it at...), it was due and still open at the end, or it never came due (or came due in the last 20 s) because the game check ran out of time or the game ended (your plan's attack can beat the VeryEasy computer). That last kind says "out of time: not proven wrong": a long build, not a wrong one; look at the steps it reached.
+   - Then every step: planned supply or time against when it was started, and a line for steps started much later than planned (over 8 supply or 30 s): not a failure, but worth a look at the timings.
+   - The details are in `runs\buildgame-<key>-<time>\buildgame.json`; the game's summary says Defeat because the check leaves the game when it is done.
+
+   Exit code 0 on PASS, 1 on FAIL, 4 when another game holds the machine (wait and try again). For a harder test, `uv run copilot simtest --race protoss --build mybuild --vs zerg --difficulty Medium` plays 8 game minutes against a real opponent.
+6. **The pull request**: the build's source (a link), the output of `copilot builds --check KEY`, and the game check's verdict lines with the SC2 version you played it on. If it should be a matchup's default (`default_builds` in `config/races/<race>.yaml`) or go into the race README's table, say so.
 
 ## Rules for the code
 
