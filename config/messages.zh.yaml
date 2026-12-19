@@ -197,7 +197,11 @@ reminders:
   reinforce_where_main: 它的主矿
   reinforce_where_base: 它的基地
   reinforce_chat: "补兵 {value}（你的{percent}%）：{units}"
-  reinforce_not_here: 只有你自己玩的一对一才能补兵
+  # a team game (deviation 368): your side's army (yours and your allies'), split over the
+  # Computers still in
+  reinforce_sent_team: "给{count}个电脑补了{value}的兵，我方兵力的百分之{percent}"
+  reinforce_chat_team: "补兵 {value}（我方的{percent}%，分给{count}个电脑）：{units}"
+  reinforce_not_here: 只有你自己玩的局才能补兵
   reinforce_limit: "这局已经补了{count}次了"
   reinforce_wait: "刚补过，{seconds}秒后再补"
   reinforce_enough: 电脑的兵已经够多了，不用补

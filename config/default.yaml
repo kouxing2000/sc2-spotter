@@ -1318,7 +1318,9 @@ runs:
 
 # Reinforcements for the Computer (Steven, 2026-12-14: "针对现在的实力，给对手加一点兵，让他们能
 # 跟我们再来作战一次", "要确保还是能打得过，但是还能再玩会儿"; copilot/reinforce.py, deviation 264).
-# Only in a 1v1 you play (play, the start window); never autotest, scenario, simtest, suite.
+# Only in a game you play (play, the start window); never autotest, scenario, simtest, suite.
+# Team games too (Steven, 2026-12-18; deviation 368): `percent` of your side's army (yours plus
+# your allies'), less every enemy's army seen, an equal part to each enemy still in the game.
 # Spike S11a (docs/spike-results.md): in 7 of your won games the Computer never typed gg; its
 # army was gone 30 s to 4 min before the end, and it left quietly once it had next to nothing
 # (S11b: with your army at its last hatchery, in about a minute). A spawned army is its AI's and
@@ -1330,19 +1332,20 @@ runs:
 # the start window offers 50 / 70 / 100 / 120 / 150% ("可以让用户选是 70%、100% 还是 120%").
 reinforce:
   mode: remind              # off | remind (the coach asks after a won fight) | auto (sends them)
-  percent: 70               # its army then: this percent of yours (its army seen counted)
+  percent: 70               # its army then: this percent of yours (team: your side's), seen counted
   # Steven, 2026-12-15: "没必要加任何限制for reinforce"; deviation 314: no count, no gap, no cap on
   # the percent or the units (0: none). Auto still waits ask_every_s after one it sent
   percent_min: 1            # what `!reinforce N` may ask
   percent_max: 0            # 0: no cap
-  max_per_game: 0           # 0: no limit
+  max_per_game: 0           # requests (team: a spawn per enemy each); 0: no limit
   cooldown_s: 0.0           # between two (0: none)
   min_army_value: 2000.0    # your army's minerals + gas before the coach asks or auto sends
   min_value: 400.0          # less to send than this: nothing (its army seen is enough)
   # a won fight: in window_s you killed won_kill_min and won_kill_share of your army's value of
   # its army (the score), lost at most won_trade of that; its army seen in the last
-  # enemy_memory_s is at most enemy_left_max of yours. On the 7 replays (S11a) it fires first
-  # 30-412 s before the end, while the Computer still had town halls and production
+  # enemy_memory_s is at most enemy_left_max of yours (team: of your side's). On the 7 replays
+  # (S11a) it fires first 30-412 s before the end, while the Computer still had town halls and
+  # production
   window_s: 60.0
   won_kill_min: 1500.0
   won_kill_share: 0.3
@@ -1350,8 +1353,8 @@ reinforce:
   enemy_left_max: 0.3
   enemy_memory_s: 20.0
   ask_every_s: 90.0         # remind: the question at most this often
-  # where: behind the enemy town hall seen (or its start) farthest from your army, at least
-  # this far from every unit of it
+  # where: behind the enemy town hall seen (or its start; team: each enemy's own) farthest from
+  # your side's army, at least this far from every unit of it
   min_distance: 25.0
   max_units: 0              # 0: no cap
   # what: the army types it showed this game, by the value seen of each; when that is under

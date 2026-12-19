@@ -28,20 +28,38 @@ debug_create_unit, an awaited request after the step. Not through the CommandLed
 orders our units (leases, take-backs, echoes); a spawn orders nobody, makes units for the other
 player and is never echoed. It has its own record instead: a `reinforce` event, the summary's
 reports.reinforce, the run index's `reinforced` (copilot runs keeps those games apart). Only in a
-game a person plays (`allowed`, set by the bot) and only 1v1: autotest, scenario (unless it
-asks), simtest and the suite never spawn anything.
+game a person plays (`allowed`, set by the bot): autotest, scenario (unless it asks), simtest and
+the suite never spawn anything.
+
+Team games too (Steven, 2026-12-18: "为什么我们的 reinforce 不能在多人对战的时候使用？能不能把它
+改成也能使用？", and for the size "Your whole side"; deviation 368; only 1v1 until then). `ours`
+is your army plus your allies' (a Computer ally, the copilot's teammate: Snapshot.allies), valued
+the same way; `theirs` every enemy's army seen in the last enemy_memory_s; the target is ratio x
+ours - theirs, as in a 1v1. One request queues one spawn per enemy still in the game, an equal
+part each (`enemies`: the bot gives each enemy's player id, its pinned start and its race). Each
+gets its own seen types (by the units' `owner`) or its race's mix, behind its own town hall
+(seen, or its start) farthest from your side's army; never an ally (the bot sends only to enemy
+ids). Still in: the API has no player's state during a game (ResponseObservation.player_result
+only when the game ends; game_info's player_info never changes), so it is what our side sees:
+an enemy is out once no building of its is known (in sight or remembered: SC2 keeps a building
+seen as a snapshot until the spot is seen again) and its start has been in our sight with no
+building of its there; in again when a building of its is seen. An enemy that left with
+buildings standing still counts (S11a: the Computer leaves with next to nothing). An equal part
+each: each Computer gets the same help, whatever we happened to see of its army. max_per_game
+and cooldown_s count requests, not spawns. A 1v1 is as before (its one enemy is always in).
 """  # noqa: RUF002 (his words and the coach's, full-width)
 
 from __future__ import annotations
 
 import math
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import cache
 from typing import TYPE_CHECKING, Any
 
-from copilot.snapshot import Point, Snapshot, UnitView, distance
+from copilot.snapshot import NON_ARMY_TYPES, Point, Snapshot, UnitView, distance
+from copilot.teams import NEAR_START, TOWNHALLS
 from copilot.telemetry.runlog import clock_text
 from copilot.unit_forms import base_form
 
@@ -55,25 +73,35 @@ LOOK = 7.0  # an enemy remembered is gone when one of ours is this close to wher
 BEHIND = 5.0  # the spawn point: this far behind the town hall, away from your army
 SEARCH_RINGS = 10  # a pathable spot within this many rings of the point
 SOURCES = ("chat", "hotkey", "auto", "scenario")
+THE_ENEMY = 2  # a 1v1's enemy until the bot says (tests; the bot gives the ids at the start)
+RACES = ("terran", "zerg", "protoss")
 
 
 @dataclass(frozen=True)
 class Spawn:
-    """One reinforcement: what, where, why, and the numbers it came from."""
+    """One reinforcement for one enemy: what, where, why, and the numbers it came from. A
+    request makes one per enemy still in (a 1v1: one), all with the same `request` number."""
 
     units: tuple[tuple[str, int], ...]  # (UnitTypeId name, count), most value first
     at: Point
-    where: str  # main | base: the Computer's start or another town hall of its
+    where: str  # main | base: its start or another town hall of its
     value: float  # minerals + gas of what is sent
-    target: float  # what was to be sent: ratio x ours - theirs
-    ours: float  # your army's value then
-    theirs: float  # the Computer's army seen then
+    target: float  # what the request was to send: ratio x ours - theirs
+    ours: float  # your side's army then: yours plus your allies'
+    theirs: float  # every enemy's army seen then
     ratio: float
     source: str  # chat | hotkey | auto | scenario
     time: float
     loop: int
     mix: str  # seen | race: where the types came from
-    nearest: float  # from the spot to the nearest unit of your army (inf: no army)
+    nearest: float  # from the spot to the nearest unit of your side's army (inf: no army)
+    player: int = THE_ENEMY  # the enemy's player id: the units are its
+    request: int = 1  # the request's number this game (max_per_game, cooldown_s count these)
+    part: float | None = None  # its part of the target (None: all of it)
+    split: int = 1  # the enemies the request was split over
+    yours: float | None = None  # your own army then (None: ours)
+    allies: float = 0.0  # your allies' army then
+    hall: Point | None = None  # the town hall (or start) it is behind
 
     def record(self) -> dict[str, Any]:
         return {
@@ -81,14 +109,21 @@ class Spawn:
             "time": round(self.time, 1),
             "loop": self.loop,
             "source": self.source,
+            "player": self.player,
+            "request": self.request,
             "units": dict(self.units),
             "value": round(self.value),
             "target": round(self.target),
+            "part": round(self.target if self.part is None else self.part),
+            "split": self.split,
             "ours": round(self.ours),
+            "yours": round(self.ours if self.yours is None else self.yours),
+            "allies": round(self.allies),
             "theirs": round(self.theirs),
             "ratio": round(self.ratio, 2),
             "at": [round(self.at[0], 1), round(self.at[1], 1)],
             "where": self.where,
+            "hall": None if self.hall is None else [round(self.hall[0], 1), round(self.hall[1], 1)],
             "mix": self.mix,
             "nearest": None if math.isinf(self.nearest) else round(self.nearest, 1),
         }
@@ -96,17 +131,26 @@ class Spawn:
 
 @dataclass
 class Fight:
-    """The score over the last window_s: what you killed of its army and lost of yours."""
+    """The score over the last window_s: what you killed of its army and lost of yours; your
+    side's army (`ours`: yours plus your allies') and yours alone."""
 
     killed: float = 0.0
     lost: float = 0.0
     ours: float = 0.0
     theirs: float = 0.0
     won: bool = False
+    yours: float = 0.0
 
 
 @dataclass
-class _Seen:
+class Enemy:
+    """One enemy player (the bot gives them at the start: Reinforce.set_enemies)."""
+
+    player: int
+    start: Point | None = None  # its start location (a team game's pin; None: not known)
+    race: str = "random"  # random: not known yet (the bot keeps it current once seen)
+    out: bool = False  # our side saw it has nothing left (Reinforce._mark_out)
+    start_clear: bool = False  # its start seen with none of its buildings there
     most: dict[str, int] = field(default_factory=dict)  # base type -> most seen at once
 
 
@@ -117,47 +161,109 @@ class Reinforce:
         strength: Strength,
         messages: Messages,
         enemy_names: Mapping[str, str] | None = None,
-        one_vs_one: bool = True,
         enemy_race: str = "random",
+        ally_non_army: frozenset[str] = NON_ARMY_TYPES,
     ) -> None:
-        """`strength` weighs both armies (its value_of: the game data, wired by the pipeline);
-        `enemy_names`: unit names in the game's language for every race (the chat line)."""
+        """`strength` weighs the armies (its value_of: the game data, wired by the pipeline);
+        `enemy_names`: unit names in the game's language for every race (the chat line);
+        `enemy_race`: the race of an enemy whose own is not known (the bot keeps a 1v1's
+        current); `ally_non_army`: never army among the allies' units (every race's)."""
         self.cfg = cfg
         self.strength = strength
         self.messages = messages
         self.enemy_names = dict(enemy_names or {})
-        self.one_vs_one = one_vs_one
-        self.enemy_race = enemy_race  # the bot keeps it current (random: once it is seen)
+        self.enemy_race = enemy_race
+        self.ally_non_army = ally_non_army
         self.mode: ReinforceMode = cfg.mode
         self.allowed = False  # the bot: a person's game, or a scenario that asks for it
+        self.enemies: dict[int, Enemy] = {THE_ENEMY: Enemy(THE_ENEMY)}  # the bot: set_enemies
         self.sent: list[Spawn] = []
         self.asks = 0  # remind: the times the coach asked
         self._pending: list[Spawn] = []
         self._score: deque[tuple[float, float, float]] = deque()  # (time, killed, lost)
         self._enemies: dict[int, tuple[UnitView, float]] = {}  # army seen, with when
-        self._seen = _Seen()
         self._last_ask: float | None = None
         self.fight = Fight()
         self.notice: tuple[str, float] | None = None  # the overlay's line, until a game time
 
+    # ------------------------------------------------------------ the enemies
+
+    def set_enemies(self, enemies: Mapping[int, tuple[Point | None, str]]) -> None:
+        """The bot at the start: each enemy's player id -> (its start or None, its race; random
+        while not known). Never an ally."""
+        self.enemies = {
+            player: Enemy(player, start, race) for player, (start, race) in sorted(enemies.items())
+        }
+
+    @property
+    def team(self) -> bool:
+        """More than one enemy: a team game's lines (how many it was split over)."""
+        return len(self.enemies) > 1
+
+    def unknown_races(self) -> list[int]:
+        """The enemies whose race is not known yet (random: the bot looks at their units)."""
+        return [p for p, e in self.enemies.items() if e.race not in RACES]
+
+    def set_race(self, player: int, race: str) -> None:
+        enemy = self.enemies.get(player)
+        if enemy is not None:
+            enemy.race = race
+
+    def still_in(self) -> list[int]:
+        """The enemies still in the game, by player id (a 1v1's one always)."""
+        return [p for p, e in self.enemies.items() if not e.out]
+
+    def _owner(self, u: UnitView) -> int | None:
+        """Which enemy `u` is: its owner, or the one enemy of a 1v1 (a test's stand-in has no
+        owner); None: none of them."""
+        if u.owner in self.enemies:
+            return u.owner
+        return next(iter(self.enemies)) if len(self.enemies) == 1 else None
+
+    def _mark_out(self, snap: Snapshot) -> None:
+        """A team game: an enemy is out while none of its buildings is known (in sight or
+        remembered) and its start has been seen without one of its buildings there (since the
+        last one seen there); a building of its seen anywhere: in again."""
+        if not self.team:
+            return
+        has: dict[int, list[Point]] = {}
+        for b in snap.enemy_buildings:
+            has.setdefault(b.owner, []).append(b.position)
+        for player, enemy in self.enemies.items():
+            mine, start = has.get(player, []), enemy.start
+            if start is not None:
+                if any(distance(p, start) <= NEAR_START for p in mine):
+                    enemy.start_clear = False
+                elif snap.sight.visible(start):
+                    enemy.start_clear = True
+            enemy.out = not mine and enemy.start_clear
+
     # ------------------------------------------------------------ every step
 
     def observe(self, snap: Snapshot) -> None:
-        """The score's window, the Computer's army seen (memory), the types it showed."""
+        """The score's window, the enemies' army seen (memory), the types each showed, which
+        enemies are still in."""
         now = snap.time
         self._score.append((now, snap.killed_army, snap.lost_army))
         while len(self._score) > 1 and now - self._score[1][0] >= self.cfg.window_s:
             self._score.popleft()
-        here: dict[str, int] = {}
+        here: dict[int, dict[str, int]] = {}
         for e in snap.enemies:
             if not self.strength.counts(e, snap.enemy_non_army):
                 continue
             self._enemies[e.tag] = (e, now)
+            player = self._owner(e)
+            if player is None:
+                continue
+            kinds = here.setdefault(player, {})
             kind = base_form(e.type_name)
-            here[kind] = here.get(kind, 0) + 1
-        for kind, n in here.items():
-            if n > self._seen.most.get(kind, 0):
-                self._seen.most[kind] = n
+            kinds[kind] = kinds.get(kind, 0) + 1
+        for player, kinds in here.items():
+            most = self.enemies[player].most
+            for kind, n in kinds.items():
+                if n > most.get(kind, 0):
+                    most[kind] = n
+        self._mark_out(snap)
         visible = {e.tag for e in snap.enemies}
         eyes = [u.position for u in snap.own.values()]
 
@@ -173,28 +279,40 @@ class Reinforce:
             if t not in snap.dead and now - at <= keep and not gone(t, u)
         }
 
-    def ours(self, snap: Snapshot) -> float:
+    def yours(self, snap: Snapshot) -> float:
+        """Your army (what goes out), by the health left."""
         own = [u for u in snap.own.values() if snap.alive(u.tag)]
         return self.strength.army_total(own, snap.non_army)
 
+    def allied(self, snap: Snapshot) -> float:
+        """Your allies' army (a Computer ally, the copilot's teammate), valued as yours."""
+        return self.strength.army_total(snap.allies, self.ally_non_army)
+
+    def ours(self, snap: Snapshot) -> float:
+        """Your side's army: yours plus your allies' (Steven, 2026-12-18: "Your whole side")."""
+        return self.yours(snap) + self.allied(snap)
+
     def theirs(self) -> float:
+        """Every enemy's army seen in the last enemy_memory_s."""
         return sum(self.strength.of(u) for u, _ in self._enemies.values())
 
     def weigh(self, snap: Snapshot) -> Fight:
-        """The last window_s: killed and lost army value (the score), both armies now, and
-        whether that was a won fight (ReinforceConfig's won_* and enemy_left_max)."""
+        """The last window_s: killed and lost army value (the score: yours), the armies now,
+        and whether that was a won fight (ReinforceConfig's won_* and enemy_left_max): your own
+        army against what you killed, your side's against what the enemies have left."""
         cfg = self.cfg
         _, killed0, lost0 = self._score[0] if self._score else (0.0, 0.0, 0.0)
         killed = max(0.0, snap.killed_army - killed0)
         lost = max(0.0, snap.lost_army - lost0)
-        ours, theirs = self.ours(snap), self.theirs()
+        yours, theirs = self.yours(snap), self.theirs()
+        ours = yours + self.allied(snap)
         won = (
-            ours >= cfg.min_army_value
-            and killed >= max(cfg.won_kill_min, cfg.won_kill_share * ours)
+            yours >= cfg.min_army_value
+            and killed >= max(cfg.won_kill_min, cfg.won_kill_share * yours)
             and lost <= cfg.won_trade * killed
             and theirs <= cfg.enemy_left_max * ours
         )
-        self.fight = Fight(killed, lost, ours, theirs, won)
+        self.fight = Fight(killed, lost, ours, theirs, won, yours)
         return self.fight
 
     def step(self, snap: Snapshot) -> str | None:
@@ -203,7 +321,7 @@ class Reinforce:
         if not self.allowed:
             return None
         self.observe(snap)
-        if self.mode == "off" or not self.one_vs_one or self.blocked(snap) is not None:
+        if self.mode == "off" or self.blocked(snap) is not None:
             return None
         fight = self.weigh(snap)
         if not fight.won:
@@ -219,14 +337,19 @@ class Reinforce:
 
     # ------------------------------------------------------------ one reinforcement
 
+    @property
+    def requests(self) -> int:
+        """The requests sent this game (each one spawn per enemy still in)."""
+        return self.sent[-1].request if self.sent else 0
+
     def blocked(self, snap: Snapshot) -> str | None:
         """Why none may be sent now (a line to say), or None."""
         line = self.messages.reminder
-        if not self.allowed or not self.one_vs_one:
+        if not self.allowed:
             return line("reinforce_not_here")
         cap = self.cfg.max_per_game
-        if cap and len(self.sent) >= cap:
-            return line("reinforce_limit").format(count=len(self.sent))
+        if cap and self.requests >= cap:
+            return line("reinforce_limit").format(count=self.requests)
         if self.sent:
             wait = self.cfg.cooldown_s - (snap.time - self.sent[-1].time)
             if wait > 0:
@@ -234,8 +357,8 @@ class Reinforce:
         return None
 
     def request(self, snap: Snapshot, source: str, percent: float | None = None) -> str:
-        """!reinforce (chat, hotkey) or auto: plan one now and queue it for the bot; the line to
-        say either way (what was sent, or why not)."""
+        """!reinforce (chat, hotkey) or auto: plan one now (a spawn for each enemy still in)
+        and queue it for the bot; the line to say either way (what was sent, or why not)."""
         why = self.blocked(snap)
         if why is not None:
             return why
@@ -245,67 +368,97 @@ class Reinforce:
         if cfg.percent_max:  # 0: no cap (deviation 314)
             asked = min(asked, cfg.percent_max)
         ratio = asked / 100.0
-        spawn = self.plan(snap, ratio, source)
-        if spawn is None:
+        spawns = self.plan(snap, ratio, source)
+        if not spawns:
             return self.messages.reminder("reinforce_enough")
-        self._pending.append(spawn)
-        self.sent.append(spawn)
+        self._pending.extend(spawns)
+        self.sent.extend(spawns)
         self._last_ask = snap.time  # remind: no question right after one
-        self.notice = (
-            f"{self.cfg.label}: {round(spawn.value)} ({round(ratio * 100)}%) at {spawn.where}",
-            snap.time + self.cfg.notice_s,
-        )
-        where = self.messages.reminder(f"reinforce_where_{spawn.where}")
+        value, percent_ = round(sum(s.value for s in spawns)), round(ratio * 100)
+        if self.team:  # how many it went to (ASCII on the screen: S4)
+            ais = f"{len(spawns)} AIs" if len(spawns) > 1 else "1 AI"
+            text = f"{self.cfg.label}: {value} ({percent_}%) to {ais}"
+        else:
+            text = f"{self.cfg.label}: {value} ({percent_}%) at {spawns[0].where}"
+        self.notice = (text, snap.time + self.cfg.notice_s)
+        if self.team:
+            return self.messages.reminder("reinforce_sent_team").format(
+                value=value, percent=percent_, count=len(spawns)
+            )
+        where = self.messages.reminder(f"reinforce_where_{spawns[0].where}")
         return self.messages.reminder("reinforce_sent").format(
-            value=round(spawn.value), percent=round(ratio * 100), where=where
+            value=value, percent=percent_, where=where
         )
 
-    def plan(self, snap: Snapshot, ratio: float, source: str) -> Spawn | None:
-        """What to send for `ratio` of your army: None when it comes to less than min_value
-        (its army seen is enough already) or nothing can be bought with it."""
-        ours, theirs = self.ours(snap), self.theirs()
+    def plan(self, snap: Snapshot, ratio: float, source: str) -> list[Spawn]:
+        """What to send for `ratio` of your side's army, an equal part to each enemy still in:
+        none when it comes to less than min_value (their army seen is enough already), or for
+        an enemy whose part buys nothing."""
+        yours, allies, theirs = self.yours(snap), self.allied(snap), self.theirs()
+        ours = yours + allies
         target = ratio * ours - theirs
         if target < self.cfg.min_value:
-            return None
-        weights, mix = self.mix()
-        units = self.composition(target, weights)
-        if not units:
-            return None
-        value = sum(n * self.value(kind) for kind, n in units)
-        at, where, nearest = self.spot(snap)
-        return Spawn(
-            units=tuple(units),
-            at=at,
-            where=where,
-            value=value,
-            target=target,
-            ours=ours,
-            theirs=theirs,
-            ratio=ratio,
-            source=source,
-            time=snap.time,
-            loop=snap.loop,
-            mix=mix,
-            nearest=nearest,
-        )
+            return []
+        players = self.still_in()
+        if not players:
+            return []
+        part = target / len(players)
+        number = self.requests + 1
+        out: list[Spawn] = []
+        for player in players:
+            weights, mix = self.mix(player)
+            units = self.composition(part, weights)
+            if not units:
+                continue
+            value = sum(n * self.value(kind) for kind, n in units)
+            at, where, nearest, hall = self.place(snap, player)
+            out.append(
+                Spawn(
+                    units=tuple(units),
+                    at=at,
+                    where=where,
+                    value=value,
+                    target=target,
+                    ours=ours,
+                    theirs=theirs,
+                    ratio=ratio,
+                    source=source,
+                    time=snap.time,
+                    loop=snap.loop,
+                    mix=mix,
+                    nearest=nearest,
+                    player=player,
+                    request=number,
+                    part=part,
+                    split=len(players),
+                    yours=yours,
+                    allies=allies,
+                    hall=hall,
+                )
+            )
+        return out
 
     def value(self, kind: str) -> float:
         value_of = self.strength.value_of
         v = value_of(kind) if value_of is not None else None
         return v if v is not None and v > 0 else self.strength.unknown_value
 
-    def mix(self) -> tuple[dict[str, float], str]:
-        """Type -> share of the value: what the Computer showed (most seen at once x value),
-        or its race's mix when that comes to less than mix_seen_min."""
+    def mix(self, player: int | None = None) -> tuple[dict[str, float], str]:
+        """Type -> share of the value for one enemy (None: a 1v1's): what it showed (most seen
+        at once x value), or its race's mix when that comes to less than mix_seen_min."""
+        enemy = self.enemies.get(next(iter(self.enemies)) if player is None else player)
         skip = set(self.cfg.skip_types)
+        most = enemy.most if enemy is not None else {}
         seen = {
             kind: n * self.value(kind)
-            for kind, n in self._seen.most.items()
+            for kind, n in most.items()
             if kind not in skip and self.strength.value_of is not None
         }
         if sum(seen.values()) >= self.cfg.mix_seen_min:
             return seen, "seen"
-        race = self.enemy_race if self.enemy_race in self.cfg.mixes else "zerg"
+        race = enemy.race if enemy is not None else "random"
+        if race not in self.cfg.mixes:
+            race = self.enemy_race if self.enemy_race in self.cfg.mixes else "zerg"
         return dict(self.cfg.mixes[race]), "race"
 
     def composition(self, target: float, weights: Mapping[str, float]) -> list[tuple[str, int]]:
@@ -336,16 +489,40 @@ class Reinforce:
         out = [(k, n) for k, n in count.items() if n > 0]
         return sorted(out, key=lambda kn: (-kn[1] * self.value(kn[0]), kn[0]))
 
-    def spot(self, snap: Snapshot) -> tuple[Point, str, float]:
-        """Behind the Computer's town hall (seen, else its start) farthest from your army,
-        pushed further while it is under min_distance of it; a pathable spot near that."""
+    def spot(self, snap: Snapshot, player: int | None = None) -> tuple[Point, str, float]:
+        """`place` without the town hall."""
+        at, where, nearest, _ = self.place(snap, player)
+        return at, where, nearest
+
+    def halls(self, snap: Snapshot, player: int | None) -> tuple[list[Point], list[Point]]:
+        """One enemy's town halls known (seen or remembered) and its start; a 1v1 (or an enemy
+        not known): every enemy hall and start, as before team games."""
+        enemy = self.enemies.get(player) if player is not None else None
+        if not self.team or enemy is None:
+            return list(snap.enemy_halls), list(snap.enemy_starts)
+        halls = [
+            b.position
+            for b in snap.enemy_buildings
+            if b.owner == player and b.type_name in TOWNHALLS
+        ]
+        starts = [enemy.start] if enemy.start is not None else []
+        return halls, starts
+
+    def place(self, snap: Snapshot, player: int | None = None) -> tuple[Point, str, float, Point]:
+        """Behind the enemy's town hall (seen, else its start) farthest from your side's army,
+        pushed further while it is under min_distance of it; a pathable spot near that, where
+        (main | base), how far from your side's army, and the hall."""
         army = [
             u.position
             for u in snap.own.values()
             if snap.alive(u.tag) and self.strength.army(u, snap.non_army)
         ]
-        starts = list(snap.enemy_starts)
-        candidates = list(dict.fromkeys([*snap.enemy_halls, *starts]))
+        army += [a.position for a in snap.allies if self.strength.army(a, self.ally_non_army)]
+        halls, starts = self.halls(snap, player)
+        candidates = list(dict.fromkeys([*halls, *starts]))
+        if not candidates:  # nothing of it known: every enemy's, as before
+            starts = list(snap.enemy_starts)
+            candidates = list(dict.fromkeys([*snap.enemy_halls, *starts]))
         if not candidates:
             candidates = [snap.base.start if snap.base is not None else (0.0, 0.0)]
 
@@ -364,7 +541,7 @@ class Reinforce:
             if distance(ahead, hall) > self.cfg.min_distance + BEHIND:
                 break
             at = ahead
-        return _pathable(snap, at), where, nearest(at)
+        return _pathable(snap, at), where, nearest(at), hall
 
     def drain(self) -> list[Spawn]:
         """What to send now (the bot, after the step)."""
@@ -374,14 +551,26 @@ class Reinforce:
     def set_mode(self, mode: ReinforceMode) -> None:
         self.mode = mode
 
-    def chat_line(self, spawn: Spawn) -> str:
-        """The game chat line (reinforce_chat): the value, the percent, each type with its
-        count (the names in the game's language)."""
+    def chat_line(self, *spawns: Spawn) -> str:
+        """The game chat line of one request (its spawns): the value, the percent, each type
+        with its count (the names in the game's language); a team game's says how many
+        enemies it went to (reinforce_chat_team), the units of them all together."""
+        units: dict[str, int] = {}
+        for spawn in spawns:
+            for kind, n in spawn.units:
+                units[kind] = units.get(kind, 0) + n
+        most = sorted(units.items(), key=lambda kn: (-kn[1] * self.value(kn[0]), kn[0]))
         names = self.messages.joined(
-            [f"{n} {self.enemy_names.get(k, k)}" for k, n in spawn.units], pause=True
+            [f"{n} {self.enemy_names.get(k, k)}" for k, n in most], pause=True
         )
+        value = round(sum(s.value for s in spawns))
+        percent = round(spawns[0].ratio * 100) if spawns else 0
+        if self.team:
+            return self.messages.reminder("reinforce_chat_team").format(
+                value=value, percent=percent, units=names, count=len(spawns)
+            )
         return self.messages.reminder("reinforce_chat").format(
-            value=round(spawn.value), percent=round(spawn.ratio * 100), units=names
+            value=value, percent=percent, units=names
         )
 
     def notice_line(self, now: float) -> str | None:
@@ -390,29 +579,56 @@ class Reinforce:
         return self.notice[0]
 
     def report(self) -> dict[str, Any]:
-        """The summary's reports.reinforce (and its line)."""
+        """The summary's reports.reinforce (and its line): `count` the requests, `items` each
+        spawn (its enemy's player id, its request's number), `players` what each enemy got."""
         items = [s.record() for s in self.sent]
         value = round(sum(s.value for s in self.sent))
-        parts = [
-            f"{i['clock']} {i['value']} ({round(i['ratio'] * 100)}% of yours, {i['source']}: "
-            + ", ".join(f"{n} {k}" for k, n in i["units"].items())
-            + ")"
-            for i in items
-        ]
+        players: dict[str, dict[str, int]] = {}
+        for i in items:
+            got = players.setdefault(str(i["player"]), {"count": 0, "value": 0})
+            got["count"] += 1
+            got["value"] += i["value"]
+        parts = [_request_text(group, self.team) for group in _by_request(items)]
+        whom = "the Computers" if self.team else "the Computer"
         line = (
-            f"{len(items)} sent to the Computer ({self.mode}), {value} minerals + gas in all"
+            f"{self.requests} sent to {whom} ({self.mode}), {value} minerals + gas in all"
             + (f": {'; '.join(parts)}" if parts else "")
             + (f"; asked {self.asks} times" if self.asks else "")
         )
         return {
             "mode": self.mode,
             "allowed": self.allowed,
-            "count": len(items),
+            "count": self.requests,
             "value": value,
             "asks": self.asks,
             "items": items,
+            "players": players,
             "line": line,
         }
+
+
+def _by_request(items: Iterable[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """Spawn records grouped by their request, in order."""
+    groups: dict[int, list[dict[str, Any]]] = {}
+    for i in items:
+        groups.setdefault(int(i["request"]), []).append(i)
+    return [groups[k] for k in sorted(groups)]
+
+
+def _request_text(group: list[dict[str, Any]], team: bool) -> str:
+    """One request in the summary's line: when, how much, why; in a team game what each enemy
+    (player id) got."""
+    first = group[0]
+
+    def kinds(i: dict[str, Any]) -> str:
+        return ", ".join(f"{n} {k}" for k, n in i["units"].items())
+
+    percent, source = round(first["ratio"] * 100), first["source"]
+    if not team:
+        return f"{first['clock']} {first['value']} ({percent}% of yours, {source}: {kinds(first)})"
+    each = "; ".join(f"player {i['player']} {i['value']}: {kinds(i)}" for i in group)
+    total = sum(i["value"] for i in group)
+    return f"{first['clock']} {total} ({percent}% of your side, {source}; {each})"
 
 
 def parse_args(args: list[str]) -> tuple[str, float | None] | None:

@@ -22,17 +22,37 @@ value), runs/index.jsonl's last line `reinforced: 1`.
 The won-fight thresholds are lowered for the small fight (OVERRIDES: won_kill_min 600): the
 defaults were checked on Steven's games (docs/reinforce-spikes/s11a_trigger.py), this checks
 the mechanism. The scenario sets `reinforce = True`: only a person's game is allowed otherwise.
+
+`--matchup team` (deviation 368; Steven, 2026-12-18: reinforcements in team games, sized by
+"Your whole side"): a 2v2 on Flat64_2v2 (start locations pinned), we Terran with a Terran
+Computer ally, against a Zerg (player 3) and a Protoss (player 4) Computer, VeryEasy, not
+realtime, about 20 game seconds; reinforce.mode off (only the requests typed):
+
+  TEAM_AT_S    our army (OURS) and the ally's (ALLY_ARMY, player 2) a few cells from each one's
+               start; the map shown; then each enemy a small army of its own race by its start
+               (THREE, FOUR): seen, so theirs counts both and each one's mix is its own
+  "!reinforce 100"  one request: a spawn for each enemy, an equal part of 1.0 x ours - theirs,
+               ours your side's (yours plus the ally's); each behind its own main, of its own
+               types; counted there, by owner, LOOK_S later
+  player 4 out every unit and building of player 4 killed (debug), an SCV of ours on its start
+               (in sight without the map shown): it has nothing left
+  "!reinforce 100"  again: only player 3 gets units, all of the target
+
+Then the run folder: three `reinforce` events (players 3, 4, 3), summary.json's
+reports.reinforce (count 2, what each player got), runs/index.jsonl `reinforced: 2`.
 """
 
 from __future__ import annotations
 
 import json
+import math
 from typing import TYPE_CHECKING, Any
 
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
 from copilot.config import Config, with_overrides
+from copilot.reinforce import BEHIND, SEARCH_RINGS
 from scenarios.common import find_pathable, spawn
 from scenarios.trials import run_scenario
 
@@ -173,27 +193,7 @@ class ReinforceScenario:
 
     def read_run(self, outcome: GameOutcome) -> None:
         """run_scenario's `after`: the run folder's events, summary and the index's line."""
-        from copilot.runner import RUNS_DIR
-        from copilot.telemetry.runs import INDEX_NAME, load_runs
-
-        run_dir = outcome.run_dir
-        events = []
-        path = run_dir / "events.jsonl"
-        if path.is_file():
-            events = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-        summary_path = run_dir / "summary.json"
-        summary = (
-            json.loads(summary_path.read_text(encoding="utf-8")) if summary_path.is_file() else {}
-        )
-        records = load_runs(RUNS_DIR / INDEX_NAME)
-        last = records[-1] if records else {}
-        self.after = {
-            "events_reinforce": sum(1 for e in events if e.get("kind") == "reinforce"),
-            "events_ask": sum(1 for e in events if e.get("kind") == "reinforce_ask"),
-            "summary_reinforce": (summary.get("reports") or {}).get("reinforce"),
-            "index_this_run": str(last.get("run", "")).endswith(run_dir.name),
-            "index_reinforced": last.get("reinforced"),
-        }
+        self.after = read_after(outcome)
 
     def report(self, error: str | None) -> dict[str, Any]:
         """run_scenario's: the checks and what they were made from."""
@@ -241,9 +241,333 @@ def judge(s: ReinforceScenario) -> dict[str, bool]:
     }
 
 
-def run(cfg: Config, **_: object) -> int:
+def read_after(outcome: GameOutcome) -> dict[str, Any]:
+    """The run folder's events, summary and the index's line (both matchups)."""
+    from copilot.runner import RUNS_DIR
+    from copilot.telemetry.runs import INDEX_NAME, load_runs
+
+    run_dir = outcome.run_dir
+    events = []
+    path = run_dir / "events.jsonl"
+    if path.is_file():
+        events = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    summary_path = run_dir / "summary.json"
+    summary = json.loads(summary_path.read_text(encoding="utf-8")) if summary_path.is_file() else {}
+    records = load_runs(RUNS_DIR / INDEX_NAME)
+    last = records[-1] if records else {}
+    return {
+        "events_reinforce": sum(1 for e in events if e.get("kind") == "reinforce"),
+        "event_players": [e.get("player") for e in events if e.get("kind") == "reinforce"],
+        "events_ask": sum(1 for e in events if e.get("kind") == "reinforce_ask"),
+        "summary_reinforce": (summary.get("reports") or {}).get("reinforce"),
+        "index_this_run": str(last.get("run", "")).endswith(run_dir.name),
+        "index_reinforced": last.get("reinforced"),
+    }
+
+
+# ---------------------------------------------------------------- --matchup team (dev. 368)
+
+TEAM_AT_S = 0.5
+FOES_AT_S = 1.0
+FIRST_AT_S = 3.0  # "!reinforce 100": both enemies' armies seen by then
+KILL_WAIT_S = 2.0  # player 4 killed, then the second request this long after
+TEAM_GIVE_UP_S = 30.0
+TEAM_LIMIT_S = 40
+TEAM_OUT = 8.0  # our and the ally's army: this far from each one's start, toward the center
+FOE_OUT = 6.0  # each enemy's army: this far from its start, toward the center
+ALLY_ARMY = ((UnitTypeId.MARINE, 10), (UnitTypeId.MARAUDER, 4))  # 1000
+THREE = ((UnitTypeId.ROACH, 5), (UnitTypeId.ZERGLING, 8))  # 700: its mix seen (>= 600)
+FOUR = ((UnitTypeId.STALKER, 3), (UnitTypeId.ZEALOT, 3))  # 825
+OWN_TYPES = {3: {"ROACH", "ZERGLING"}, 4: {"STALKER", "ZEALOT"}}
+ALLY_ID, ENEMY_IDS = 2, (3, 4)
+TEAM_PERCENT = 100
+TEAM_OVERRIDES: dict[str, Any] = {
+    "game": {
+        "race": "terran",
+        "mode": "2v2",
+        "map": "Flat64_2v2",
+        "allies": [{"race": "terran", "difficulty": "VeryEasy"}],
+        "opponents": [
+            {"race": "zerg", "difficulty": "VeryEasy"},
+            {"race": "protoss", "difficulty": "VeryEasy"},
+        ],
+    },
+    "reinforce": {"mode": "off"},  # only the requests typed
+}
+
+
+class TeamScenario:
+    """The team game's hooks: armies placed, two requests typed, player 4 killed between."""
+
+    reinforce = True  # CopilotBot: Reinforce.allowed in this game
+
+    def __init__(self, min_distance: float) -> None:
+        self.min_distance = min_distance
+        self.pins: dict[int, tuple[float, float]] = {}
+        self.enemies: list[int] = []  # the ids the bot gave Reinforce
+        self.typed: list[tuple[float, str]] = []
+        self.answers: list[dict[str, Any]] = []
+        self.spawns: list[list[dict[str, Any]]] = []  # each request's spawn records
+        self.counted: list[dict[str, dict[str, int]]] = []  # by request: player -> type -> n
+        self.still_in: list[int] | None = None  # after player 4 was killed
+        self.killed = 0
+        self.ally_got: dict[str, int] = {}  # spawned types owned by us or the ally
+        self.stage = "spawn"
+        self.look_at: float | None = None
+        self.before: set[int] = set()  # every unit's tag as a request is typed: only new ones count
+        self.finished = False
+        self.after: dict[str, Any] = {}
+
+    async def on_start(self, bot: CopilotBot) -> None:
+        if bot.start_pins is not None:
+            self.pins = {k: (float(p[0]), float(p[1])) for k, p in bot.start_pins.players.items()}
+        reinforce = bot.copilot.reinforce
+        self.enemies = sorted(reinforce.enemies)
+        request = reinforce.request
+
+        def requesting(snap: Snapshot, source: str, percent: float | None = None) -> str:
+            line = request(snap, source, percent)
+            self.answers.append(
+                {
+                    "t": round(snap.time, 1),
+                    "source": source,
+                    "line": line,
+                    "sent": len(reinforce.sent),
+                }
+            )
+            return line
+
+        reinforce.request = requesting  # type: ignore[method-assign]
+
+    def _near(self, bot: CopilotBot, player: int, out: float) -> Point2:
+        start = Point2(self.pins.get(player, bot.start_location))
+        return find_pathable(bot, start.towards(bot.game_info.map_center, out))
+
+    async def _place(self, bot: CopilotBot, owner: int, units: Any, at: Point2) -> None:
+        orders = [(type_id, count, at, owner) for type_id, count in units]
+        await bot.client.debug_create_unit(orders)  # type: ignore[arg-type]
+
+    async def on_step(self, bot: CopilotBot) -> None:
+        if self.finished:
+            return
+        now = bot.time
+        reinforce = bot.copilot.reinforce
+        if self.stage == "spawn" and now >= TEAM_AT_S:
+            await self._place(bot, bot.player_id, OURS, self._near(bot, bot.player_id, TEAM_OUT))
+            await self._place(bot, ALLY_ID, ALLY_ARMY, self._near(bot, ALLY_ID, TEAM_OUT))
+            await bot.client.debug_show_map()
+            self.stage = "foes"
+        elif self.stage == "foes" and now >= FOES_AT_S:
+            for owner, units in ((3, THREE), (4, FOUR)):
+                await self._place(bot, owner, units, self._near(bot, owner, FOE_OUT))
+            self.stage = "first"
+        elif self.stage == "first" and now >= FIRST_AT_S:
+            self.before = {u.tag for u in bot.all_units}
+            await self._type(bot, f"!reinforce {TEAM_PERCENT}")
+            self.stage = "sent1"
+        elif self.stage in ("sent1", "sent2") and reinforce.requests >= len(self.spawns) + 1:
+            number = len(self.spawns) + 1
+            self.spawns.append([s.record() for s in reinforce.sent if s.request == number])
+            self.look_at = now + LOOK_S
+            self.stage = "look1" if number == 1 else "look2"
+        elif self.stage == "look1" and self.look_at is not None and now >= self.look_at:
+            self.counted.append(self._count(bot, self.spawns[0]))
+            fourth = [u.tag for u in bot.all_units if u.owner_id == 4]
+            self.killed = len(fourth)
+            if fourth:
+                await bot.client.debug_kill_unit(fourth)
+            scv = Point2(self.pins.get(4, bot.start_location))  # our eyes on its start
+            await self._place(bot, bot.player_id, ((UnitTypeId.SCV, 1),), find_pathable(bot, scv))
+            self.look_at = now + KILL_WAIT_S
+            self.stage = "kill"
+        elif self.stage == "kill" and self.look_at is not None and now >= self.look_at:
+            self.still_in = reinforce.still_in()
+            self.before = {u.tag for u in bot.all_units}
+            await self._type(bot, f"!reinforce {TEAM_PERCENT}")
+            self.stage = "sent2"
+        elif self.stage == "look2" and self.look_at is not None and now >= self.look_at:
+            self.counted.append(self._count(bot, self.spawns[1]))
+            kinds = set().union(*OWN_TYPES.values())
+            mine = [u for u in bot.all_units if u.owner_id in (bot.player_id, ALLY_ID)]
+            for u in mine:
+                name = _type_name(u)
+                if name in kinds:
+                    self.ally_got[name] = self.ally_got.get(name, 0) + 1
+            self.stage = "done"
+        if self.stage == "done" or now >= TEAM_GIVE_UP_S:
+            self.finished = True
+            await bot.client.leave()
+
+    async def _type(self, bot: CopilotBot, text: str) -> None:
+        self.typed.append((round(bot.time, 1), text))
+        await bot.chat_send(text)
+
+    def _count(self, bot: CopilotBot, spawns: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
+        """Each spawn's player's new units (not there when it was typed) of its types near its
+        spot (the map shown), by owner."""
+        out: dict[str, dict[str, int]] = {}
+        for s in spawns:
+            spot, player = Point2(s["at"]), int(s["player"])
+            got = out.setdefault(str(player), {})
+            for name in s["units"]:
+                type_id = UnitTypeId[name]
+                near = [
+                    u
+                    for u in bot.all_units(type_id)
+                    if u.owner_id == player
+                    and u.tag not in self.before
+                    and u.distance_to(spot) <= NEAR
+                ]
+                got[name] = len(near)
+        return out
+
+    def read_run(self, outcome: GameOutcome) -> None:
+        self.after = read_after(outcome)
+
+    def report(self, error: str | None) -> dict[str, Any]:
+        checks = judge_team(self)
+        failed = [k for k, v in checks.items() if v is False]
+        return {
+            "scenario": "reinforce",
+            "matchup": "team",
+            "verdict": "FAIL: " + ", ".join(failed) if failed else "PASS",
+            "checks": checks,
+            "pins": {str(k): list(v) for k, v in sorted(self.pins.items())},
+            "enemies": self.enemies,
+            "answers": self.answers,
+            "typed": self.typed,
+            "spawns": self.spawns,
+            "counted": self.counted,
+            "still_in_after_kill": self.still_in,
+            "killed_of_4": self.killed,
+            "ally_got": self.ally_got,
+            "after": self.after,
+        }
+
+
+def _type_name(u: Any) -> str:
+    try:
+        return str(u.type_id.name)
+    except ValueError:  # a type burnysc2 does not know
+        return ""
+
+
+def judge_team(s: TeamScenario) -> dict[str, bool]:
+    first = s.spawns[0] if s.spawns else []
+    second = s.spawns[1] if len(s.spawns) > 1 else []
+    summary = s.after.get("summary_reinforce") or {}
+    players = summary.get("players") or {}
+
+    def own_base(spawn: dict[str, Any]) -> bool:
+        pin = s.pins.get(int(spawn["player"]))
+        hall = spawn.get("hall")
+        return (
+            pin is not None
+            and hall is not None
+            and math.dist(hall, pin) <= 3
+            and spawn.get("where") == "main"
+            and math.dist(spawn["at"], pin) <= s.min_distance + BEHIND + SEARCH_RINGS + 1
+        )
+
+    def sized(spawns: list[dict[str, Any]]) -> bool:
+        if not spawns:
+            return False
+        a = spawns[0]
+        target = float(a["target"])
+        total = sum(float(x["value"]) for x in spawns)
+        return (
+            abs(target - (TEAM_PERCENT / 100 * float(a["ours"]) - float(a["theirs"]))) <= 2
+            and abs(total - target) <= 100 * len(spawns)
+            and all(abs(float(x["part"]) - target / len(spawns)) <= 1 for x in spawns)
+        )
+
+    def there(spawns: list[dict[str, Any]], counted: dict[str, dict[str, int]]) -> bool:
+        return bool(spawns) and all(
+            counted.get(str(x["player"]), {}).get(n, 0) >= c
+            for x in spawns
+            for n, c in x["units"].items()
+        )
+
+    a = first[0] if first else {}
+    return {
+        "enemies_only": s.enemies == list(ENEMY_IDS) and set(s.pins) >= {1, 2, 3, 4},
+        "first_split_two": [x["player"] for x in first] == list(ENEMY_IDS)
+        and all(x["split"] == 2 and x["request"] == 1 for x in first),
+        "ours_has_ally": float(a.get("allies", 0)) >= 800
+        and abs(float(a.get("ours", 0)) - float(a.get("yours", 0)) - float(a.get("allies", 0)))
+        <= 2,
+        "theirs_both": 1200 <= float(a.get("theirs", 0)) <= 1700,
+        "first_sized": sized(first),
+        "own_types": bool(first)
+        and all(
+            x["mix"] == "seen" and set(x["units"]) <= OWN_TYPES[int(x["player"])] for x in first
+        ),
+        "own_base": bool(first) and all(own_base(x) for x in first + second),
+        "away_from_us": bool(first)
+        and all((x.get("nearest") or 0) >= s.min_distance for x in first + second),
+        "first_there": there(first, s.counted[0] if s.counted else {}),
+        "player_4_out": s.killed > 0 and s.still_in == [3],
+        "second_only_3": [x["player"] for x in second] == [3]
+        and second[0]["split"] == 1
+        and second[0]["request"] == 2,
+        "second_sized": sized(second),
+        "second_there": there(second, s.counted[1] if len(s.counted) > 1 else {}),
+        "never_an_ally": s.ally_got == {}
+        and all(int(x["player"]) in ENEMY_IDS for x in first + second),
+        "events": s.after.get("event_players") == [3, 4, 3],
+        "summary": summary.get("count") == 2
+        and players.get("3", {}).get("count") == 2
+        and players.get("4", {}).get("count") == 1,
+        "index": bool(s.after.get("index_this_run")) and s.after.get("index_reinforced") == 2,
+    }
+
+
+def run_team(cfg: Config) -> int:
+    cfg = with_overrides(cfg, TEAM_OVERRIDES)
+    scenario = TeamScenario(cfg.reinforce.min_distance)
+    return run_scenario(
+        cfg,
+        "reinforce",
+        scenario,
+        TEAM_LIMIT_S,
+        after=scenario.read_run,
+        run_prefix="scenario-reinforce-team",
+        show=show_team,
+    )
+
+
+def show_team(results: dict[str, Any]) -> list[str]:
+    rows = [f"pins: {results.get('pins')}", f"enemies: {results.get('enemies')}"]
+    rows += [f"answer: {a}" for a in results.get("answers", [])]
+    for i, spawns in enumerate(results.get("spawns", []), 1):
+        for x in spawns:
+            rows.append(
+                f"request {i}: player {x['player']} {x['value']} of part {x['part']} "
+                f"(target {x['target']} = {TEAM_PERCENT}% x ours {x['ours']} "
+                f"[yours {x['yours']} + allies {x['allies']}] - theirs {x['theirs']}): "
+                f"{x['units']} at {x['at']} behind {x['hall']} ({x['where']}, "
+                f"nearest {x['nearest']})"
+            )
+    rows.append(f"counted there: {results.get('counted')}")
+    rows.append(
+        f"player 4 killed ({results.get('killed_of_4')} units): still in "
+        f"{results.get('still_in_after_kill')}"
+    )
+    rows.append(f"spawned types of ours or the ally's: {results.get('ally_got')}")
+    rows.append(f"run folder: {results.get('after')}")
+    failed = [k for k, v in (results.get("checks") or {}).items() if v is False]
+    rows.append(f"checks failed: {failed or 'none'}")
+    return rows
+
+
+def run(cfg: Config, matchup: str | None = None, **_: object) -> int:
     from copilot.coach.messages import load_messages
 
+    if matchup == "team":
+        return run_team(cfg)
+    if matchup not in (None, "1v1"):
+        print(f"[reinforce] --matchup: 1v1 (the default) or team, not {matchup!r}", flush=True)
+        return 2
     cfg = with_overrides(cfg, OVERRIDES)
     wait = load_messages(race="terran", language=cfg.game.language).reminder("reinforce_wait")
     r = cfg.reinforce

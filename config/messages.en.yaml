@@ -194,7 +194,11 @@ reminders:
   reinforce_where_main: "its main"
   reinforce_where_base: "its base"
   reinforce_chat: "Reinforcements {value} ({percent}% of yours): {units}"
-  reinforce_not_here: "Reinforcements only in a 1v1 you play yourself"
+  # a team game (deviation 368): your side's army (yours and your allies'), split over the
+  # Computers still in
+  reinforce_sent_team: "Reinforcements for {count} of the Computers: {value} worth of army, {percent} percent of our side's"
+  reinforce_chat_team: "Reinforcements {value} ({percent}% of our side, to {count} of the Computers): {units}"
+  reinforce_not_here: "Reinforcements only in a game you play yourself"
   reinforce_limit: "Already {count} reinforcements this game"
   reinforce_wait: "Reinforced just now; again in {seconds} seconds"
   reinforce_enough: "The Computer's army is big enough already"

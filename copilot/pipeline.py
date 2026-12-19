@@ -59,7 +59,7 @@ from copilot.micro.hooks import Hooks
 from copilot.micro.registry import build_behaviors
 from copilot.micro.strength import Strength
 from copilot.races import RaceProfile, get_race, non_army_types
-from copilot.reinforce import Reinforce, all_unit_names
+from copilot.reinforce import Reinforce, Spawn, all_unit_names
 from copilot.snapshot import Snapshot, UnitView, distance
 from copilot.telemetry.log import NullTelemetry, Telemetry
 from copilot.telemetry.recorder import (
@@ -282,7 +282,8 @@ class Copilot:
         self.coach.collect_tellers(self.behaviors)
         self.auto_group = AutoGroup(cfg.auto_group)
         # reinforcements for the Computer (copilot/reinforce.py, deviation 264), weighed as
-        # auto_join and the plan weigh; the bot allows them in a person's game and sends them
+        # auto_join and the plan weigh; the bot allows them in a person's game, gives the
+        # enemies (team games too, deviation 368) and sends them
         reinforce_strength = Strength.of_config(cfg.behaviors.auto_join, cfg.threats)
         reinforce_strength.value_of = self.services.value_of
         self.reinforce = Reinforce(
@@ -290,8 +291,8 @@ class Copilot:
             reinforce_strength,
             self.messages,
             enemy_names=all_unit_names(cfg.game.language),
-            one_vs_one=cfg.game.mode == "1v1",
             enemy_race=cfg.game.opponent.race,
+            ally_non_army=non_army_types("random"),  # an ally may be any race
         )
         self._reinforce_logged = 0  # Reinforce.sent recorded so far (events, chat lines)
         self._chat_out: list[str] = []  # lines for the game chat (the bot sends them)
@@ -607,11 +608,13 @@ class Copilot:
                 ours=round(f.ours),
                 theirs=round(f.theirs),
             )
+        by_request: dict[int, list[Spawn]] = {}  # a team game's request: a spawn per enemy
         for spawn in fresh:
             self.event("reinforce", **spawn.record())
-            text = reinforce.chat_line(spawn)
-            self._chat_out.append(text)
+            by_request.setdefault(spawn.request, []).append(spawn)
             RUN_LOG.note(f"reinforce {spawn.record()}")
+        for spawns in by_request.values():  # one chat line a request
+            self._chat_out.append(reinforce.chat_line(*spawns))
         self._reinforce_logged = len(reinforce.sent)
         self.add_part_ms("reinforce", started)
 
