@@ -205,6 +205,8 @@ reminders:
   reinforce_limit: "这局已经补了{count}次了"
   reinforce_wait: "刚补过，{seconds}秒后再补"
   reinforce_enough: 电脑的兵已经够多了，不用补
+  # nobody to give them to: no Computer building ever seen (deviation 369)
+  reinforce_nobody: 没看到电脑的建筑，不知道补给谁
   energy_ready: 能量满了
   # the hotkeys are said after these, slowly, one by one (Steven: say the hotkeys too)
   build_next: "下一步：{name}"

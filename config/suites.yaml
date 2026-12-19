@@ -53,7 +53,7 @@ lean:
             covers: [blink_back]
       - reinforce: scenario reinforce  # 给电脑补兵 after a won fight (Steven 2026-12-14; deviation 264)
         covers: [reinforce, reinforce_percent]
-      - reinforce_team: scenario reinforce --matchup team  # a 2v2: your side's army (an ally's too), a part for each enemy at its own main, none once one has nothing left (Steven 2026-12-18; deviation 368)
+      - reinforce_team: scenario reinforce --matchup team  # a 2v2: your side's army (an ally's too), a part for each enemy at its own main, none once one has nothing left, all to the one seen last when none is left in, far from ours on its hall, refusals logged (Steven 2026-12-18; deviations 368, 369)
         covers: [reinforce]
       - restart: scenario restart  # !restart twice on one SC2, the API then the fallback (Steven 2026-12-16; deviation 347)
         covers: [restart]

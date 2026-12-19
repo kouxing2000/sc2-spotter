@@ -591,7 +591,9 @@ class Copilot:
     def _reinforce(self, snap: Snapshot) -> None:
         """After the coach (deviation 264): remind's question or auto's reinforcements after a
         won fight, said; each reinforcement queued this step (by !reinforce too) a `reinforce` event
-        and its line in the game chat. The bot sends them after the step (Reinforce.drain)."""
+        and its line in the game chat. The bot sends them after the step (Reinforce.drain).
+        Reinforce's records (drain_log, deviation 369) an event each: `reinforce_request` (every
+        request's outcome), `reinforce_enemy` (out or back in), `reinforce_ask_skipped`."""
         started = time.perf_counter()
         reinforce = self.reinforce
         line = reinforce.step(snap)
@@ -608,6 +610,12 @@ class Copilot:
                 ours=round(f.ours),
                 theirs=round(f.theirs),
             )
+        # each request's outcome (sent or refused, why), an enemy out or back in, a question
+        # not asked: the run folder says why (deviation 369; !reinforce typed this step too)
+        for kind, record in reinforce.drain_log():
+            self.event(kind, **record)
+            if kind != "reinforce_ask_skipped":
+                RUN_LOG.note(f"{kind} {record}")
         by_request: dict[int, list[Spawn]] = {}  # a team game's request: a spawn per enemy
         for spawn in fresh:
             self.event("reinforce", **spawn.record())

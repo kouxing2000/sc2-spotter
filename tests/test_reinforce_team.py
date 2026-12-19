@@ -68,8 +68,10 @@ def tsnap(
     sight: Any = None,
     killed: float = 0.0,
     lost: float = 0.0,
+    in_sight: tuple[UnitView, ...] = (),
 ) -> Snapshot:
-    """Both enemies' halls known by default; our army at HOME."""
+    """Both enemies' halls known by default; our army at HOME. `in_sight`: the buildings in our
+    side's sight now (Snapshot.enemy_structures: when each enemy's was seen last)."""
     if buildings is None:
         buildings = (hall(9001, 3, START3), hall(9002, 4, START4, "NEXUS"))
     s = snapshot(
@@ -84,6 +86,7 @@ def tsnap(
         killed_army=killed,
         lost_army=lost,
         enemy_buildings=buildings,
+        enemy_structures=in_sight,
         enemy_halls=tuple(b.position for b in buildings),
         enemy_starts=(START3, START4),
         sight=sight if sight is not None else Sees(),
@@ -133,6 +136,8 @@ def test_an_enemy_with_nothing_left_gets_nothing() -> None:
     (the target is the same). A building of its seen again: in again."""
     r = team()
     only3 = (hall(9001, 3, START3),)
+    r.step(tsnap(49.5, buildings=only3, sight=Sees(START4)))
+    assert r.still_in() == [3, 4]  # its start in sight one step: its buildings may not show yet
     r.step(tsnap(50, buildings=only3, sight=Sees(START4)))
     assert r.still_in() == [3] and r.enemies[4].out
     line = r.request(tsnap(51, buildings=only3, sight=Sees(START4)), "chat", percent=100)
@@ -151,7 +156,8 @@ def test_out_when_its_last_building_falls_away_from_its_start() -> None:
     r = team()
     natural: Point = (80.0, 40.0)
     three = hall(9001, 3, START3)
-    r.step(tsnap(50, buildings=(three, hall(9004, 4, natural, "NEXUS")), sight=Sees(START4)))
+    for t in (49.5, 50):
+        r.step(tsnap(t, buildings=(three, hall(9004, 4, natural, "NEXUS")), sight=Sees(START4)))
     assert r.still_in() == [3, 4] and r.enemies[4].start_clear
     r.step(tsnap(51, buildings=(three,), sight=Sees(natural)))
     assert r.still_in() == [3]
@@ -340,3 +346,171 @@ def test_not_here_says_nothing_of_1v1() -> None:
     shut.allowed = False
     assert shut.request(tsnap(50), "chat") == MSG.reminder("reinforce_not_here")
     assert math.isclose(team().ours(tsnap(1, friends=allies(20))), 3500)
+
+
+# ---------------------------------------------------------------- Steven's 2v4 (deviation 369)
+# runs/20261218-200948: every Computer counted out two minutes before the end (one still had
+# buildings we never saw), two !reinforce refused as "enough", nothing in the run folder why.
+
+H3 = hall(9001, 3, START3)
+H4 = hall(9002, 4, START4, "NEXUS")
+BOTH_STARTS = Sees(START3, START4)
+
+
+def requests(r: Reinforce) -> list[dict[str, Any]]:
+    return [record for kind, record in r.drain_log() if kind == "reinforce_request"]
+
+
+def test_nobody_in_goes_to_the_one_seen_last() -> None:
+    """Both counted out while the game goes on: the one whose building was seen last (4, its
+    nexus in sight until 1:00) gets all of the target, at its start."""
+    r = team()
+    r.step(tsnap(50, in_sight=(H3, H4)))
+    r.step(tsnap(60, buildings=(H4,), in_sight=(H4,)))  # 3's hall gone, 4's seen until 1:00
+    for t in (69.5, 70):  # both starts in sight two steps running, nothing of theirs known
+        r.step(tsnap(t, buildings=(), sight=BOTH_STARTS))
+    assert r.still_in() == [] and r.receivers() == ([4], "last_seen")
+    line = r.request(tsnap(71, buildings=(), sight=BOTH_STARTS), "chat", percent=100)
+    assert line.startswith("给1个电脑补了")
+    (spawn,) = r.sent
+    assert (spawn.player, spawn.pick, spawn.split, spawn.hall) == (4, "last_seen", 1, START4)
+    assert spawn.part == spawn.target == 2500 and spawn.record()["pick"] == "last_seen"
+    (record,) = requests(r)
+    assert record["sent"] and record["pick"] == "last_seen" and record["to"] == [4]
+    assert record["still_in"] == [] and record["out"] == [3, 4]
+    assert "nobody in: the one seen last" in r.report()["line"]
+
+
+def test_a_tie_goes_to_the_bigger_base_then_the_lower_id() -> None:
+    """Both seen last in the same step: the one we saw more buildings of; as many: the lower
+    id."""
+    r = team()
+    pylon = hall(9005, 4, (90.0, 40.0), "PYLON")
+    r.step(tsnap(50, in_sight=(H3, H4, pylon)))
+    for t in (59.5, 60):
+        r.step(tsnap(t, buildings=(), sight=BOTH_STARTS))
+    assert r.receivers() == ([4], "last_seen")
+    r2 = team()
+    r2.step(tsnap(50, in_sight=(H3, H4)))
+    for t in (59.5, 60):
+        r2.step(tsnap(t, buildings=(), sight=BOTH_STARTS))
+    assert r2.receivers() == ([3], "last_seen")
+
+
+def test_nobody_when_no_enemy_building_was_ever_seen() -> None:
+    """Its own line, not "enough": no enemy to give them to."""
+    r = team()
+    for t in (49.5, 50):
+        r.step(tsnap(t, buildings=(), sight=BOTH_STARTS))
+    assert r.still_in() == [] and r.receivers() == ([], "nobody")
+    line = r.request(tsnap(51, buildings=(), sight=BOTH_STARTS), "chat")
+    assert line == MSG.reminder("reinforce_nobody") != MSG.reminder("reinforce_enough")
+    assert r.sent == [] and r.drain() == []
+    (record,) = requests(r)
+    assert (record["reason"], record["sent"], record["line"]) == ("nobody", False, line)
+    for language in ("zh", "en"):
+        text = load_messages(race="terran", language=language).reminder("reinforce_nobody")
+        assert text and len(text) <= 60
+
+
+def test_enough_only_when_their_armies_reach_the_target() -> None:
+    r = team()
+    big = [roach(900 + i, (95.0, 95.0)) for i in range(20)]  # 2000 > 0.7 x 2500 - 400
+    r.step(tsnap(50, enemies=big))
+    assert r.request(tsnap(51), "chat") == MSG.reminder("reinforce_enough")
+    (record,) = requests(r)
+    assert (record["reason"], record["theirs"], record["target"]) == ("enough", 2000, -250)
+    assert record["to"] == [3, 4] and record["min_value"] == 400
+
+
+def test_every_request_is_recorded_with_why() -> None:
+    """Sent or refused: the reason, the line said, the armies, the target, who is in and out;
+    the refused ones in the summary too."""
+    r = team({"max_per_game": 2, "cooldown_s": 30})
+    r.request(tsnap(100, friends=allies(20)), "chat", percent=100)
+    r.request(tsnap(110), "hotkey")
+    r.request(tsnap(140), "chat")
+    r.request(tsnap(200), "chat")
+    sent, wait, again, limit = requests(r)
+    assert sent["sent"] and sent["reason"] == "sent" and sent["request"] == 1
+    assert sent["to"] == [3, 4] and sent["still_in"] == [3, 4] and sent["out"] == []
+    assert (sent["yours"], sent["allies"], sent["ours"], sent["theirs"]) == (2500, 1000, 3500, 0)
+    assert sent["target"] == 3500 and sent["percent"] == 100 and sent["source"] == "chat"
+    assert sent["value"] == round(sum(s.value for s in r.sent if s.request == 1))
+    assert sent["line"].startswith("给2个电脑")
+    assert (wait["reason"], wait["sent"], wait["source"]) == ("wait", False, "hotkey")
+    assert wait["line"] == MSG.reminder("reinforce_wait").format(seconds=20)
+    assert wait["request"] is None and wait["value"] == 0 and wait["target"] == 1750
+    assert again["sent"] and again["request"] == 2
+    assert limit["reason"] == "limit" and limit["clock"] == "3:20"
+    report = r.report()
+    assert [x["reason"] for x in report["refused"]] == ["wait", "limit"]
+    assert report["line"].endswith("; refused 2 (1:50 wait, 3:20 limit)")
+    shut = team()
+    shut.allowed = False
+    shut.request(tsnap(50), "chat")
+    (record,) = requests(shut)
+    assert record["reason"] == "not_here" and record["line"] == MSG.reminder("reinforce_not_here")
+
+
+def test_out_and_back_in_are_recorded() -> None:
+    r = team()
+    r.step(tsnap(50, in_sight=(H3, H4)))
+    for t in (59.5, 60):
+        r.step(tsnap(t, buildings=(H3,), sight=Sees(START4)))
+    r.step(tsnap(70, sight=Sees(START4), in_sight=(H4,)))
+    out, back = (record for kind, record in r.drain_log() if kind == "reinforce_enemy")
+    assert (out["player"], out["out"], out["still_in"]) == (4, True, [3])
+    assert out["why"].startswith("no building") and out["start_clear_since"] == "1:00"
+    assert (out["last_seen"], out["last_seen_type"], out["last_seen_at"]) == (
+        "0:50",
+        "NEXUS",
+        [100.0, 40.0],
+    )
+    assert (back["player"], back["out"], back["still_in"]) == (4, False, [3, 4])
+    assert back["why"] == "a building of its known" and back["building"] == "NEXUS"
+    assert back["at"] == [100.0, 40.0] and back["last_seen"] == "1:10"
+    assert r.drain_log() == []
+
+
+def test_no_question_when_nothing_could_be_sent() -> None:
+    """A won fight, but a request now would send nothing (nobody to give them to): no question
+    and no auto, a reinforce_ask_skipped record once per ask_every_s; the question once there
+    is someone again."""
+    r = team()
+    r.step(tsnap(70, buildings=(), sight=BOTH_STARTS))
+    assert r.step(tsnap(100, buildings=(), sight=BOTH_STARTS, killed=1600, lost=400)) is None
+    assert r.fight.won and r.asks == 0
+    (skipped,) = (record for kind, record in r.drain_log() if kind == "reinforce_ask_skipped")
+    assert (skipped["reason"], skipped["mode"], skipped["out"]) == ("nobody", "remind", [3, 4])
+    assert r.step(tsnap(101, buildings=(), sight=BOTH_STARTS, killed=1600, lost=400)) is None
+    assert r.drain_log() == []
+    back = tsnap(102, buildings=(H3,), in_sight=(H3,), sight=BOTH_STARTS, killed=1600, lost=400)
+    assert r.step(back) == MSG.reminder("reinforce_ask") and r.asks == 1
+    auto = team({"mode": "auto"})
+    auto.step(tsnap(70, buildings=(), sight=BOTH_STARTS))
+    assert auto.step(tsnap(100, buildings=(), sight=BOTH_STARTS, killed=1600, lost=400)) is None
+    kinds = [kind for kind, _ in auto.drain_log()]
+    assert auto.sent == [] and "reinforce_request" not in kinds
+    assert "reinforce_ask_skipped" in kinds
+
+
+def test_the_pipeline_logs_refusals_and_outs() -> None:
+    """A refused !reinforce: a reinforce_request event with its reason and line; each enemy
+    counted out: a reinforce_enemy event."""
+    g = Game(config())
+    g.copilot.reinforce.allowed = True
+    g.copilot.reinforce.set_enemies({3: (START3, "zerg"), 4: (START4, "protoss")})
+    g.add(*army(50))
+    g.extra = {"enemy_starts": (START3, START4), "enemy_buildings": (), "sight": BOTH_STARTS}
+    g.tick()
+    g.tick()  # their starts in sight two steps running: counted out
+    g.chat = ["!reinforce"]
+    g.tick()
+    (request,) = g.telemetry.of("reinforce_request")
+    assert (request["reason"], request["source"], request["sent"]) == ("nobody", "chat", False)
+    assert request["line"] == MSG.reminder("reinforce_nobody") and request["yours"] == 2500
+    assert [e["player"] for e in g.telemetry.of("reinforce_enemy")] == [3, 4]
+    assert g.telemetry.of("reinforce") == []
+    said = [text for text, _ in g.speaker.lines if text == MSG.reminder("reinforce_nobody")]
+    assert len(said) == 1
