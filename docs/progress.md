@@ -13760,3 +13760,28 @@ Steven 今晚那局（主 checkout 的 `runs/20261218-200948`）：20:34:58 胜�
 - 没有真人点“得分画面”。检查里用 API 的 RequestLeaveGame 代替，星际2 回 `launched`；点按钮以后的状态是推断的（12-17 那局点了以后存录像报 `Game not initialized`，就是不在这局里了）。真点的步骤写进了 `docs/manual-test.md`。
 - “返回游戏”以后状态应该还是 `ended`（不关），“倒回”在 API 局里会变成什么没试：如果不是 `in_game`、`in_replay`、`ended`，副驾会把星际2 关掉。
 - 只跑了胜利；失败、F10 投降、组队局没在真机上跑（走同一条路）。
+
+## 组队局补兵：没人算在时给最后看到的电脑，拒绝也记下来，刷兵点离我方的兵够远（2026-12-18；偏差 369）
+
+Steven 的 2v4（主 checkout 的 `runs/20261218-200948`，24:38 赢）：15:07 第一次分给 4 个电脑（每个 4200）；15:45、16:26、18:14（`!reinforce 200`）都只给了 6 号。22:39（loop 30441）和 23:21（loop 31376）两次 `!reinforce` 没有 `reinforce` 事件：`request` 回的是 `reinforce_enough`（“电脑的兵已经够多了，不用补”），说的话哪里都没记，看不出 `plan` 是哪一处返回空的。最可能是 `still_in()` 空了：四个电脑知道的建筑都没了、出生点也都看过是空的，可游戏又打了两分钟（有电脑在没看到的地方还有建筑）。21:32 打赢一波的提醒刚问过（`reinforce_ask`：ours 13595，theirs 3906），“兵够多”不太可能。提醒也不查补不补得出来。第一次给 3 号的刷兵点离我方的兵只有 4.9（`"nearest": 4.9`）：它唯一的基地（出生点）正是 Steven 的兵在打的地方。
+
+- **改了什么**（`copilot/reinforce.py`、`copilot/pipeline.py`、`config/messages.zh.yaml`、`config/messages.en.yaml`）：
+  - **没人算在、游戏还在：不拒绝**（`Reinforce.receivers`）。还有敌人算在时照旧平分；一个都不在时全给我方最后看到它建筑的那个电脑（`Enemy.seen_at`：它的建筑最后一次在视野里，`Snapshot.enemy_structures`，记忆里的快照不算），`pick: "last_seen"`、`split: 1`。理由：游戏没结束说明还有电脑有建筑；最后看到的是我们最后在拆的那个，最可能还剩东西（这局 3、4、5 号在 15:45 前就出局了，6 号撑到最后）。平手（同一步最后看到）：这局看到它的建筑多的那个（基地大，更可能还有没找到的），再平按玩家号小的。刷兵点照常（`place`：它知道的基地，没有就它的出生点）。
+  - **两句话分开**：`reinforce_enough` 只在看到的敌兵已经够目标时说（ratio × ours − theirs < min_value，或每份都配不出一个兵）；新的 `reinforce_nobody`（“没看到电脑的建筑，不知道补给谁” / “No Computer to reinforce: none of their buildings seen”）只在真的没有可补的敌人时说：一个都不算在，也一个电脑建筑都没看到过。
+  - **每次都记**：每个 `!reinforce`、热键、自动补兵一个 `reinforce_request` 事件，补没补都记：`sent`、`reason`（sent | not_here | limit | wait | enough | nobody）、说的话 `line`、`percent`、`yours`、`allies`、`ours`、`theirs`、`target`、`min_value`、`still_in`、`out`、`to`、`pick`、`request`、`value`。敌人被算出局或回来一个 `reinforce_enemy` 事件（`player`、`out`、`why`；出局时出生点几点看空的、最后看到它的建筑是什么、在哪、几点；回来时哪个建筑、在哪）。提醒或自动因为补不出来没问一个 `reinforce_ask_skipped`（每 `ask_every_s` 最多一个）。request 和 enemy 也进 copilot.log。摘要的 `reports.reinforce` 加 `refused`（几点、从哪、为什么、说的话），line 结尾加 “; refused 2 (22:39 nobody, ...)”；按最后看到给的那次写 “nobody in: the one seen last”。
+  - **提醒和自动只在补得出来时**：`step` 打赢一波、过了 `ask_every_s` 后先算 `outlook`（`plan` 去掉刷兵点的部分：目标、给谁、每份什么兵，不排队），补不出东西就不问也不补，记 `reinforce_ask_skipped`。`request` 和 `plan` 用同一个 `outlook`。
+  - **刷兵点**（`_place`）：它的每个基地按离我方的兵从远到近试“后面”（原来的办法：BEHIND，再往外推，碰到悬崖或推出 min_distance + BEHIND 为止），第一个离我方每个兵都至少 min_distance 的就用（`spot: "behind"`）。都太近（它的基地正在挨打）：从最远的那个往外一圈一圈找（`_away`：每圈隔 3 格，圈上每 4 格一个点，到 2 × min_distance + BEHIND），第一个有可走、离我方每个兵和我方（含盟友）的主基地都至少 min_distance 的点的圈，取离兵最远的点（`spot: "away"`）；都没有就用试过的里最远的（`spot: "closest"`）。`nearest` 现在量的是真正刷兵的点（找完可走点以后）。4.9 那次是出生点在地图角上、Steven 的兵就站在上面，往外推一步就碰到地图边。单测里一样的摆法：原来 9.8，现在 25.2。
+  - **出生点要连着两步在视野里才算看空**：第一次跑场景时，地图一亮的那一步两个电脑都被算出局、下一步又回来（出生点先进视野，那里的建筑下一步才出现在观察里），事件里就写着“0:00 出局”。现在出生点连着两步在视野里、那里没有它的建筑，才算看空。
+- **场景** `copilot scenario reinforce --matchup team`（lean 项 `reinforce_team`）加了三段，还是一局：开头先打 `!reinforce 1`（拒绝：enough）；第二次请求打出去的同一步在 3 号的主基地上放 10 个枪兵；第二次之后把地图藏起来、在 3 号出生点上空放一个医疗运输机、过一秒在我方看不到的地方给 3 号造一个虫巢（离我方的兵和建筑、各出生点至少 15，离矿和气至少 10），再杀掉 3 号别的所有东西，两个电脑都算出局，打第三次；补完再把地图打开数兵。1v1 场景加一项检查：两个 `reinforce_request`（sent、wait）。
+- **结果**：
+  - 组队：PASS，`runs/scenario-reinforce-team-20261218-210933`（本 worktree），墙钟 24.8 秒。
+    - 拒绝（0:03）：`!reinforce 1`，`reason: enough`，target −1494（1% × 3150 − 1525），说“电脑的兵已经够多了，不用补”；摘要 `refused: [0:03 enough]`。
+    - 第一次（0:03）和以前一样：每个 825，nearest 36.9 / 35.9。
+    - 枪兵在 3 号基地上（数到 10 个）：第二次（0:07）ours 3650（2650 + 1000），目标 2125，3 号得 2175（16 蟑螂、23 跳虫），刷在 (54.3, 10.7)，`spot: away`，nearest 27.6。
+    - 都出局：虫巢在 (44.5, 36.5)，离我方 20.9；杀了 3 号 84 个东西；0:11 3 号出局，`still_in` []，`receivers` [3]、`last_seen`。第三次（0:14）给 3 号 1200（9 蟑螂、12 跳虫），`pick: last_seen`、split 1，刷在 (49.3, 14.7)（`spot: away`，nearest 26.0），数到的就是这些；地图打开后看到 (44.5, 36.5) 的虫巢，3 号回来（`reinforce_enemy` 0:14）。
+    - 事件：`reinforce` 玩家 [3, 4, 3, 3]；`reinforce_request` [enough, sent, sent, sent]，最后一个 still_in []、out [3, 4]；`reinforce_enemy`：4 号 0:05 出局、3 号 0:11 出局、3 号 0:14 回来，开头没有来回。摘要 count 3，玩家 3 三份 4200，4 一份 825；索引 `reinforced: 3`。
+    - 第一次跑 FAIL，`runs/scenario-reinforce-team-20261218-210621`：枪兵那段和拒绝那段已经过了；都出局那段没过：虫巢是在藏地图的同一步造的，被看到了，而且游戏把它放在了 (62.5, 22.5)，不是要的 (54.5, 14.5)（离 4 号的矿太近）；开头两个电脑被算出局一步（见上）。改成晚一段造、离矿远，加了连着两步的规定。
+  - 1v1：PASS，`runs/scenario-reinforce-20261218-211024`，墙钟 24.0 秒，数字和以前一样（目标 1431，补 1425，9 蟑螂、21 跳虫，nearest 25.8，`spot: behind`）；`reinforce_request` [sent, wait]。
+  - `copilot suite lean --changed master --dry-run` 要整个 lean（`pipeline.py` 是核心，79 项，约 19 分钟）。跑了和偏差 368 一样的 10 项（`--only reinforce,reinforce_team,logcheck,coach,macro,restart,cocontrol,join,sim-t-tvz211,sim-p-sentryblink`）：10 项全 PASS，`runs/suite-lean-20261218-211107`，275 秒。
+- **检查**：`ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 全部 3080 个过（97 秒）。新单测 12 个：`tests/test_reinforce_team.py` 8 个（没人算在给最后看到的、平手先看建筑多再看号小、一个建筑都没看到过说 nobody、enough 只在敌兵够目标时、每次请求都记下原因和数字、出局和回来都记、补不出来不问也不自动补、pipeline 记拒绝和出局事件），`tests/test_reinforce.py` 4 个（兵站在它唯一的基地上时往外找、最远的基地太近用下一个、圈上的点不挨着我方主基地、哪都不够远用最远的）。原有的两个出局测试（`test_an_enemy_with_nothing_left_gets_nothing`、`test_out_when_its_last_building_falls_away_from_its_start`）改成出生点连着两步在视野里。
+- **没验证的**：Steven 那局两次被拒到底是哪一处返回空，日志里没有（只能推测是 `still_in()` 空了）；按新办法那局会给几号也只是推测（6 号）。“最后看到的”电脑要是其实已经输了或退出了、藏着建筑的是另一个，补的兵会刷给一个不在的玩家，星际2怎么处理没试过。新的 `reinforce_nobody` 语音没听过。副驾队友（真人队友）那条路还是只有单测。场景里的“没看到的建筑”是 debug 造的虫巢，不是电脑自己开的分矿。

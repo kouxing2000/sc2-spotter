@@ -202,6 +202,8 @@ reminders:
   reinforce_limit: "Already {count} reinforcements this game"
   reinforce_wait: "Reinforced just now; again in {seconds} seconds"
   reinforce_enough: "The Computer's army is big enough already"
+  # nobody to give them to: no Computer building ever seen (deviation 369)
+  reinforce_nobody: "No Computer to reinforce: none of their buildings seen"
   energy_ready: "Energy is full"
   # the hotkeys are said after these, slowly, one by one (Steven: say the hotkeys too)
   build_next: "Next: {name}"

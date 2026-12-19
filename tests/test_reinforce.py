@@ -279,6 +279,75 @@ def test_not_pushed_over_a_cliff() -> None:
     assert at[0] < 110
 
 
+class Corner:
+    """Pathable only within 0-106 both ways: its main in the map's corner (no room behind)."""
+
+    def __init__(self, low: float = 0.0, high: float = 106.0) -> None:
+        self.low, self.high = low, high
+
+    def is_pathable(self, p: Point) -> bool:
+        return self.low <= p[0] <= self.high and self.low <= p[1] <= self.high
+
+
+def nearest_to(at: Point, units: list[UnitView]) -> float:
+    return min(math.dist(at, u.position) for u in units)
+
+
+def test_away_when_your_army_is_on_its_only_hall() -> None:
+    """Steven's 2v4 (deviation 369): his army on player 3's only hall, its main in a corner;
+    the spot behind it was 4.9 from his army (before: 9.8 here). Now rings farther out: at
+    least min_distance from every unit, and `nearest` is the spot's."""
+    r = make()
+    on_it = army(30, at=(95.0, 96.0))
+    s = snap(on_it, 50, halls=(START,), terrain=Corner())
+    at, where, nearest, hall, how = r._place(s)
+    assert (where, hall, how) == ("main", START, "away")
+    assert nearest >= 25 and math.isclose(nearest, nearest_to(at, on_it))
+    assert math.dist(at, START) <= 2 * 25 + 5  # AWAY_REACH x min_distance + BEHIND
+    r.request(s, "chat")
+    (spawn,) = r.sent
+    assert spawn.spot == "away" and spawn.record()["spot"] == "away" and spawn.nearest >= 25
+
+
+def test_the_next_hall_when_the_farthest_is_too_close() -> None:
+    """Its farthest hall (its main, 12.5 away) has a cliff right behind it; the other one (10
+    away) has room behind: there, at least min_distance away."""
+    r = make()
+    main, other = (97.0, 100.0), (70.0, 100.0)
+    line = army(10, at=(80.0, 100.0))
+    s = snap(line, 50, halls=(main, other), starts=(main,), terrain=Walled100())
+    at, where, nearest, hall, how = r._place(s)
+    assert (hall, where, how) == (other, "base", "behind")
+    assert nearest >= 25 and at[0] < other[0]
+
+
+class Walled100:
+    """Pathable only where x <= 100."""
+
+    def is_pathable(self, p: Point) -> bool:
+        return p[0] <= 100
+
+
+def test_the_rings_keep_off_your_town_halls() -> None:
+    """A spot min_distance from your army but beside your command center is not taken."""
+    r = make()
+    on_it = army(30, at=(95.0, 96.0))
+    cc = unit(800, "COMMANDCENTER", pos=(106.0, 72.0), is_structure=True)
+    s = snap([*on_it, cc], 50, halls=(START,), terrain=Corner())
+    at, _, nearest, _, how = r._place(s)
+    assert how == "away" and nearest >= 25 and math.dist(at, cc.position) >= 25
+
+
+def test_the_closest_when_nowhere_is_far_enough() -> None:
+    """Your army everywhere it could go (a small box): the farthest spot tried, said so."""
+    r = make()
+    everywhere = army(30, at=(86.0, 86.0))
+    s = snap(everywhere, 50, halls=(START,), terrain=Corner(low=70.0))
+    at, _, nearest, _, how = r._place(s)
+    assert how == "closest" and nearest < 25
+    assert math.isclose(nearest, nearest_to(at, everywhere))
+
+
 # ---------------------------------------------------------------- the limits
 
 
