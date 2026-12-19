@@ -13718,3 +13718,45 @@ Steven 在一局 2v4（主 checkout 的 `runs/20261218-150851`）里两次打 `!
   - `copilot suite lean --changed master --dry-run` 要整个 lean（`bot.py`、`pipeline.py`、`snapshot.py` 是核心，79 项，约 19 分钟）。跑了 10 项（`--only reinforce,reinforce_team,logcheck,coach,macro,restart,cocontrol,join,sim-t-tvz211,sim-p-sentryblink`）：10 项全 PASS，`runs/suite-lean-20261218-160839`，274 秒。
 - **检查**：`ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 全部 3052 个过（118 秒，当时没有星际2在跑）。新单测 `tests/test_reinforce_team.py` 15 个（我方全部兵力、1v1 不变、没东西的敌人不补和回来、没看到过的算在、1v1 的敌人不出局、最后的建筑在别处死了也出局、盟友永远不补、各自兵种、各自基地、什么都不知道用所有敌人的基地、数请求不数份、组队里打赢一波照样问、话和摘要、pipeline 每份一个事件一条聊天、not_here 不提一对一）；`test_reinforce.py` 和它共用的放进了 `tests/fakes.py`（`reinforcer`、`marine_line`、`REINFORCE_VALUES`）。`test_only_autotest_spawns_units` 改成查 `spawn.player` 只发给敌人 id、`enemy_players` 只取我方之后的 id。
 - **没验证的**：真人组队局里没补过（场景用的是电脑盟友，Steven 2v4 里副驾队友的那条路只有单测）；场景里 4 出局是 SCV 看到的还是 debug 全图看到的没分开；电脑带着建筑退出看不出来（上面）；新的话语音念起来怎样没听过。
+## 点“得分画面”就关星际2，不再黑屏等 60 秒（2026-12-18；偏差 370）
+
+Steven 今晚那局（主 checkout 的 `runs/20261218-200948`）：20:34:58 胜利，他点了“得分画面”，星际2 黑屏，20:35:38 他自己关掉（copilot.log 的 `[copilot] SC2 was closed`）。他问：“到了得分画面就黑屏卡住了，能直接退出吗？”。API 开的星际2 没有菜单画面，点“得分画面”客户端离开这局，什么也画不出来，只能等偏差 364 的 60 秒或者手动关。12-17 的 3v3（`runs/20261217-210744`）也证明点了以后客户端已经不在这局里（存录像报 `Game not initialized.`）。
+
+**改了什么**
+- `copilot/compat.py`：
+  - `game_status(client)`：在这局自己的连接上发一个 ping（burnysc2 的 `Client.ping`，即 `RequestPing`），读回答的 `status`，按 burnysc2 的 `sc2.data.Status` 给名字（它就是 `sc2api.proto` 的 `Status`：`launched`、`init_game`、`in_game`、`in_replay`、`ended`、`quit`、`unknown`，在装的 burnysc2 里查过）。连接没了（`ConnectionAlreadyClosedError`、`OSError`）是 `"gone"`，星际2 回了错误是 `"error"`。
+  - `STILL_IN_GAME = {in_game, in_replay, ended}`：还在这局里。`ended` 是结果出来以后的胜利/失败画面，以及点“返回游戏”回去看地图；`in_replay` 留给“倒回”（API 局里没试过，可能根本没有）。别的都算离开了：API 离开以后是 `launched`（下面的真机检查和偏差 364 的检查都是）。
+  - `linger(server, seconds, client=None, every_s=0.25, ask_every_s=0.5)`：照旧每 0.25 秒看一次星际2 进程；给了 `client` 时每 0.5 秒 ping 一次。返回为什么结束（以前是 True/False）：`time`（时间到）、`closed`（星际2 关了）、`left`（他离开了这局，或者星际2 回了错误）、`lost`（连接没了而星际2 一秒后还在，或者时间到时一个 ping 一秒还没回）。
+  - 同一时间只有一个 ping，ping 不取消：burnysc2 的请求被取消时会再等一次回答，第二次取消就 `sys.exit(2)`。时间到时还有一个 ping 没回，最多再等 1 秒；还不回就 `lost`，不再发任何请求（避免两个请求同时在一个连接上收），由 `SC2Process` 退出时关连接、关星际2。所以 60 秒上限最多多 1 秒，星际2 卡死也一样。
+  - 连接没了（`gone`）：按 `sc2_still_running` 等星际2 进程最多 1 秒，进程没了是 `closed`（他关的星际2），还在是 `lost`。
+- `copilot/runner.py` 的 `Session._end`：`game.end_close_on_leave` 开着就把 `client` 交给 `linger`。
+  - `left`：打一行 `[copilot] you left the game: closing SC2`，不再发 `leave`（已经不在这局里），`quit`（错误照旧不打出来），星际2 关掉。
+  - `closed`：照旧 `forget_exited`、`[copilot] SC2 was closed`。
+  - `lost`：`forget_exited`，打一行 `[copilot] SC2 stopped answering`，不再发请求，`SC2Process` 关星际2。
+  - `time`：照旧 `60 s are up: SC2 closes`，`leave`、`quit`。
+  - 其余照 364：先存录像，摘要在等之前打出来，只等你玩的局，手动关星际2 马上结束，离开以后什么都不抛。胜利、失败、投降走同一条路：投降时客户端自己就离开了这局（推断，没在真机上投降过），第一次 ping 就看到，星际2 马上关，不再黑屏等 60 秒。
+- 配置 `game.end_close_on_leave`（`config/default.yaml`、`copilot/config.py`，默认 true；`config/changed.yaml` 算冒烟）：false 就和 364 一样，什么都不问，黑屏停到 60 秒或者手动关。
+- 别的变化：sandbox 的 `--waves`、抢回练习这种场景自己离开这局的，以前 API 离开后黑屏等 60 秒，现在第一次 ping（0.5 秒内）就关星际2，那行也是 “you left the game”。
+- 文档：`docs/usage.md`、`docs/usage.zh.md`（得分画面画不出来，点了就关）；`docs/manual-test.md` 偏差 255 那条第 3 项加一句，新加一节“点‘得分画面’直接退出”。
+
+**单测**（`tests/test_end_linger.py`，9 条变 16 条；假的 SC2Process、假的客户端，客户端的 `ping` 回 `status`）
+- 默认开着：`linger` 拿到了客户端。
+- 他点了得分画面（假客户端回 `launched`）：经过 runner，一个 ping 就结束，调用是 `on_end`、`save_replay`、`wait 60`、`quit`、关 SC2（没有 `leave`），最后一行 “you left the game: closing SC2”，Victory、没有 error、录像在、游戏锁放开。
+- 按出厂的间隔（0.25 / 0.5 秒）：0.3 秒时离开，等待在 0.3–1.0 秒之间结束（下一个 ping），两个 ping 相隔至少 0.45 秒。
+- ping 失败：星际2 回错误（`Game not initialized`）算离开；连接没了、进程随后退出算 `closed`；连接没了（`ClientConnectionResetError`）、星际2 一秒后还在算 `lost`（约 1 秒）。经过 runner 的 `lost`：不再发 `leave`、`quit`，一行 “SC2 stopped answering”，没有 error。
+- 一直 ping 着（他停在胜利画面）：星际2 关了马上 `closed`；不然时间到 `time`（0.3 秒里 4–8 个 ping）；ping 永远不回：`lost`，在 1.15–2.0 秒之间（0.2 秒加 1 秒），只发了一个 ping。
+- 关掉（`end_close_on_leave: false`）：`linger` 没拿到客户端，他离开以后照旧等到时间到，`leave`、`quit` 的错误不打出来；`linger` 不给客户端时不 ping（原来那条）。
+- `game_status` 的名字：burnysc2 的 `Status` 里有这几个名字，`ended`、`launched`、`error`、`gone` 都对。
+
+**真机检查**（窗口化，无人值守，语音和热键关；照 `copilot play` 开成 interactive，出厂配置 `end_linger_s` 60、`end_close_on_leave` true；1.5 秒 debug 杀光对面，判胜利；一次性脚本 `end_leave_check.py` 和截图在 run 文件夹里，`runs\` 不进 git，两个文件夹复制到了主 checkout 的 `runs\`；开之前查了没有 SC2 在跑、主 checkout 的 `runs\` 最近的是 20:34 那局）：
+- `runs/endleave-check-20261218-205317`：等的第 3 秒在副驾自己的连接上发一个 RequestLeaveGame 代替他的点击（和等待的 ping 共用一把锁，两个请求不会同时在连接上）。时间线（copilot.log）：20:53:39.927 胜利、录像已存（结果到录像文件 62 ms，事件 `replay` saved 0.067 秒）、“stays open 60 s”；之后每 0.53 秒左右一个 ping，都是 `ended`；20:53:42.937 发离开，星际2 过了 1.2 秒（20:53:44.149）才回答，状态 `launched`；排在后面的 ping 20:53:44.153 看到 `launched`，同一毫秒 “you left the game: closing SC2”，状态变 `quit`；20:53:44.657 星际2 进程没了（离开回答后 0.5 秒，发离开后 1.7 秒）；run 20:53:45.167 返回。result Victory，error、replay_error 都是空的，copilot.log 里没有 Traceback、KILLED、ERROR，SC2 进程没了，游戏锁放开。等的第 1 秒的截图是胜利画面和三个按钮（ping 不影响画面）；离开后 0.3 秒星际2 已经没有窗口了。这次 ping 是在锁上排着等离开回答的，所以看到得很快；平时离开到下一个 ping 最多 0.5 秒，加上星际2 回答的时间（点按钮离开时星际2 回答 ping 要多久没量过）。
+- `runs/endleave-check-20261218-205420`（不离开，一直 ping）：60 秒里 114 个 ping 都是 `ended`，等了 60.016 秒，“60 s are up: SC2 closes”，0.5 秒后星际2 进程没了；录像在，没有 error、Traceback、KILLED。
+
+**检查**
+- `ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 全部 3074 个过（114 秒，SC2PATH 指向空目录，当时没有星际2在跑）。
+- 没跑 suite：`runner.py`、`compat.py` 算核心，`--changed master` 要整个 lean；改的只在你玩的局结束后的等待里，无人值守的局不等，也就不 ping。
+
+**没验证的**
+- 没有真人点“得分画面”。检查里用 API 的 RequestLeaveGame 代替，星际2 回 `launched`；点按钮以后的状态是推断的（12-17 那局点了以后存录像报 `Game not initialized`，就是不在这局里了）。真点的步骤写进了 `docs/manual-test.md`。
+- “返回游戏”以后状态应该还是 `ended`（不关），“倒回”在 API 局里会变成什么没试：如果不是 `in_game`、`in_replay`、`ended`，副驾会把星际2 关掉。
+- 只跑了胜利；失败、F10 投降、组队局没在真机上跑（走同一条路）。

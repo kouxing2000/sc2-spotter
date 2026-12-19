@@ -27,8 +27,9 @@ which the copilot cannot follow), the game ends with one line that says so and p
 
 The end (Session._end; deviation 364): the replay is saved the moment the result comes. A game a
 person plays then has its summary printed and SC2 stays open game.end_linger_s (60 s): the
-game's own end screen, and its score screen if he goes there. Closing SC2 ends the wait at once;
-after it the game is left and SC2 quit, quietly when he has left the game already.
+game's own end screen. Closing SC2 ends the wait at once, and so does leaving the game (its
+score screen, which an API game does not draw: a black window; game.end_close_on_leave,
+deviation 370); after it the game is left and SC2 quit, quietly when he has left the game.
 """
 
 from __future__ import annotations
@@ -419,10 +420,12 @@ class Session:
     async def _end(self, server: Any, client: Any) -> None:
         """The game's end, as burnysc2's _host_game: the replay saved at once, the game left,
         SC2 quit. A person's game (bot.end_linger_s; deviation 364) has its summary printed
-        and stays open game.end_linger_s in between: SC2's own end screen, and its score screen
-        if he goes there. Steven's 3v3 (runs/20261217-210744): he clicked the score screen in
+        and stays open game.end_linger_s in between: SC2's own end screen. Steven's 3v3
+        (runs/20261217-210744): he clicked the score screen in
         the old 5 s wait, which came before the replay; the replay failed ("Game not
-        initialized") and none was kept. Closing SC2 ends the wait at once."""
+        initialized") and none was kept. Closing SC2 ends the wait at once, and so does leaving
+        the game (game.end_close_on_leave; deviation 370): an API game has no score screen,
+        SC2 showed a black window until the wait ran out (Steven's runs/20261218-200948)."""
         from sc2.protocol import ConnectionAlreadyClosedError, ProtocolError
 
         game = self.current()
@@ -443,15 +446,21 @@ class Session:
             "close it to finish sooner",
             flush=True,
         )
-        if await compat.linger(server, linger):
-            compat.forget_exited(server)
-            print("[copilot] SC2 was closed", flush=True)
+        watch = client if self.cfg.game.end_close_on_leave else None  # deviation 370
+        ended = await compat.linger(server, linger, client=watch)
+        if ended in (compat.LINGER_CLOSED, compat.LINGER_LOST):
+            compat.forget_exited(server)  # SC2Process closes the rest; nothing more is sent
+            said = {compat.LINGER_CLOSED: "SC2 was closed"}.get(ended, "SC2 stopped answering")
+            print(f"[copilot] {said}", flush=True)
             return
-        print(f"[copilot] {linger:g} s are up: SC2 closes", flush=True)
-        # he may have left the game in SC2 (its score screen): SC2 then answers "Game not
-        # initialized", or the connection is gone; nothing more to save or say
-        with suppress(ProtocolError, OSError):
-            await client.leave()
+        if ended == compat.LINGER_LEFT:  # out of the game already: no leave
+            print("[copilot] you left the game: closing SC2", flush=True)
+        else:
+            print(f"[copilot] {linger:g} s are up: SC2 closes", flush=True)
+            # he may have left the game in SC2 (its score screen) with the watch off: SC2
+            # then answers "Game not initialized", or the connection is gone; nothing to say
+            with suppress(ProtocolError, OSError):
+                await client.leave()
         with suppress(ProtocolError, OSError):
             await client.quit()
 

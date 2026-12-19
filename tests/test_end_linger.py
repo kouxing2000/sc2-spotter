@@ -3,8 +3,10 @@ comes, then a game you play stays open game.end_linger_s (60 s), its summary pri
 the game is left and SC2 quit (Steven 2026-12-13, deviation 255; 2026-12-17, deviation 364: "游戏
 结束是不是可以停在得分画面啊不要急于结束啊", after his 3v3 runs/20261217-210744 lost its replay:
 he clicked the score screen in the old 5 s wait, which came before the replay). He may leave the
-game in SC2 during the wait (score screen) or close SC2 (the wait ends at once). No SC2:
-SC2Process, the game's creation and burnysc2's game loop are faked; the wait is compat.linger."""
+game in SC2 during the wait (score screen) or close SC2: either ends the wait at once (leaving
+since 2026-12-18, deviation 370: an API game has no score screen, SC2's window went black; SC2 is
+pinged every 0.5 s, game.end_close_on_leave). No SC2: SC2Process, the game's creation and
+burnysc2's game loop are faked; the wait is compat.linger."""
 
 from __future__ import annotations
 
@@ -18,8 +20,8 @@ from typing import Any
 import pytest
 from aiohttp import ClientConnectionResetError
 from fakes import config
-from sc2.data import Result
-from sc2.protocol import ProtocolError
+from sc2.data import Result, Status
+from sc2.protocol import ConnectionAlreadyClosedError, ProtocolError
 
 from copilot import compat, runner
 from copilot.bot import CopilotBot
@@ -70,17 +72,29 @@ class FakeClient:
         if self.sc2.left_in_sc2:
             raise ClientConnectionResetError("Cannot write to closing transport")
 
+    async def ping(self) -> Any:
+        """The end's wait asks SC2 whether he is still in the game (deviation 370)."""
+        self.sc2.pings += 1
+        if self.sc2.ping_error is not None:
+            raise self.sc2.ping_error
+        return SimpleNamespace(status=self.sc2.status.value)
+
 
 class FakeSC2:
     """One game that ends with SC2's result (Victory). `linger`: what happens in the wait
-    ("wait": the time runs out; "leave": he clicks the score screen, then the time runs out);
-    None: compat.linger itself runs, on `popen` (he closes SC2 when it exits)."""
+    ("wait": the time runs out; "leave": he clicks the score screen unseen, then the time runs
+    out); None: compat.linger itself runs, on `popen` (he closes SC2 when it exits) and the
+    client's ping (`status`: SC2's status; `ping_error` raised)."""
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch, linger: str | None = "wait") -> None:
         self.how = linger
         self.calls: list[str] = []
         self.save_error: Exception | None = None
         self.left_in_sc2 = False
+        self.status = Status.ended  # the game's result in: its end screen
+        self.ping_error: Exception | None = None
+        self.pings = 0
+        self.watched: list[Any] = []  # the client each wait was given (None: not watched)
         self.popen = FakePopen()
         self.server = SimpleNamespace(_process=SimpleNamespace(_process=self.popen))
         self.bots: list[CopilotBot] = []
@@ -107,17 +121,18 @@ class FakeSC2:
 
         real_linger = compat.linger
 
-        async def linger(server: Any, seconds: float, every_s: float = 0.25) -> bool:
+        async def linger(server: Any, seconds: float, client: Any = None, **_: Any) -> str:
             fake.calls.append(f"wait {seconds:g}")
+            fake.watched.append(client)
             run_dir = fake.bots[-1].telemetry.path.parent  # type: ignore[attr-defined]
             summary = run_dir / "summary.json"
             if summary.is_file():
                 fake.summary_at_wait = json.loads(summary.read_text(encoding="utf-8"))
             fake.replay_at_wait = (run_dir / runner.REPLAY_NAME).is_file()
             if fake.how is None:
-                return await real_linger(server, seconds, every_s=0.01)
+                return await real_linger(server, seconds, client, every_s=0.01, ask_every_s=0.01)
             fake.left_in_sc2 = fake.how == "leave"
-            return False
+            return compat.LINGER_TIME
 
         monkeypatch.setattr("sc2.sc2process.SC2Process", Process)
         monkeypatch.setattr(compat, "create_game", create_game)
@@ -176,6 +191,8 @@ def test_the_replay_first_then_the_summary_then_60_s_then_sc2_closes(
     sc2 = FakeSC2(monkeypatch)
     outcome = play(monkeypatch, tmp_path, sc2)
     assert sc2.calls == ["on_end", "save_replay", "wait 60", "leave", "quit", "sc2 closed"]
+    assert config().game.end_close_on_leave is True
+    assert len(sc2.watched) == 1 and sc2.watched[0] is not None  # SC2 asked in the wait
     assert sc2.replay_at_wait is True
     assert sc2.summary_at_wait is not None and sc2.summary_at_wait["result"] == "Victory"
     assert outcome.result == "Victory" and outcome.error is None
@@ -219,16 +236,18 @@ def test_a_failed_replay_still_leaves_and_quits(
         assert ("Victory: no replay; SC2 stays open 60 s" in out) is interactive
 
 
-def test_he_leaves_the_game_during_the_wait(
+def test_he_leaves_the_game_unwatched(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     private_game_lock: Path,
 ) -> None:
-    """He clicks the score screen (or returns to the game and leaves): SC2 stays open until the
-    time is up; leaving then fails ("Game not initialized") and so may the quit, quietly."""
+    """game.end_close_on_leave false (deviation 364's behavior): he clicks the score screen,
+    SC2 stays open (a black window) until the time is up, nothing asked; leaving then fails
+    ("Game not initialized") and so may the quit, quietly."""
     sc2 = FakeSC2(monkeypatch, linger="leave")
-    outcome = play(monkeypatch, tmp_path, sc2)
+    outcome = play(monkeypatch, tmp_path, sc2, {"end_close_on_leave": False})
+    assert sc2.watched == [None]
     assert sc2.calls == ["on_end", "save_replay", "wait 60", "leave", "quit", "sc2 closed"]
     assert outcome.result == "Victory" and outcome.error is None
     assert summary_of(outcome)["error"] is None
@@ -254,6 +273,7 @@ def test_closing_sc2_ends_the_wait_and_the_run(
     outcome = play(monkeypatch, tmp_path, sc2)
     assert time.perf_counter() - began < 10  # not the 60 s
     assert sc2.calls == ["on_end", "save_replay", "wait 60", "sc2 closed"]
+    assert sc2.pings == 0  # SC2 gone before anything was asked
     assert sc2.server._process._process is None  # compat.forget_exited
     assert outcome.result == "Victory" and outcome.error is None
     assert summary_of(outcome)["error"] is None
@@ -262,25 +282,155 @@ def test_closing_sc2_ends_the_wait_and_the_run(
     assert not private_game_lock.exists()
 
 
+def test_he_leaves_the_game_and_sc2_closes_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    private_game_lock: Path,
+) -> None:
+    """He clicks the score screen (SC2: launched, out of the game; Steven's runs/20261218-200948
+    sat on a black window until he closed SC2): the wait ends at the next ping, no leave (he
+    left), SC2 quit; the result and the replay as at the end, no error, the lock released."""
+    sc2 = FakeSC2(monkeypatch, linger=None)
+    sc2.status = Status.launched
+    began = time.perf_counter()
+    outcome = play(monkeypatch, tmp_path, sc2)
+    assert time.perf_counter() - began < 10  # not the 60 s
+    assert sc2.calls == ["on_end", "save_replay", "wait 60", "quit", "sc2 closed"]
+    assert sc2.pings == 1
+    assert outcome.result == "Victory" and outcome.error is None
+    assert summary_of(outcome)["error"] is None
+    assert (outcome.run_dir / runner.REPLAY_NAME).is_file()
+    captured = capsys.readouterr()
+    assert captured.out.rstrip().endswith("[copilot] you left the game: closing SC2")
+    assert "s are up" not in captured.out and "Traceback" not in captured.out + captured.err
+    assert not private_game_lock.exists()
+
+
+def test_a_connection_gone_with_sc2_running_sends_nothing_more(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    private_game_lock: Path,
+) -> None:
+    """The ping finds the connection closed and SC2 still runs a second later: the wait ends,
+    nothing more is sent (SC2Process closes SC2), one line, no error."""
+    sc2 = FakeSC2(monkeypatch, linger=None)
+    sc2.ping_error = ConnectionAlreadyClosedError("Connection already closed.")
+    outcome = play(monkeypatch, tmp_path, sc2)
+    assert sc2.calls == ["on_end", "save_replay", "wait 60", "sc2 closed"]
+    assert outcome.result == "Victory" and outcome.error is None
+    captured = capsys.readouterr()
+    assert captured.out.rstrip().endswith("[copilot] SC2 stopped answering")
+    assert "Traceback" not in captured.out + captured.err
+    assert not private_game_lock.exists()
+
+
+def server_of(process: Any) -> Any:
+    return SimpleNamespace(_process=SimpleNamespace(_process=process))
+
+
+class Pinger:
+    """The game's connection in the end's wait: SC2 answers `ended` (its end screen) until
+    `left_after_s` (then `launched`: he left the game), raises `error`, or never answers
+    (`hang`). `pings`: when each came, seconds after the start."""
+
+    def __init__(
+        self, left_after_s: float | None = None, error: Exception | None = None, hang: bool = False
+    ) -> None:
+        self.left_after_s = left_after_s
+        self.error = error
+        self.hang = hang
+        self.began = time.monotonic()
+        self.pings: list[float] = []
+
+    async def ping(self) -> Any:
+        now = time.monotonic() - self.began
+        self.pings.append(now)
+        if self.hang:
+            await asyncio.Event().wait()
+        if self.error is not None:
+            raise self.error
+        left = self.left_after_s is not None and now >= self.left_after_s
+        return SimpleNamespace(status=(Status.launched if left else Status.ended).value)
+
+
+def lingered(s: Any, seconds: float, client: Any = None, **kw: float) -> tuple[str, float]:
+    if isinstance(client, Pinger):
+        client.began = time.monotonic()
+    began = time.perf_counter()
+    ended = asyncio.run(compat.linger(s, seconds, client, **kw))
+    return ended, time.perf_counter() - began
+
+
 def test_linger_waits_and_ends_when_sc2_closes() -> None:
-    """compat.linger: the whole time while SC2 runs; at once (the next poll) when it closes; no
-    process (none to watch): the whole time."""
-
-    def server(process: Any) -> Any:
-        return SimpleNamespace(_process=SimpleNamespace(_process=process))
-
-    def timed(s: Any, seconds: float) -> tuple[bool, float]:
-        began = time.perf_counter()
-        closed = asyncio.run(compat.linger(s, seconds, every_s=0.01))
-        return closed, time.perf_counter() - began
-
-    closed, took = timed(server(FakePopen()), 0.1)
-    assert closed is False and 0.09 <= took < 1.0
+    """compat.linger, nothing asked (game.end_close_on_leave false): the whole time while SC2
+    runs; at once (the next poll) when it closes; no process (none to watch): the whole time."""
+    ended, took = lingered(server_of(FakePopen()), 0.1, every_s=0.01)
+    assert ended == compat.LINGER_TIME and 0.09 <= took < 1.0
     closing = FakePopen(exit_after=3)
-    closed, took = timed(server(closing), 5.0)
-    assert closed is True and took < 1.0 and closing.polls == 4
-    closed, took = timed(SimpleNamespace(), 0.05)
-    assert closed is False and took >= 0.04
+    ended, took = lingered(server_of(closing), 5.0, every_s=0.01)
+    assert ended == compat.LINGER_CLOSED and took < 1.0 and closing.polls == 4
+    ended, took = lingered(SimpleNamespace(), 0.05, every_s=0.01)
+    assert ended == compat.LINGER_TIME and took >= 0.04
+
+
+def test_linger_ends_within_half_a_second_of_leaving() -> None:
+    """The shipped intervals (SC2 polled every 0.25 s, pinged every 0.5 s): he leaves 0.3 s in,
+    the wait ends at the next ping, at most about half a second later; one ping at a time."""
+    pinger = Pinger(left_after_s=0.3)
+    ended, took = lingered(server_of(FakePopen()), 60.0, pinger)
+    assert ended == compat.LINGER_LEFT
+    assert 0.3 <= took < 0.3 + 0.5 + 0.2
+    assert len(pinger.pings) == 2 and pinger.pings[1] - pinger.pings[0] >= 0.45
+
+
+def test_linger_a_failed_ping_counts_as_left_or_closed() -> None:
+    """SC2 answers the ping with an error ("Game not initialized"): left. The connection is
+    gone: SC2 closed when its process goes within a second, else the connection lost."""
+    error = ProtocolError(NOT_INITIALIZED)
+    ended, took = lingered(server_of(FakePopen()), 60.0, Pinger(error=error), every_s=0.01)
+    assert ended == compat.LINGER_LEFT and took < 1.0
+    gone = ConnectionAlreadyClosedError("Connection already closed.")
+    closing = FakePopen(exit_after=2)
+    ended, took = lingered(server_of(closing), 60.0, Pinger(error=gone), every_s=0.01)
+    assert ended == compat.LINGER_CLOSED and took < 1.0
+    reset = ClientConnectionResetError("Cannot write to closing transport")
+    ended, took = lingered(server_of(FakePopen()), 60.0, Pinger(error=reset), every_s=0.01)
+    assert ended == compat.LINGER_LOST and 0.9 <= took < 3.0  # SC2 still runs a second later
+
+
+def test_linger_closing_sc2_still_ends_it_and_the_cap_holds() -> None:
+    """Pinged all along (he stays on the end screen): SC2 closed ends it at once; else the
+    time runs out as before; a ping SC2 never answers holds the end at most a second more
+    (LINGER_LOST, nothing more sent), and no second ping goes out meanwhile."""
+    closing = FakePopen(exit_after=5)
+    pinger = Pinger()
+    ended, took = lingered(server_of(closing), 60.0, pinger, every_s=0.01, ask_every_s=0.01)
+    assert ended == compat.LINGER_CLOSED and took < 1.0 and pinger.pings
+    pinger = Pinger()
+    ended, took = lingered(server_of(FakePopen()), 0.3, pinger, every_s=0.01, ask_every_s=0.05)
+    assert ended == compat.LINGER_TIME and 0.29 <= took < 1.0
+    assert 4 <= len(pinger.pings) <= 8
+    hung = Pinger(hang=True)
+    ended, took = lingered(server_of(FakePopen()), 0.2, hung, every_s=0.01, ask_every_s=0.01)
+    assert ended == compat.LINGER_LOST and 1.15 <= took < 2.0 and len(hung.pings) == 1
+
+
+def test_game_status_names() -> None:
+    """burnysc2's Status names (sc2api.proto): the end screen and the game are still in it;
+    launched (the score screen) is not; errors are "error" or "gone"."""
+    assert {"in_game", "in_replay", "ended", "launched"} <= {s.name for s in Status}
+    assert {"in_game", "in_replay", "ended"} == compat.STILL_IN_GAME
+
+    def status(client: Any) -> str:
+        return asyncio.run(compat.game_status(client))
+
+    assert status(Pinger()) == "ended"
+    assert status(Pinger(left_after_s=0.0)) == "launched"
+    assert status(Pinger(error=ProtocolError(NOT_INITIALIZED))) == "error"
+    assert status(Pinger(error=ConnectionAlreadyClosedError("closed"))) == "gone"
+    assert status(Pinger(error=ConnectionResetError())) == "gone"
 
 
 def test_forget_exited_only_when_sc2_is_gone() -> None:

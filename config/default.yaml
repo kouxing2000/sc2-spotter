@@ -51,6 +51,12 @@ game:
   # Unattended games (autotest, scenario, simtest, suite, spike) never wait. Deviations 255, 364
   # (Steven 2026-12-17: "游戏结束是不是可以停在得分画面啊不要急于结束啊"; 5 s before).
   end_linger_s: 60.0
+  # In that wait the copilot asks SC2 every half second whether you are still in the game. Once
+  # you have left it (the score screen button: a game the copilot starts has no score screen,
+  # StarCraft II shows a black window), it closes StarCraft II at once. false: the black window
+  # stays until the wait runs out or you close StarCraft II. Deviation 370 (Steven 2026-12-18:
+  # "到了得分画面就黑屏卡住了，能直接退出吗？").
+  end_close_on_leave: true
   # Windows' QuickEdit in the console window a copilot command runs in (deviation 367): a click
   # in the window starts selecting text, and while text is selected Windows holds every line the
   # copilot prints, and the copilot with it (2026-12-18: `copilot play` froze before SC2
