@@ -25,6 +25,10 @@ same attributes):
                            Client's state of the last game reset (_game_result, _debug_*)
   sc2_still_running        SC2Process._process (a Popen) after the connection closed: SC2's
                            menu Restart, or SC2 gone
+  ask_sc2, check_game      Client._execute (an empty query, the observation, the game info) and
+                           Client.ping in the end's wait (deviations 370, 371)
+  close_sc2, forget_exited SC2Process._process: SC2 terminated, or closed by the player, in the
+                           end's wait; burnysc2's kill switch then leaves it alone
 
 The unit protos (`unit._proto`) are read in several modules; they are not wrapped here.
 
@@ -68,8 +72,10 @@ usual (Client.observation sets `_game_result`) and the game ends with SC2's resu
 from __future__ import annotations
 
 import functools
+import time
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
@@ -402,34 +408,139 @@ async def sc2_still_running(server: Any, wait_s: float = 2.0, every_s: float = 0
 
 # SC2's status (burnysc2's sc2.data.Status, sc2api.proto's names) while the player is still in
 # the game after its result: ended (its end screen, or back in the game with 返回游戏), in_game,
-# in_replay (倒回, if SC2 offers it in an API game: not seen). Any other (launched: he has left
-# the game, its score screen, which an API game does not draw) ends the end's wait (deviation 370).
+# in_replay (倒回, if SC2 offers it in an API game: not seen). Any other (launched: the game left
+# through the API, deviation 370's stand-in for the score screen) ends the end's wait.
 STILL_IN_GAME = frozenset({"in_game", "in_replay", "ended"})
+
+# One check of the end's wait (deviation 371): these requests, one after another on the game's
+# connection. Deviation 370 sent the ping alone, but after Steven's real click on the score
+# screen SC2 went on answering it `ended` (runs/endleave-check-20261218-210433) while a request
+# after it got no answer (runs/endleave-check-20261218-212242: the observation, until the
+# connection was closed 56 s later).
+CHECK_REQUESTS = ("ping", "query", "observation", "game_info")
+# A check not finished in this time: the player has left the game (game.end_check_within_s).
+# Before the click SC2 answered every request within 16 ms (one tick of Windows' clock), a whole
+# check within about 50 ms: 1.5 s is 30 times that, room for SC2 drawing a few frames a second;
+# with a check every 0.5 s the wait ends at most 2 s after SC2 stops answering.
+CHECK_WITHIN_S = 1.5
+# the empty query's answer once the game has its result, every check while he is still in it
+# (sc2api: "Not supported if game has already ended"; burnysc2's is_game_over_error): matched
+# loosely, for the query alone
+QUERY_ENDED = "already ended"
 
 # why the end's wait (linger) ended
 LINGER_TIME = "time"  # its seconds ran out
 LINGER_CLOSED = "closed"  # SC2 was closed
-LINGER_LEFT = "left"  # the player left the game (the score screen) or SC2 answered an error
-LINGER_LOST = "lost"  # the connection is gone, or SC2 gave no answer, while SC2 still runs
+LINGER_LEFT = "left"  # the player left the game: SC2 said so (a status, an error answer)
+# the player left the game: a check got no answer within CHECK_WITHIN_S (the score screen,
+# deviation 371); its request is still out, so nothing more may be sent on the connection
+LINGER_UNANSWERED = "unanswered"
+LINGER_LOST = "lost"  # the connection is gone while SC2 still runs
 
 
-async def game_status(client: Any) -> str:
-    """One ping on the game's connection after its result (deviation 370): SC2's status name
-    (STILL_IN_GAME), "error" when SC2 answered with an error, "gone" when the connection is
-    gone (SC2 closing or crashed)."""
+@dataclass
+class GameCheck:
+    """One check of the end's wait (check_game): when it began and finished, the request out now,
+    every answer (request, "ok" / "error" / "gone", SC2's status or error, seconds) and the
+    verdict: "in" (still in the game), "left", or "gone" (the connection closed), and what said
+    so."""
+
+    began: float = field(default_factory=time.monotonic)
+    finished: float | None = None
+    asking: str | None = None
+    answers: list[tuple[str, str, str, float]] = field(default_factory=list)
+    verdict: str = "in"
+    said: str = ""
+
+
+async def ask_sc2(client: Any, request: str) -> tuple[str, str]:
+    """One request of a check (CHECK_REQUESTS) on the game's connection: ("ok", SC2's status
+    name), ("error", SC2's error answer) or ("gone", why: the connection closed; SC2 closing or
+    crashed). Nothing raises: anything else unexpected is an "error"."""
+    from s2clientprotocol import query_pb2
+    from s2clientprotocol import sc2api_pb2 as sc_pb
     from sc2.data import Status
     from sc2.protocol import ConnectionAlreadyClosedError, ProtocolError
 
     try:
-        answer = await client.ping()
-    except (ConnectionAlreadyClosedError, OSError):
-        return "gone"
-    except ProtocolError:
-        return "error"
+        if request == "ping":
+            answer = await client.ping()
+        elif request == "query":
+            answer = await client._execute(query=query_pb2.RequestQuery())
+        elif request == "observation":
+            answer = await client._execute(observation=sc_pb.RequestObservation())
+        else:
+            answer = await client._execute(game_info=sc_pb.RequestGameInfo())
+    except (ConnectionAlreadyClosedError, OSError) as e:
+        return "gone", f"{type(e).__name__}: {e}"
+    except ProtocolError as e:
+        return "error", str(e)
+    except Exception as e:  # the end's wait raises nothing
+        return "error", f"{type(e).__name__}: {e}"
     try:
-        return str(Status(answer.status).name)
+        return "ok", str(Status(answer.status).name)
     except ValueError:
-        return "unknown"
+        return "ok", "unknown"
+
+
+async def check_game(client: Any, check: GameCheck) -> None:
+    """One check of the end's wait: CHECK_REQUESTS one at a time (never two out on the
+    connection, never cancelled: burnysc2 waits for a cancelled request's answer, and exits on a
+    second cancel), each answer into `check`. It stops at the first that says he has left (a
+    status not in STILL_IN_GAME; an error answer, but the query's QUERY_ENDED) or that the
+    connection is gone."""
+    try:
+        for request in CHECK_REQUESTS:
+            check.asking = request
+            began = time.monotonic()
+            kind, text = await ask_sc2(client, request)
+            check.answers.append((request, kind, text, round(time.monotonic() - began, 3)))
+            check.asking = None
+            if kind == "gone":
+                check.verdict, check.said = "gone", f"{request}: {text}"
+            elif kind == "error" and not (request == "query" and QUERY_ENDED in text.lower()):
+                check.verdict, check.said = "left", f"{request} answered an error: {text}"
+            elif kind == "ok" and text not in STILL_IN_GAME:
+                check.verdict, check.said = "left", f"{request}: status {text}"
+            if check.verdict != "in":
+                return
+    finally:
+        check.finished = time.monotonic()
+
+
+@dataclass
+class Lingered:
+    """How the end's wait (linger) ended: why (LINGER_*), after how many seconds, the checks SC2
+    answered in full and the slowest of them, what said he left or that the connection went,
+    the last check's answers, and with LINGER_UNANSWERED the request SC2 never answered and when
+    its check began (seconds into the wait). Into the run's copilot.log (deviation 371)."""
+
+    why: str
+    seconds: float = 0.0
+    checks: int = 0
+    slowest_s: float = 0.0
+    said: str = ""
+    unanswered: str | None = None
+    asked_at_s: float | None = None
+    answers: list[tuple[str, str, str, float]] = field(default_factory=list)
+
+    def text(self) -> str:
+        """One line, as "unanswered after 12.03 s: no answer to observation in 1.50 s, its
+        check began at 10.52 s (ping ended 0.000 s, query error ['Not supported if game has
+        already ended'] 0.016 s); 21 checks answered, the slowest 0.031 s"."""
+        line = f"{self.why} after {self.seconds:.2f} s"
+        if self.unanswered is not None and self.asked_at_s is not None:
+            waited = self.seconds - self.asked_at_s
+            line += f": no answer to {self.unanswered} in {waited:.2f} s, its check began at "
+            line += f"{self.asked_at_s:.2f} s"
+        elif self.said:
+            line += f": {self.said}"
+        if self.answers:
+            told = (
+                f"{r} {t if k == 'ok' else f'{k} {t}'} {s:.3f} s" for r, k, t, s in self.answers
+            )
+            line += f" ({', '.join(told)})"
+        return f"{line}; {self.checks} checks answered, the slowest {self.slowest_s:.3f} s"
 
 
 async def linger(
@@ -438,49 +549,92 @@ async def linger(
     client: Any = None,
     every_s: float = 0.25,
     ask_every_s: float = 0.5,
-) -> str:
+    within_s: float = CHECK_WITHIN_S,
+) -> Lingered:
     """SC2 left open `seconds` after a person's game, its replay saved (the game's own end
     screen; deviation 364). SC2's process is polled every `every_s`: closed, the wait ends at
-    once (LINGER_CLOSED). With `client` (game.end_close_on_leave; deviation 370) SC2 is also
-    pinged on the game's connection every `ask_every_s`: once the player has left the game
-    (he clicked the score screen: an API game has no menu screens, SC2's window goes black)
-    it ends at once too (LINGER_LEFT). Otherwise LINGER_TIME. One ping at a time, never
-    cancelled (burnysc2 waits for a cancelled request's answer): one still out when the time
-    runs out has a second more, then LINGER_LOST (nothing more is sent; SC2Process closes
-    the connection and SC2)."""
+    once (LINGER_CLOSED). With `client` (game.end_close_on_leave; deviations 370, 371) SC2 is
+    also checked on the game's connection every `ask_every_s` (check_game: a ping, the empty
+    query, the observation, the game info): once the player has left the game (he clicked the
+    score screen: an API game has no menu screens, SC2's window goes black) it ends at once
+    too: LINGER_LEFT when SC2 said so, LINGER_UNANSWERED when a check has not finished within
+    `within_s` (after the real click SC2 answers the ping, never the observation). Otherwise
+    LINGER_TIME; a check still out when the time runs out has the rest of its `within_s`. One
+    check at a time, never cancelled; after LINGER_UNANSWERED nothing more is sent (close_sc2).
+    The connection gone: LINGER_CLOSED when SC2's process goes within a second, else
+    LINGER_LOST."""
     import asyncio
-    import time
 
     process = sc2_process(server)
-    end = time.monotonic() + seconds
-    asking: asyncio.Task[str] | None = None
-    next_ask = time.monotonic()
+    start = time.monotonic()
+    end = start + seconds
+    check: GameCheck | None = None
+    checking: asyncio.Task[None] | None = None
+    next_ask = start
+    checks, slowest = 0, 0.0
+
+    def ended(why: str, **seen: Any) -> Lingered:
+        took = round(time.monotonic() - start, 3)
+        return Lingered(why, took, checks, round(slowest, 3), **seen)
+
     while True:
         if process is not None and process.poll() is not None:
-            return LINGER_CLOSED
-        if asking is not None and asking.done():
-            status, asking = asking.result(), None
-            if status == "gone":  # SC2 closing (its process goes), or the connection alone
-                running = await sc2_still_running(server, wait_s=1.0, every_s=every_s)
-                return LINGER_LOST if running else LINGER_CLOSED
-            if status not in STILL_IN_GAME:
-                return LINGER_LEFT
+            return ended(LINGER_CLOSED)
         now = time.monotonic()
+        if check is not None and checking is not None:
+            seen = {"said": check.said, "answers": check.answers}
+            if checking.done():
+                if check.verdict == "gone":  # SC2 closing (its process goes), or the connection
+                    running = await sc2_still_running(server, wait_s=1.0, every_s=every_s)
+                    return ended(LINGER_LOST if running else LINGER_CLOSED, **seen)
+                if check.verdict == "left":
+                    return ended(LINGER_LEFT, **seen)
+                checks += 1
+                slowest = max(slowest, (check.finished or now) - check.began)
+                check = checking = None
+            elif now - check.began >= within_s:
+                out = check.asking or "none (between requests)"
+                began = round(check.began - start, 3)
+                return ended(LINGER_UNANSWERED, unanswered=out, asked_at_s=began, **seen)
         if now >= end:
-            if asking is None:
-                return LINGER_TIME
-            await asyncio.wait({asking}, timeout=1.0)  # its answer, then judged as any
-            if not asking.done():
-                return LINGER_LOST
-            continue
-        if client is not None and asking is None and now >= next_ask:
-            asking = asyncio.create_task(game_status(client))
+            if checking is None or check is None:
+                return ended(LINGER_TIME)
+            await asyncio.wait({checking}, timeout=max(0.0, check.began + within_s - now))
+            continue  # its answers judged as any, or unanswered
+        if client is not None and check is None and now >= next_ask:
+            check = GameCheck()
+            checking = asyncio.create_task(check_game(client, check))
             next_ask = now + ask_every_s
         pause = min(every_s, end - now)
-        if asking is None:
+        if checking is None or check is None:
             await asyncio.sleep(pause)
-        else:
-            await asyncio.wait({asking}, timeout=pause)  # its answer as soon as it comes
+        else:  # its answer as soon as it comes, its time up at the latest
+            pause = min(pause, max(0.0, check.began + within_s - now))
+            await asyncio.wait({checking}, timeout=pause)
+
+
+async def close_sc2(server: Any, wait_s: float = 2.0, every_s: float = 0.05) -> bool:
+    """SC2 ended now, after LINGER_UNANSWERED (deviation 371): a request is still out on the
+    game's connection, so nothing more is sent (no quit), and closing the connection first
+    would wait for SC2's own close frame. Its process is terminated, as burnysc2's kill switch
+    does; True once it has gone (forgotten, so the kill switch logs no `KILLED`; SC2Process
+    still closes the connection, which ends the request still out, the temporary folder and
+    the port). False when it still runs `wait_s` later: the kill switch tries again."""
+    import asyncio
+
+    process = sc2_process(server)
+    if process is None:
+        return True
+    with suppress(OSError):  # gone already
+        process.terminate()
+    waited = 0.0
+    while process.poll() is None:
+        if waited >= wait_s:
+            return False
+        await asyncio.sleep(every_s)
+        waited += every_s
+    forget_exited(server)
+    return True
 
 
 def forget_exited(server: Any) -> None:

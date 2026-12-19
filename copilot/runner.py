@@ -29,7 +29,7 @@ The end (Session._end; deviation 364): the replay is saved the moment the result
 person plays then has its summary printed and SC2 stays open game.end_linger_s (60 s): the
 game's own end screen. Closing SC2 ends the wait at once, and so does leaving the game (its
 score screen, which an API game does not draw: a black window; game.end_close_on_leave,
-deviation 370); after it the game is left and SC2 quit, quietly when he has left the game.
+deviations 370, 371); after it the game is left and SC2 quit, quietly when he has left the game.
 """
 
 from __future__ import annotations
@@ -425,7 +425,10 @@ class Session:
         the old 5 s wait, which came before the replay; the replay failed ("Game not
         initialized") and none was kept. Closing SC2 ends the wait at once, and so does leaving
         the game (game.end_close_on_leave; deviation 370): an API game has no score screen,
-        SC2 showed a black window until the wait ran out (Steven's runs/20261218-200948)."""
+        SC2 showed a black window until the wait ran out (Steven's runs/20261218-200948).
+        After the real click SC2 answers a ping but not the observation (deviation 371): the
+        wait ends unanswered, nothing more is sent, SC2 is terminated. How the wait ended
+        (which request went unanswered) goes into copilot.log."""
         from sc2.protocol import ConnectionAlreadyClosedError, ProtocolError
 
         game = self.current()
@@ -446,8 +449,16 @@ class Session:
             "close it to finish sooner",
             flush=True,
         )
-        watch = client if self.cfg.game.end_close_on_leave else None  # deviation 370
-        ended = await compat.linger(server, linger, client=watch)
+        game_cfg = self.cfg.game
+        watch = client if game_cfg.end_close_on_leave else None  # deviations 370, 371
+        within = game_cfg.end_check_within_s
+        lingered = await compat.linger(server, linger, client=watch, within_s=within)
+        RUN_LOG.note(f"end wait: {lingered.text()}")  # the next real click: what SC2 did
+        ended = lingered.why
+        if ended == compat.LINGER_UNANSWERED:  # out of the game, a request still out
+            print("[copilot] you left the game: closing SC2", flush=True)
+            await compat.close_sc2(server)  # nothing more is sent; SC2Process closes the rest
+            return
         if ended in (compat.LINGER_CLOSED, compat.LINGER_LOST):
             compat.forget_exited(server)  # SC2Process closes the rest; nothing more is sent
             said = {compat.LINGER_CLOSED: "SC2 was closed"}.get(ended, "SC2 stopped answering")
