@@ -446,7 +446,7 @@ OLD_RUN = f"{DAY9}-100000"  # a time on it
 WEEK_T = stamp(NOW - 3 * DAY)  # under the 7 days
 
 
-def docs(checkout: Path, text: str = "", name: str = "progress.md") -> Path:
+def docs(checkout: Path, text: str = "", name: str = "notes.md") -> Path:
     """The checkout's docs/ (without one, nothing goes whole)."""
     path = checkout / "docs" / name
     path.parent.mkdir(parents=True, exist_ok=True)

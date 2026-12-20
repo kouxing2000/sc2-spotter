@@ -20,7 +20,7 @@ cross-checked against a second source; the local game is 5.0.17, which brought 1
 | `zvzstd` | zerg (default) | SortOf: 15 hatch 17 pool 17 gas, bane nest, roach warren ~3:31, roach ravager |
 | `zvzmuta` | zerg | fast Lair ~2:33, roach warren and spire, 6 roaches 5 mutas, third ~5:03 |
 
-For team games (Steven, 2026-11-25: "when 2 v 2, and small map, should avoid create new base"):
+For team games:
 
 | key | vs | what |
 | --- | --- | --- |
@@ -34,9 +34,7 @@ Examples (the first set, kept):
 | `roach` | protoss, random | 16 hatch 18 gas 17 pool, third base, roach ravager |
 | `pool` | zerg, random | 17 pool 17 hatch 17 gas, ling bane into roach |
 
-More strategies and unit practice (2026-12-04; Steven: "我发现我们的战术种类还是有点过于少啊。你能在网上
-再查查，能不能多加几种战术在里面？或者突出某一些兵种，或者某些兵种的搭配，有些玩家也许想把某个兵种练得
-更好一点"). Spawning Tool; the sources' 5.0.16 is its 8-worker bucket (times behind a 12-worker
+More strategies and unit practice. Spawning Tool; the sources' 5.0.16 is its 8-worker bucket (times behind a 12-worker
 game), so those steps go by supply:
 
 | key | vs | what |
@@ -66,9 +64,9 @@ source in a comment); the new builds have their own.
 While auto_supply is on auto the copilot makes the overlords, so the overlord steps are skipped.
 A step for several units ("Roach x4") is one step: the tracker marks it done at the first one.
 
-## The plan: what the army is for (2026-11-26)
+## The plan: what the army is for
 
-Steven: "我发现我们的 Copilot 不会根据我们的战术告诉我们什么时候该去进攻，以及进攻部队大概怎么分", "是龟缩防守还是主动骚扰？". Every Zerg build has a `plan:` (format: `builds/protoss/README.md`; the coach says each phase, counts down to the next, and weighs the armies). The timings come from the build's source where it gives them; the rest is ours and says so in the plan's comment. Squads: the main army, a few units left home, the harass (speedlings, mutas, a run-by); no control group numbers (auto_group keeps the groups, Steven 2026-11-30). Queens and spores are no squad: they stay home. The units and upgrades in the plan's composed words ("等远程攻击一级、蟑螂速度") are named from `config/races/zerg.zh.yaml` / `zerg.en.yaml` (`unit_names`, `upgrade_names`), not from the steps' `say` (2026-12-04; `builds/protoss/README.md`).
+Every Zerg build has a `plan:` (format: `builds/protoss/README.md`; the coach says each phase, counts down to the next, and weighs the armies). The timings come from the build's source where it gives them; the rest is ours and says so in the plan's comment. Squads: the main army, a few units left home, the harass (speedlings, mutas, a run-by); no control group numbers (auto_group keeps the groups). Queens and spores are no squad: they stay home. The units and upgrades in the plan's composed words ("等远程攻击一级、蟑螂速度") are named from `config/races/zerg.zh.yaml` / `zerg.en.yaml` (`unit_names`, `upgrade_names`), not from the steps' `say` (2026-12-04; `builds/protoss/README.md`).
 
 | key | phases (posture: when) | from the source / ours |
 | --- | --- | --- |
@@ -88,15 +86,15 @@ Steven: "我发现我们的 Copilot 不会根据我们的战术告诉我们什�
 
 A `when` counts one unit type, finished: a Lair is no HATCHERY there and a ravager no ROACH, so the plans count roaches low (`ROACH: 6` where the source has 10 and some become ravagers), use `army_supply` for ling-bane (banelings are morphed by hand), and never count a hatchery.
 
-## Scouting (2026-11-26)
+## Scouting
 
-Steven: "我觉得我们的Copilot也可以提醒一下去做侦查之类的". Every Zerg build has `scout:` (format: `builds/protoss/README.md`); the coach says each when it is due, once. The Zerg pattern:
+Every Zerg build has `scout:` (format: `builds/protoss/README.md`); the coach says each when it is due, once. The Zerg pattern:
 - `overlord` at 0:01: the first overlord to their natural (zvpmacro: first over our own natural against a probe's hatch block, the source's; zvzmuta: their natural entrance, for a third). Where the source names a second overlord (zvpmacro: our natural entrance for a cannon rush; zvzstd: their third; zvzmuta: their other way out) it is a step at `OVERLORD: 2`.
 - `worker`: a drone after the gas or the pool (supply 17-18) for their gas and a proxy. Not in `pool` and `pool12` (pool first: the lings look) or `zvzmuta` (the source sends none).
 - `zergling`: the first two lings (`ZERGLING: 2`) or speedlings (ling speed done, a time): their natural, third, tech, army. Sources: zvzstd (2:03, their third, natural and main), zvtbane (3:40, two depots at their natural: 2 CCs), zvpmacro (3:30, a stargate decides the roach warren timing), zvzmuta (their third, drone counts).
 - `changeling` at `LAIR: 1` (zvzmuta: 5:20, the source's overseer): "变一只眼虫，用变形虫去看对面的科技和兵力" before the attack.
 
-## Two languages (Steven, 2026-11-27)
+## Two languages
 
 The coach speaks Chinese or English (game.language, `--lang en`, the window's 中文 / English).
 A build gives both:

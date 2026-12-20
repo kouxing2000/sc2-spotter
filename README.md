@@ -116,7 +116,7 @@ The coach follows a build order for your matchup (`uv run copilot builds` lists 
 | More gas (`gas_more`) | Gas short and every gas building full: "build another gas". | `!gasmore` | `on` |
 | Skip steps left behind (`build_skip`) | Skips a step far behind that you have moved past (off: the build waits for it). | `!skip` | `on` |
 | Upgrade reminders (`upgrade_next`) | An upgrade building is idle: says what to research next, or what to build first. | `!upgrade` | `on` |
-| Reinforcements (`reinforce`) | Reinforcements for the Computer, so a won fight is not the end: after a big fight you won, remind asks (type !reinforce), auto sends them. They come to 70% of your army by default (its army seen counted; reinforce_percent below, or !reinforce 90 for 90% once), of the units it showed this game, behind its base away from your army; as often as you like (no limit since deviation 314). Only in a game you play, team games too (your side's army, an equal part to each Computer still in; deviation 368); the summary and copilot runs mark the game. | `!reinforce` | `remind` |
+| Reinforcements (`reinforce`) | Reinforcements for the Computer, so a won fight is not the end: after a big fight you won, remind asks (type !reinforce), auto sends them. They come to 70% of your army by default (its army seen counted; reinforce_percent below, or !reinforce 90 for 90% once), of the units it showed this game, behind its base away from your army; as often as you like. Only in a game you play, team games too (your side's army, an equal part to each Computer still in); the summary and copilot runs mark the game. | `!reinforce` | `remind` |
 | Reinforcements, % of your army (`reinforce_percent`) | How much the Computer gets each time, as a percent of your army: 50, 70 (the default), 100, 120 or 150. Under 100 you should still win the next fight; over 100 it is a real fight. !reinforce N asks another N for once. One of `50`, `70`, `100`, `120`, `150`. | before the game | `70` |
 | Coach lines in the chat (`chat`) | Which of the coach's spoken lines also go to the team chat: steps (the default: the build's steps, money ready, behind, skipped, build first, and the battle plan's calls), all, or off (none; the build's next step still goes once, coach.chat_next). The rest are spoken only; !status and !help always answer in the chat. One of `steps`, `all`, `off`. | before the game | `steps` |
 
@@ -206,7 +206,7 @@ Every argument, what each game records and the exit codes: [docs/usage.md](docs/
 
 ## Development
 
-Setup, checks, tests and the rules for the code: [CONTRIBUTING.md](CONTRIBUTING.md). The design and development notes in [`docs/`](docs/) (the specification [`design.md`](docs/design.md), [`progress.md`](docs/progress.md) and the like) are in Chinese; the user guides there, the code, the configuration and the comments are in English.
+Setup, checks, tests and the rules for the code: [CONTRIBUTING.md](CONTRIBUTING.md). How the code fits together and where to add things: [docs/architecture.md](docs/architecture.md). The checks that need a person at the keyboard: [docs/manual-testing.md](docs/manual-testing.md). Changes: [CHANGELOG.md](CHANGELOG.md). The development log before v0.1.0 (in Chinese) is in git: `git show dev-history:docs/progress.md`.
 
 ## License
 

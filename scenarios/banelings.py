@@ -489,7 +489,7 @@ class BanelingsScenario:
         if not complete:
             verdict = "FAIL (not every trial finished)"
         elif self.setup.drill:
-            verdict = "DRILL (judged by the human: see docs/manual-test.md)"
+            verdict = "DRILL (judged by the human: see docs/manual-testing.md)"
         elif not compare:
             verdict = "RAN (no control group; use --compare for the gate)"
         elif gain is not None and gain >= min_gain:

@@ -52,7 +52,7 @@ def get_race(name: str) -> RaceProfile:
     if not isinstance(profile, RaceProfile):
         raise RaceNotSupported(
             f"{name} is not supported yet: copilot/races/{name}.py has no PROFILE "
-            "(docs/progress.md, 'Per-race files')"
+            "(docs/architecture.md, 'Module map')"
         )
     return profile
 

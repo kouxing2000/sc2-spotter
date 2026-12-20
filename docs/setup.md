@@ -4,7 +4,7 @@
 
 The full setup, once per machine. The short version is the README's [Quick start](../README.md#quick-start).
 
-The copilot runs on Windows. It was developed and tested on Windows 10, on a 2018 Intel MacBook Pro under Boot Camp. The macOS build of StarCraft II 5.0.17 does not open the bot API, so the copilot does not run on a Mac (gate G0 in [`progress.md`](progress.md)). The step-by-step setup used for this project, Boot Camp included, is "Windows 环境准备" (Windows setup, in Chinese) in [`manual-test.md`](manual-test.md).
+The copilot runs on Windows. It is tested on Windows 10. The macOS build of StarCraft II 5.0.17 does not open the bot API, so the copilot does not run on macOS; a Mac with an Intel processor can run it under Windows with Boot Camp.
 
 ## 1. StarCraft II
 
@@ -57,7 +57,7 @@ The line before it, `ids:`, compares burnysc2's ids with the game's own `stablei
 
 ## 6. Voices
 
-- **Chinese**: Settings → Time & Language → Language → add "Chinese (Simplified)" and tick "Text-to-speech" (step 9 of the Windows setup in [`manual-test.md`](manual-test.md)). The coach speaks with the first Chinese voice it finds (for example Microsoft Huihui).
+- **Chinese**: Settings → Time & Language → Language → add "Chinese (Simplified)" and tick "Text-to-speech" (untick "Set as my Windows display language" if you want to keep your display language). The coach speaks with the first Chinese voice it finds (for example Microsoft Huihui).
 - **English**: the English voice Windows comes with (Microsoft David). Without an English voice, an English game speaks Chinese and says so once.
 
 The language is chosen in the start window (语言 中文 | English, right of the tabs) or with `--lang zh|en`. The window first opens in Windows' display language; `copilot play` without `--lang` uses the configuration's (`game.language`, Chinese).
@@ -83,7 +83,7 @@ burnysc2 looks for maps only two levels deep: `Maps\<name>.SC2Map` and `Maps\<fo
 1. Put the `.SC2Map` file in a folder under `C:\Program Files (x86)\StarCraft II\Maps\`. The `Users` group can write there; no administrator needed.
 2. Reopen the start window and the new map is in the list. On the command line it is `--map <file name>` (without `.SC2Map`).
 
-**Ladder map packs**: Blizzard's ladder maps from 2017 to 2019 come in packs of 8–34 MB each (`Ladder2017Season1.zip` to `Ladder2019Season3.zip`, listed under "Map packs" in [Blizzard/s2client-proto](https://github.com/Blizzard/s2client-proto#map-packs)), at `https://blzdistsc2-a.akamaihd.net/MapPacks/<file>`. Unzip each into `Maps\` with the same password, and check that the maps end up one folder below `Maps` (move an inner folder up if the zip added a level). The copilot is written for 1v1, so pick two-player maps. Step by step, in Chinese: "天梯地图包" (ladder map packs) in [`manual-test.md`](manual-test.md).
+**Ladder map packs**: Blizzard's ladder maps from 2017 to 2019 come in packs of 8–34 MB each (`Ladder2017Season1.zip` to `Ladder2019Season3.zip`, listed under "Map packs" in [Blizzard/s2client-proto](https://github.com/Blizzard/s2client-proto#map-packs)), at `https://blzdistsc2-a.akamaihd.net/MapPacks/<file>`. Unzip each into `Maps\` with the same password, and check that the maps end up one folder below `Maps` (move an inner folder up if the zip added a level). The copilot is written for 1v1, so pick two-player maps.
 
 ## 2v2 team maps
 
@@ -91,7 +91,7 @@ burnysc2 looks for maps only two levels deep: `Maps\<name>.SC2Map` and `Maps\<fo
 uv run copilot maps make-team Flat64 2v2
 ```
 
-This copies Flat64 and, in its map script, makes players 1 and 2 allies (with shared vision), players 3 and 4 allies, and the two teams enemies. It writes `Maps\Teams\Pinned\Flat64_2v2.SC2Map`; the original map is not touched. Each game is made from a copy of it with every player's start location written in, drawn at random (deviation 359), so the team maps live in `Pinned`, a folder burnysc2 does not search. Team maps made before 2026-12-17 are right in `Maps\Teams`: their scripts move players, so this copilot does not read them (the copilot before it still does).
+This copies Flat64 and, in its map script, makes players 1 and 2 allies (with shared vision), players 3 and 4 allies, and the two teams enemies. It writes `Maps\Teams\Pinned\Flat64_2v2.SC2Map`; the original map is not touched. Each game is made from a copy of it with every player's start location written in, drawn at random, so the team maps live in `Pinned`, a folder burnysc2 does not search. Team maps made before 2026-12-17 are right in `Maps\Teams`: their scripts move players, so this copilot does not read them (the copilot before it still does).
 
 - The copilot plays 2v2 on it (`--mode 2v2`, see [usage.md](usage.md#2v2)); a 2v2 made with the start window's + uses it.
 - Spike S8 uses it too: `uv run python -m spikes.s8_teams --map Flat64_2v2`.

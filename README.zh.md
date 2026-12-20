@@ -116,7 +116,7 @@
 | 再造气矿 (`gas_more`) | 气不够、气矿都满了：“再造一个气矿”。 | `!gasmore` | `on` |
 | 跳过落后的步骤 (`build_skip`) | 落后很久、你已经往后做了的步骤，说一次就跳过（关掉：build 一直等这一步）。 | `!skip` | `on` |
 | 升级提醒 (`upgrade_next`) | 升级建筑空着时说该升什么，缺建筑时说先造什么。 | `!upgrade` | `on` |
-| 补兵 (`reinforce`) | 给电脑补兵，大仗打赢了还能再打一波：打赢一大仗后，“提醒”会问你（敲 !reinforce），“自动”直接补。默认补到你兵力的 70%（算上看到的电脑兵；下面的 reinforce_percent 改默认，!reinforce 90 是这一次补 90%），兵种照它这局出过的，出在它离你部队最远的基地后面；次数和间隔都不限（偏差 314 起）。只在你自己玩的局里有，组队局也行（按我方全部的兵算，还在的电脑每个一样多；偏差 368）；赛后摘要和 copilot runs 会标出这局。 | `!reinforce` | `remind` |
+| 补兵 (`reinforce`) | 给电脑补兵，大仗打赢了还能再打一波：打赢一大仗后，“提醒”会问你（敲 !reinforce），“自动”直接补。默认补到你兵力的 70%（算上看到的电脑兵；下面的 reinforce_percent 改默认，!reinforce 90 是这一次补 90%），兵种照它这局出过的，出在它离你部队最远的基地后面；次数和间隔都不限。只在你自己玩的局里有，组队局也行（按我方全部的兵算，还在的电脑每个一样多）；赛后摘要和 copilot runs 会标出这局。 | `!reinforce` | `remind` |
 | 补兵多少 (`reinforce_percent`) | 每次给电脑补多少，按你兵力的百分之几：50、70（默认）、100、120 或 150。不到 100 下一仗你应该还是打得过；超过 100 就是硬仗了。游戏里 !reinforce N 是这一次补 N%。可选 `50`、`70`、`100`、`120`、`150`。 | 只能开局前设 | `70` |
 | 发到聊天的话 (`chat`) | 教练说的话哪些也发到聊天里：steps（默认：build 的步骤、钱够了、落后了、先跳过、先造……，和作战计划的进攻、防守），all（每句都发），off（都不发；build 的下一步照样发一次，coach.chat_next）。别的只念不发；!status、!help 照样回到聊天里。可选 `steps`、`all`、`off`。 | 只能开局前设 | `steps` |
 
@@ -206,7 +206,7 @@ uv run copilot runs                                         # 最近 20 局
 
 ## 开发
 
-装环境、检查、测试和代码规矩：[CONTRIBUTING.md](CONTRIBUTING.md)（英文）。[`docs/`](docs/) 里的设计和开发文档（规格 [`design.md`](docs/design.md)、[`progress.md`](docs/progress.md) 等）是中文的；那里的使用说明有中英两份；代码、配置和注释是英文的。
+装环境、检查、测试和代码规矩：[CONTRIBUTING.md](CONTRIBUTING.md)。代码怎么组织、新功能加在哪里：[docs/architecture.md](docs/architecture.md)。要人在键盘前做的检查：[docs/manual-testing.md](docs/manual-testing.md)。改动记录：[CHANGELOG.md](CHANGELOG.md)。这几份是英文的；使用说明有中英两份。v0.1.0 之前的开发日志（中文）留在 git 里：`git show dev-history:docs/progress.md`。
 
 ## 许可证
 

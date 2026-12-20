@@ -311,7 +311,5 @@ def run_spike(
     print(f"\n[{bot.spike_id}] summary ({run_dir / 'summary.json'}):")
     for key, value in summary.items():
         print(f"  {key}: {value}")
-    print(
-        f"\nRecord the outcome under {bot.spike_id.upper()} in docs/spike-results.md.", flush=True
-    )
+    print("\nReport the outcome with the run folder above (docs/manual-testing.md).", flush=True)
     return 1 if summary.get("verdict") == VERDICT_FAIL else 0

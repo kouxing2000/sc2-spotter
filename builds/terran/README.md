@@ -29,21 +29,19 @@ Examples (the first set, kept):
 | `3rax` | zerg | reaper expand, 3 barracks bio, then medivacs |
 | `111` | protoss | 1-1-1 expand, bio with tanks and vikings |
 
-For team games (2026-11-25):
+For team games:
 
 | key | vs | what |
 | --- | --- | --- |
-| `2v2rax` | any (2v2) | one base, no expansion (Steven: no second base in 2v2 on a small map): 3 barracks bio behind a bunker, stim, combat shield, +1, medivacs |
+| `2v2rax` | any (2v2) | one base, no expansion (no second base in 2v2 on a small map): 3 barracks bio behind a bunker, stim, combat shield, +1, medivacs |
 
-More strategies and unit practice (2026-12-04, Steven: "我发现我们的战术种类还是有点过于少啊……
-或者突出某一些兵种，或者某些兵种的搭配，有些玩家也许想把某个兵种练得更好一点"). None is a
-matchup's default:
+More strategies and unit practice. None is a matchup's default:
 
 | key | vs | what |
 | --- | --- | --- |
 | `tvtmech` | terran | uThermal's mech: 2 gas 2 reapers, a tank sieged at the natural, ravens, 3rd CC in the main, turrets, vikings, 3 factories 2 armories by ~6:45 |
 | `fastbc` | any | Berry's fast battlecruisers: CC first, reactor hellions, starport and fusion core, first BC ~4:17, Yamato, 3rd CC, a second starport |
-| `tvzmech` | zerg | (2026-12-15, Steven: "三个 build……可以加") JimPanzee's 3-CC mech into BCs (Spawning Tool 194356): reactor hellions in pairs, fusion core and first BC ~4:40, 3 factories 2 armories ~5:30, tanks, +1/+1 ~6:46, cyclones and mines ~7:50, blue flame, +2; attack with three BCs and +1 vehicle weapons |
+| `tvzmech` | zerg | JimPanzee's 3-CC mech into BCs (Spawning Tool 194356): reactor hellions in pairs, fusion core and first BC ~4:40, 3 factories 2 armories ~5:30, tanks, +1/+1 ~6:46, cyclones and mines ~7:50, blue flame, +2; attack with three BCs and +1 vehicle weapons |
 | `reaperpractice` | terran, zerg | practice (专练): uThermal's 2-rax reapers (proxied in the source), 4 reapers harass, then the natural, tanks and vikings; reapers stay in the army mix |
 | `libpractice` | zerg | practice (专练): Wasa's hellion-liberator opener, the liberator sieged over the drones ~4:25, +1 stim bio, 2 more liberators ~7:00 |
 
@@ -63,9 +61,9 @@ The defaults are in `config/races/terran.yaml` (`default_builds`). In game: `!bu
 Add-on swaps (e.g. the factory taking the barracks reactor) are steps on the new owner's add-on
 type (`FACTORYREACTOR`); how the tracker counts a swapped add-on is still to be seen in a real game.
 
-## The plan: what the army is for (2026-11-26)
+## The plan: what the army is for
 
-Steven: "我发现我们的 Copilot 不会根据我们的战术告诉我们什么时候该去进攻，以及进攻部队大概怎么分", "是龟缩防守还是主动骚扰？". Every Terran build has a `plan:` (format: `builds/protoss/README.md`; the coach says each phase, counts down to the next, and weighs the armies). The timings come from the build's source where it gives them. The rest is ours and says so in the plan's comment. The units and upgrades in its composed words ("两个寡妇雷、一个医疗运输机骚扰对面矿区", "等兴奋剂") are named from `config/races/terran.zh.yaml` / `terran.en.yaml` (`unit_names`, `upgrade_names`), not from the steps' `say` (2026-12-04; `builds/protoss/README.md`).
+Every Terran build has a `plan:` (format: `builds/protoss/README.md`; the coach says each phase, counts down to the next, and weighs the armies). The timings come from the build's source where it gives them. The rest is ours and says so in the plan's comment. The units and upgrades in its composed words ("两个寡妇雷、一个医疗运输机骚扰对面矿区", "等兴奋剂") are named from `config/races/terran.zh.yaml` / `terran.en.yaml` (`unit_names`, `upgrade_names`), not from the steps' `say` (2026-12-04; `builds/protoss/README.md`).
 
 | key | phases (posture: when) | from the source / ours |
 | --- | --- | --- |
@@ -85,9 +83,9 @@ Steven: "我发现我们的 Copilot 不会根据我们的战术告诉我们什�
 
 A tank, a widow mine or a liberator is never counted in `when`: the plan counts one unit type, and auto_deploy keeps them sieged / burrowed / in ground mode (another type). `tests/test_race_terran.py` checks it. Scouting steps come once that part of the plan is in try-all.
 
-## Scouting (2026-11-26)
+## Scouting
 
-Steven: "我觉得我们的Copilot也可以提醒一下去做侦查之类的". Every Terran build has `scout:` (the format: `builds/protoss/README.md`, "Scouting"; the coach says each step once when it is due, advice only). Who: an SCV (`worker`), the `reaper`, a `scan`, or a unit (a hellion, a banshee, a marine, the drop's medivac).
+Every Terran build has `scout:` (the format: `builds/protoss/README.md`, "Scouting"; the coach says each step once when it is due, advice only). Who: an SCV (`worker`), the `reaper`, a `scan`, or a unit (a hellion, a banshee, a marine, the drop's medivac).
 
 | key | steps | from the source / ours |
 | --- | --- | --- |
@@ -104,9 +102,9 @@ Steven: "我觉得我们的Copilot也可以提醒一下去做侦查之类的". E
 
 No step comes due with a plan phase (the same unit count, or the same time): the plan's line is long ("两个恶火好了，去对面三矿烧工蜂：..." about 6 s), a step said with it waits behind it past the voice's `max_queue_age_s` (5 s) and is lost, since each step is said once (tvz211's hellion step, simtest 2026-11-26).
 
-A scan step before 5:30 spends energy that auto_mule would make a MULE with; from 5:30 (or once cloak was seen) auto_mule keeps one scan's energy anyway (deviation 180).
+A scan step before 5:30 spends energy that auto_mule would make a MULE with; from 5:30 (or once cloak was seen) auto_mule keeps one scan's energy anyway.
 
-## Two languages (Steven, 2026-11-27)
+## Two languages
 
 The coach speaks Chinese or English (game.language, `--lang en`, the window's 中文 / English).
 A build gives both:

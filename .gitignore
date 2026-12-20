@@ -1,4 +1,4 @@
-# Per-run evidence (events, replays); summaries worth keeping go into docs/spike-results.md.
+# Per-run evidence (events, replays, logs, summaries): each game's own folder.
 runs/
 .venv/
 __pycache__/

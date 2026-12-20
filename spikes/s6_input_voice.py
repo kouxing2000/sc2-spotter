@@ -424,7 +424,7 @@ def _check_windows() -> str | None:
     if not all(alive.values()):
         return (
             f"pynput's low-level input hooks did not stay running ({alive}). Copy the terminal "
-            "output into the S6 section of docs/spike-results.md."
+            "output into your report."
         )
 
     try:
@@ -444,8 +444,8 @@ def _check_windows() -> str | None:
             "which System.Speech (SAPI5) cannot use; it sees: "
             f"{installed}. S6 needs a SAPI5 'Desktop' {WIN_VOICE_CULTURE} voice such as "
             "Microsoft Huihui Desktop. Speaking through OneCore (WinRT "
-            "Windows.Media.SpeechSynthesis) is not written yet: record this in the S6 section "
-            "of docs/spike-results.md instead of copying registry keys by hand."
+            "Windows.Media.SpeechSynthesis) is not written yet: report this "
+            "instead of copying registry keys by hand."
         )
     return (
         f"no {WIN_VOICE_CULTURE} voice that System.Speech can use (installed: {installed}). "

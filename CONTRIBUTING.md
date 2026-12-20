@@ -1,8 +1,10 @@
 # Contributing to SC2 Copilot
 
-Thanks for your interest. Bug reports, fixes, new builds and new assists are all welcome.
+Thanks for your interest. Bug reports, fixes, new builds and new assists are all welcome. Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md); what changed in each version is in the [changelog](CHANGELOG.md).
 
-A note on language: the code, the configuration, the [README](README.md) and the user guides ([setup](docs/setup.md), [usage](docs/usage.md), [features](docs/features.md)) are in English, and so are the comments, though many of them quote the author's requests in the original Chinese (the English around a quote says what it asks for); but the specification ([`docs/design.md`](docs/design.md)) and the development notes in [`docs/`](docs/) are written in Chinese. Issues and pull requests in English or Chinese are both fine.
+A note on language: the code, the configuration, the [README](README.md) and the user guides ([setup](docs/setup.md), [usage](docs/usage.md), [features](docs/features.md)) are in English, and so are the comments, though many of them quote the author's requests in the original Chinese (the English around a quote says what it asks for). Issues and pull requests in English or Chinese are both fine.
+
+How the code fits together, and where to add a new assist, coach rule, scenario or voice line: [docs/architecture.md](docs/architecture.md). The checks that need a person at the keyboard: [docs/manual-testing.md](docs/manual-testing.md). The development history before v0.1.0 (a log and the original specification, in Chinese) is kept in git under the `dev-history` tag: `git show dev-history:docs/progress.md`; code comments that cite "deviation N" refer to that log.
 
 ## Setup
 
@@ -118,7 +120,7 @@ uv run copilot suite lean --changed a03e504^!   # one commit's changes (or A..B,
 
 ### Spikes
 
-Spikes are in no suite; run them on their own (S1–S7 take no game lock, S8 takes one game slot). After an SC2 patch or on a new machine, run S1 and S7; S3 needs a person at the keyboard; after changing the voice or hotkeys, run S6; once you have team maps, run S8. The steps for a person are in [`docs/manual-test.md`](docs/manual-test.md); S8 (team games) is in [`docs/spike-results.md`](docs/spike-results.md).
+Spikes are in no suite; run them on their own (S1–S7 take no game lock, S8 takes one game slot). After an SC2 patch or on a new machine, run S1 and S7; S3 needs a person at the keyboard; after changing the voice or hotkeys, run S6; once you have team maps, run S8. What to do in the ones that need a person: [docs/manual-testing.md](docs/manual-testing.md#after-an-sc2-patch-or-on-a-new-machine). S8 (team games) needs a team map first: `uv run copilot maps make-team Flat64 2v2`.
 
 ### Merging branches: `copilot integrate`
 
@@ -172,20 +174,19 @@ A build is one YAML file in `builds/<race>/` (`terran`, `protoss`, `zerg`): the 
 
 ## Rules for the code
 
-These come from section 13 of [`docs/design.md`](docs/design.md), the specification.
-
 1. **Commands go only through `CommandLedger`** ([`copilot/lease/ledger.py`](copilot/lease/ledger.py)). Any other module calling `unit.move()`, `unit.attack()` or the like directly is a bug, and a test greps the source for it.
 2. **Nothing blocks in `on_step`**: no `time.sleep`, no synchronous network calls, no synchronous writes of large files, no `subprocess.run`.
 3. **Check every SC2 enum name** (`UnitTypeId`, `AbilityId`, `EffectId`, `UpgradeId`, `BuffId`) against the installed burnysc2, with `grep` or Python, before you use it. Read game values (radius, cooldown, range) from the API's game data first (`self.game_data`, `unit.ground_range`); if the API does not have one, put it in the configuration and mark it as not yet verified.
 4. **Only local, offline games** started by python-sc2. No reading game memory, no simulated keyboard or mouse input, no Battle.net. Nothing in the StarCraft II folder is changed, except maps placed in `Maps\`.
 5. **A new behavior comes with**: a configuration entry with its default, a unit test, a scenario (in a suite item whose `covers:` names it), its own overlay color and label, and its line in [`docs/assists.yaml`](docs/assists.yaml) (then `uv run copilot docs`). The labels drawn on the game screen must be ASCII: SC2 does not draw a string with any non-ASCII character in it.
-6. **When the design and the real API disagree, the API wins.** Record the deviation and the reason in [`docs/progress.md`](docs/progress.md) instead of changing behavior silently.
+6. **When the design and the real API disagree, the API wins.** Change the code and the docs together, and say why in the commit message and the pull request, instead of changing behavior silently.
 7. **Write files with an explicit `encoding="utf-8"`**: the default encoding on Windows may be a legacy code page, and Chinese text then raises `UnicodeEncodeError`.
 8. **Shared where it applies**: if a feature makes sense for all three races, put it in the shared code (`copilot/coach/`, `copilot/macro/`, `copilot/micro/`) with the race differences in the race's configuration or hooks, and test it for each race.
 
 ## Pull requests
 
 - Work on a branch, keep the change focused, and describe what it does and why.
+- A change users can see gets a line in [CHANGELOG.md](CHANGELOG.md), in the top (unreleased) version's section.
 - Say which checks you ran, with their numbers (for example "pytest: 1234 passed, 5 skipped"), and which game tests (scenario names, `suite lean --only ...`) if the change affects play.
 - Before you commit: `ruff check`, `ruff format --check`, `mypy` and `pytest` all pass.
 - Contributions are under the project's [MIT license](LICENSE).

@@ -4,7 +4,7 @@
 
 完整的安装步骤，每台机器做一次。简要版见 README 的[快速开始](../README.zh.md#快速开始)。
 
-副驾在 Windows 上运行，是在 Windows 10 上开发和测试的（2018 款 Intel MacBook Pro，Boot Camp）。Mac 版的 StarCraft II 5.0.17 开不了 bot API，副驾在 Mac 上跑不起来，见 [`progress.md`](progress.md) 的闸门 G0。这个项目用的逐步装机步骤（包括 Boot Camp、Battle.net、uv、Claude Code）在 [`manual-test.md`](manual-test.md) 的“Windows 环境准备”。
+副驾在 Windows 上运行，在 Windows 10 上测试过。Mac 版的 StarCraft II 5.0.17 开不了 bot API，副驾在 macOS 上跑不起来；Intel 处理器的 Mac 可以用 Boot Camp 装 Windows 来跑。
 
 ## 1. StarCraft II
 
@@ -57,7 +57,7 @@ uv run copilot preflight
 
 ## 6. 语音
 
-- **中文**：设置 → 时间和语言 → 语言 → 添加“中文（简体）”，勾选“文本到语音转换”（见 [`manual-test.md`](manual-test.md) 的 Windows 准备第 9 步）。教练用找到的第一个中文语音说话（例如 Microsoft Huihui）。
+- **中文**：设置 → 时间和语言 → 语言 → 添加“中文（简体）”，勾选“文本到语音转换”（不想换掉 Windows 的显示语言，就取消勾选“设置为我的 Windows 显示语言”）。教练用找到的第一个中文语音说话（例如 Microsoft Huihui）。
 - **英文**：用 Windows 自带的英文语音（Microsoft David）。没装英文语音时，英文的局照样说中文，并提示一句。
 
 语言在开局窗口里选（标签页右边的 语言 中文 | English），命令行是 `--lang zh|en`。窗口第一次打开时用 Windows 的显示语言；`copilot play` 不带 `--lang` 时用配置里的语言（`game.language`，中文）。
@@ -83,7 +83,7 @@ burnysc2 只在两层里找地图：`Maps\<名字>.SC2Map` 和 `Maps\<文件夹>
 1. 把 `.SC2Map` 文件放进 `C:\Program Files (x86)\StarCraft II\Maps\` 下的一个文件夹（这个目录对 `Users` 组可写，不用管理员）。
 2. 重新打开开局窗口，新地图就在列表里；命令行用 `--map 文件名`（不带 `.SC2Map`）。
 
-**天梯地图包**：Blizzard 2017–2019 年的天梯图，每个包 8–34 MB（`Ladder2017Season1.zip` 到 `Ladder2019Season3.zip`，列在 [Blizzard/s2client-proto](https://github.com/Blizzard/s2client-proto#map-packs) 的 “Map packs” 下），地址是 `https://blzdistsc2-a.akamaihd.net/MapPacks/<文件>`。用同一个密码解压进 `Maps\`，检查地图正好在 `Maps` 下一层文件夹里（多套了一层就把里面的文件夹挪上来）。副驾是按 1v1 写的，地图选两人图。逐步说明见 [`manual-test.md`](manual-test.md) 的“天梯地图包”。
+**天梯地图包**：Blizzard 2017–2019 年的天梯图，每个包 8–34 MB（`Ladder2017Season1.zip` 到 `Ladder2019Season3.zip`，列在 [Blizzard/s2client-proto](https://github.com/Blizzard/s2client-proto#map-packs) 的 “Map packs” 下），地址是 `https://blzdistsc2-a.akamaihd.net/MapPacks/<文件>`。用同一个密码解压进 `Maps\`，检查地图正好在 `Maps` 下一层文件夹里（多套了一层就把里面的文件夹挪上来）。副驾是按 1v1 写的，地图选两人图。
 
 ## 2v2 的队伍图
 
@@ -91,7 +91,7 @@ burnysc2 只在两层里找地图：`Maps\<名字>.SC2Map` 和 `Maps\<文件夹>
 uv run copilot maps make-team Flat64 2v2
 ```
 
-复制 Flat64，在它的地图脚本里把 1、2 号玩家设成盟友（共享视野）、3、4 号设成盟友、两队互为敌人，写到 `Maps\Teams\Pinned\Flat64_2v2.SC2Map`（原图不动）。每局用它的一份副本开局，副本里写好了每家随机抽的出生点（偏差 359），所以队伍图放在 `Pinned` 里，burnysc2 不去那里找。2026-12-17 以前做的队伍图直接放在 `Maps\Teams`：它们的脚本会挪玩家，这个版本的副驾不读（以前的副驾还在用）。
+复制 Flat64，在它的地图脚本里把 1、2 号玩家设成盟友（共享视野）、3、4 号设成盟友、两队互为敌人，写到 `Maps\Teams\Pinned\Flat64_2v2.SC2Map`（原图不动）。每局用它的一份副本开局，副本里写好了每家随机抽的出生点，所以队伍图放在 `Pinned` 里，burnysc2 不去那里找。2026-12-17 以前做的队伍图直接放在 `Maps\Teams`：它们的脚本会挪玩家，这个版本的副驾不读（以前的副驾还在用）。
 
 - 副驾可以在上面打 2v2（`--mode 2v2`，见 [usage.zh.md](usage.zh.md#2v2)）；开局窗口里用 + 加到 2v2 就是它。
 - spike S8 也用它：`uv run python -m spikes.s8_teams --map Flat64_2v2`。

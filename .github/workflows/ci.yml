@@ -1,4 +1,4 @@
-# The checks CLAUDE.md asks for before each commit (rule 8), on every push and pull request:
+# The checks CONTRIBUTING.md asks for before each commit, on every push and pull request:
 # ruff (lint and format), mypy and pytest. Windows only: the project runs on Windows (SAPI
 # voices, the start window, the Windows layout in copilot/preflight.py). No ubuntu job yet:
 # nobody has run the tests on Linux (no display for the Tk window tests, no SAPI), so it would
@@ -41,7 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # uv itself, the same version as on Steven's machine (uv.lock revision 5); it installs the
+      # uv itself, the same version as on the development machine (uv.lock revision 5); it installs the
       # Python of .python-version (3.12) on `uv sync`.
       - uses: astral-sh/setup-uv@v10.3.3
         with:

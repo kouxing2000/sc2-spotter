@@ -37,7 +37,7 @@ smoke:
   - sim-t-tvz211  # about 113 s: the simulated player plays a build (macro, the coach, strict marks)
 
 paths:
-  # docs, pictures: nothing a game reads (docs/2v2-spikes/ too: scripts run by hand)
+  # docs, pictures: nothing a game reads
   "docs/**": docs
   "images/**": docs
   "**/*.md": docs

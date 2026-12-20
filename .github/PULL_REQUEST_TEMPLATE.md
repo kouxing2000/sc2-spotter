@@ -17,6 +17,8 @@ Delete the sections that do not apply.
 - [ ] Docs only
 - [ ] Something else:
 
+- [ ] Users can see the change, and it has a line in `CHANGELOG.md`
+
 ## Checks run
 
 <!-- Paste the last line of each, for example "pytest: 1234 passed, 5 skipped". CI runs the same four on Windows. -->
@@ -62,7 +64,7 @@ Delete the sections that do not apply.
 - [ ] Its own overlay color and an ASCII label
 - [ ] Its line in `docs/assists.yaml`, then `uv run copilot docs`
 - [ ] Commands go only through `CommandLedger`; nothing blocks in `on_step`
-- [ ] Where the design and the real API disagree: the deviation is recorded in `docs/progress.md`
+- [ ] Where the design and the real API disagree: the API wins, and this description says what changed and why
 
 ## Anything else
 

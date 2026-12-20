@@ -115,7 +115,7 @@ def test_the_smoke_set_is_small_and_starts_games(ctx: ch.Context) -> None:
 
 
 def test_docs_only_run_nothing(ctx: ch.Context) -> None:
-    picked = pick(ctx, change("docs/progress.md", "", ""), change("README.md", "", ""))
+    picked = pick(ctx, change("docs/usage.md", "", ""), change("README.md", "", ""))
     assert not picked.full and not picked.why
     streams, lines = ch.plan(picked, load_suites(), ch.Walls())
     assert streams == [] and "nothing to run" in lines[-1]

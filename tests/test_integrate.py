@@ -57,15 +57,15 @@ def template(tmp_path_factory: pytest.TempPathFactory) -> Path:
         ("core.autocrlf", "false"),
     ):
         g(r, "config", key, value)
-    (r / ".gitattributes").write_text("docs/progress.md merge=union\n", encoding="utf-8")
+    (r / ".gitattributes").write_text("docs/log.md merge=union\n", encoding="utf-8")
     (r / "docs").mkdir()
-    (r / "docs" / "progress.md").write_text("# progress\n", encoding="utf-8")
+    (r / "docs" / "log.md").write_text("# log\n", encoding="utf-8")
     (r / "base.txt").write_text("base\n", encoding="utf-8")
     g(r, "add", "-A")
     g(r, "commit", "-q", "-m", "base")
-    progress = "# progress\n"
-    commit(r, "a", {"a.txt": "a\n", "docs/progress.md": progress + "## a\n"})
-    commit(r, "b", {"b.txt": "b\n", "docs/progress.md": progress + "## b\n"})
+    log = "# log\n"
+    commit(r, "a", {"a.txt": "a\n", "docs/log.md": log + "## a\n"})
+    commit(r, "b", {"b.txt": "b\n", "docs/log.md": log + "## b\n"})
     commit(r, "clash", {"base.txt": "clash\n"})
     commit(r, "edit", {"base.txt": "edit\n"})
     return r
@@ -73,7 +73,7 @@ def template(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture
 def repo(template: Path, tmp_path: Path) -> Path:
-    """A fresh copy of the template repo: next, and branches a, b (both add to progress.md),
+    """A fresh copy of the template repo: next, and branches a, b (both add to docs/log.md),
     clash and edit (both change base.txt)."""
     return Path(shutil.copytree(template, tmp_path / "repo"))
 
@@ -99,8 +99,8 @@ def test_apply_makes_the_same_merges_here_and_the_tree_is_the_tested_one(
     log = g(repo, "log", "--format=%s", f"{head}..HEAD", "--first-parent")
     assert log.splitlines() == ["Merge b into next", "Merge a into next"]
     assert tree_of(repo) == report.tree
-    progress = (repo / "docs" / "progress.md").read_text(encoding="utf-8")
-    assert "## a" in progress and "## b" in progress  # merge=union kept both sides
+    merged = (repo / "docs" / "log.md").read_text(encoding="utf-8")
+    assert "## a" in merged and "## b" in merged  # merge=union kept both sides
     assert g(repo, "rev-list", "--count", "--merges", f"{head}..HEAD") == "2"  # --no-ff
 
 
