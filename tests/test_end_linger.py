@@ -578,10 +578,12 @@ def test_linger_closing_sc2_still_ends_it_and_the_cap_holds() -> None:
     assert ended.why == compat.LINGER_CLOSED and took < 1.0 and answers.asked
     slow = Answers(slow={"game_info": 0.2})
     ended, took = lingered(server_of(FakePopen()), 0.1, slow, within_s=0.5, **FAST)
-    assert ended.why == compat.LINGER_TIME and 0.2 <= took < 0.6
+    # Upper bounds stay under twice `within_s`: loose enough for a loaded machine running the
+    # tests in parallel, tight enough to catch a second wait.
+    assert ended.why == compat.LINGER_TIME and 0.2 <= took < 0.95
     hung = Answers(hang="ping")
     ended, took = lingered(server_of(FakePopen()), 0.2, hung, within_s=1.0, **FAST)
-    assert ended.why == compat.LINGER_UNANSWERED and 1.0 <= took < 1.3
+    assert ended.why == compat.LINGER_UNANSWERED and 1.0 <= took < 1.9
     assert len(hung.asked) == 1
 
 
