@@ -1,9 +1,7 @@
-"""How many bases this map gives us (Steven, 2026-12-15, runs/20261215-204223: masscarrier vs Zerg
-on Simple64, a main and a natural a side, and the coach said "下一步: 开三矿", "落后了: 开三矿",
-"晶矿多了, 先造开三矿", "先跳过开三矿", later "开四矿", bank_minerals "开分矿" with two bases and
-~2000 minerals banked, and the plan "开三矿了……守三矿" at 5:10 on two bases:
-"最好根据地图来看。本来就只有两矿, 你怎么让我开三基地、四基地啊? 能把地图的情况考虑进去吗?";
-deviation 313; coach.map_bases).
+"""How many bases this map gives us (coach.map_bases), so that the coach does not ask for a
+third or a fourth base on a map that has only two. Without it, on Simple64 (a main and a natural
+a side) the coach said "下一步: 开三矿" and later "开四矿", bank_minerals "开分矿" with two bases
+and ~2000 minerals banked, and the plan "开三矿了……守三矿" at 5:10 on two bases.
 
 Ours: our main, and the map's bases (burnysc2's expansion_locations_list: the snapshot's
 `expansions`) that nobody holds and that are nearer our start than any enemy start, by straight

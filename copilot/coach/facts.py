@@ -1,16 +1,16 @@
-"""Game data the coach needs, read once at the start of a game (rule 3: game values from the
+"""Game data the coach needs, read once at the start of a game (game values come from the
 API's game data, not typed in).
 
   creation: UnitTypeId name -> the exact ability that makes it (an SCV's build order, a
             barracks' train order, a CC's orbital morph), for "is one on the way?": the game
             data's creation ability when the game has it available, else the available
-            ability named MorphTo<unit> (`made_by`; SC2 5.0.17's baneling, deviation 167)
+            ability named MorphTo<unit> (`made_by`; SC2 5.0.17's baneling)
   research: UpgradeId name -> the exact ability that researches it
   costs:    UnitTypeId name -> (minerals, vespene), for "can the cheapest unit be afforded?";
             UpgradeId names too (auto_gas: the gas the build wants soon)
   times:    UnitTypeId name -> game seconds to build or train it (auto_gas: army gas a second)
   supply:   UnitTypeId name -> the supply it takes (food_required; auto_supply's production
-            rate, deviation 169)
+            rate)
   requires: UnitTypeId name -> the building it requires (tech_requirement; None: none), and
   attached: UnitTypeId name -> needs an add-on on its maker (require_attached): what a build
             step needs first (copilot/coach/requirements.py)
@@ -39,7 +39,7 @@ def unit_cost(bot: Any, type_id: UnitTypeId) -> tuple[int, int]:
     """(minerals, gas): burnysc2's calculate_cost, without the error line it logs for a type no
     ability makes. That is 0, 0 there too: the MULE, the interceptor, the Raven's drones and the
     campaign's machines (every Mechanical type is in GameFacts for auto_repair; 20 lines at the
-    start of every game in SC2 5.0.17, read as a bug by anyone who sees the log, 2026-11-30).
+    start of every game in SC2 5.0.17, read as a bug by anyone who sees the log).
     A type the game data does not have: 0, 0."""
     data = bot.game_data.units.get(type_id.value)
     if data is None:
@@ -56,18 +56,17 @@ MORPH_PREFIX = "MorphTo"
 
 
 def made_by(game_data: Any, type_id: int) -> int | None:
-    """The raw id of the ability that makes this unit type in this SC2 (rule 3: the game
+    """The raw id of the ability that makes this unit type in this SC2 (from the game
     data). Its creation ability when that is available; else the available ability named
     MORPH_PREFIX + the unit's name; else the creation ability as listed (None: none).
 
-    SC2 5.0.17 (the Zerg session's scenarios baneling_morph and zerg_morphs, Z26/Z27): the
-    BANELING's creation ability is still 80 MorphZerglingToBaneling, not available, and SC2
-    answers NotSupported to it; the zergling's morph is 4124 MorphToBaneling (burnysc2 calls
-    4124 MOTHERSHIPCLOAK_ORACLECLOAKFIELD, and its own MORPHTOBANELING_BANELING 4121 is an
-    observer's morph in this build). The cocoon keeps the zergling's tag and carries 4124, so
-    that is the order the coach counts as a baneling on the way. Every other Zerg morph's
-    creation ability is right (ravager 2330, lurker 2332, overseer 1448, brood lord 1372, lair
-    1216, hive 1218)."""
+    SC2 5.0.17 (scenario zerg_morphs): the BANELING's creation ability is still 80
+    MorphZerglingToBaneling, not available, and SC2 answers NotSupported to it; the zergling's
+    morph is 4124 MorphToBaneling (burnysc2 calls 4124 MOTHERSHIPCLOAK_ORACLECLOAKFIELD, and its
+    own MORPHTOBANELING_BANELING 4121 is an observer's morph in this build). The cocoon keeps
+    the zergling's tag and carries 4124, so that is the order the coach counts as a baneling on
+    the way. Every other Zerg morph's creation ability is right (ravager 2330, lurker 2332,
+    overseer 1448, brood lord 1372, lair 1216, hive 1218)."""
     data = game_data.units.get(type_id)
     if data is None:
         return None
@@ -123,8 +122,8 @@ class GameFacts:
     times: Mapping[str, float] = field(default_factory=dict)
     supply: Mapping[str, float] = field(default_factory=dict)
     # every unit type (ours and the enemy's) -> minerals + gas, the game data's cost of one:
-    # auto_join weighs a fight with it (Steven 2026-11-25: "if there are too many enemies,
-    # then avoid battle"). A zergling is 25; a morph (baneling, archon) its whole cost.
+    # auto_join weighs a fight with it, to stay out of one against too many enemies. A
+    # zergling is 25; a morph (baneling, archon) its whole cost.
     values: Mapping[str, float] = field(default_factory=dict)
 
 
@@ -182,7 +181,7 @@ def read_game_facts(bot: BotAI, units: Iterable[str], upgrades: Iterable[str]) -
             cost = bot.calculate_cost(UpgradeId[name])
             costs[name] = (cost.minerals, cost.vespene)
             research_time = getattr(upgrade.cost, "time", None)
-            if research_time:  # game loops: the plan's countdown to an upgrade (deviation 178)
+            if research_time:  # game loops: the plan's countdown to an upgrade
                 times[name] = research_time / 22.4
     return GameFacts(
         creation=creation,

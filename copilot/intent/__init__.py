@@ -1,1 +1,1 @@
-"""Human intent detection (docs/design.md section 5)."""
+"""Human intent detection."""

@@ -1,4 +1,4 @@
-"""IntentDetector: which units did the human command since the last step (section 5)?
+"""IntentDetector: which units did the human command since the last step?
 
 Signal A (primary, S3 result (a)): every `action_raw.unit_command` in the observation carries the
 commanded unit tags. The bot's own commands echo back in the same list, so each observed command
@@ -7,26 +7,24 @@ is first split by `CommandLedger.split`; the tags that match no ledger record ar
 Signal B (fallback): for each leased unit, its current order against the last command the bot
 sent it. A different ability, a different target unit, or a target point moved by more than
 `point_tolerance` means the human took over. Two changes happen without any human and are not
-take-backs (storm scenario, 2026-11-22: 7 false take-backs in 3 trials, then 2 per 5): going
-idle (arrived, or stopped short when bumped), and an attack order while the bot had sent a
-move (auto-acquire once idle, or SC2 attack-moving a damaged idle unit toward the source).
-Those units are reported in `stalled` (unless idle at the bot's target), so the bot sends its
-command again. A third: an attack on another unit after the bot's attack target died or went
-out of sight (a drone into its extractor): the game picked the next target (simtest tug of war,
-2026-11-24: a reaper's kite lease taken back 8 times in 85 s, no human command; deviation
-166). Not a take-back, nothing to re-send (the behavior's next command follows). Orders are
-compared by their general ability (`general`): a Battlecruiser's carry its own (a move shows as
-MOVE_BATTLECRUISER, the game's attack after its Yamato as ATTACK_BATTLECRUISER), which read as
-your take-back (scenario terran_yamato, 2026-12-10; deviation 248). And a
+take-backs (storm scenario: 7 false take-backs in 3 trials, then 2 per 5): going idle (arrived,
+or stopped short when bumped), and an attack order while the bot had sent a move (auto-acquire
+once idle, or SC2 attack-moving a damaged idle unit toward the source). Those units are
+reported in `stalled` (unless idle at the bot's target), so the bot sends its command again. A
+third: an attack on another unit after the bot's attack target died or went out of sight (a
+drone into its extractor): the game picked the next target (simtest tug of war: a reaper's kite
+lease taken back 8 times in 85 s, no human command). Not a take-back, nothing to re-send (the
+behavior's next command follows). Orders are compared by their general ability (`general`): a
+Battlecruiser's carry its own (a move shows as MOVE_BATTLECRUISER, the game's attack after its
+Yamato as ATTACK_BATTLECRUISER), which read as your take-back (scenario terran_yamato). And a
 bot command that never echoed (dropped: SC2 answered Success and did not carry it out; kite's
 attacks, the same simtest) is not compared at all: the unit still has the order it had, which
 is not the human's (`CommandLedger.unanswered`). And a move after the bot's stop: SC2 gives an
 idle unit a short move when own units walking past push it aside (march's front line walks
-through the units it stopped for it: two marines taken back in the t-micro game, 2026-12-04;
-deviation 201). The unit's order is the one it was given (UnitView.order): a carrier's
-interceptors being built stand first in its orders, beside the bot's attack (214 false
-take-backs in the kept runs; deviation 362). A human stop,
-attack or attack-move shows up in signal A (S3). The first
+through the units it stopped for it: two marines taken back in the t-micro game). The unit's
+order is the one it was given (UnitView.order): a carrier's interceptors being built stand
+first in its orders, beside the bot's attack (214 false take-backs in the kept runs). A human
+stop, attack or attack-move shows up in signal A (S3). The first
 `order_grace_steps` steps after a command are skipped while it takes effect. On units without
 a lease, signal B is off by default (`intent.signal_b_unleased`): signal A already sees
 their human commands, and natural order changes (auto-acquire, mining) would read as human ones.
@@ -35,15 +33,14 @@ Selecting units is not a command (S3: selection produces no action), so it never
 
 Group orders: a human command to at least `group_min_units` living own units (box select,
 control group) is a group order. Only an a-move on the ground keeps leases (`keeps`: an
-ability of `group_keeps`, lease.group_order_keeps, with a point and no target unit; Steven,
-2026-11-22, "No, keep helping", narrowed 2026-12-17, "Right-click gives back"; deviation 355).
+ability of `group_keeps`, lease.group_order_keeps, with a point and no target unit).
 Leased units in it are reported in `group_kept` so their lease runs on and restores that
 a-move at the end; unleased units in it are not reported at all (no take-back, no rule-4 quiet
 time). Any other group order (a right-click, a move, an attack on a unit, stop, hold, patrol, an
 ability) takes its units back as an order to one unit does: in `tags`, signal A, and the leased
-ones also in `group_taken` (telemetry: `group_order_taken`). His right-clicks to 13 void rays
-had kept air_focus's leases for up to 8 s (runs/20261217-083840). A command to fewer units
-takes back as before. While a leased unit follows a group a-move the bot has not re-asserted
+ones also in `group_taken` (telemetry: `group_order_taken`): right-clicks to 13 void rays that
+kept air_focus's leases left them in the bot's hands for up to 8 s. A command to fewer units
+takes its units back too. While a leased unit follows a group a-move the bot has not re-asserted
 over yet, signal B leaves it alone. `group_min_units` 0 turns group orders off.
 """
 
@@ -106,12 +103,13 @@ class IntentDetector:
 
     def is_group(self, observed: ObservedCommand, snap: Snapshot) -> bool:
         """Counts only own units still alive: a selection keeps the tags of units that just
-        died (G1 drill rerun: 3-tag right-clicks with one living marine read as group orders)."""
+        died (in the banelings drill, 3-tag right-clicks with one living marine read as group
+        orders)."""
         return 0 < self.group_min_units <= group_size(observed, snap)
 
     def keeps(self, observed: ObservedCommand) -> bool:
         """A group order of this kind keeps the leases of the leased units in it: an a-move on
-        the ground (group_keeps, on a point, no target unit; deviation 355)."""
+        the ground (group_keeps, on a point, no target unit)."""
         return (
             general(observed.ability_id) in self.group_keeps
             and observed.target_tag is None
@@ -144,7 +142,7 @@ class IntentDetector:
                         if latest is None or observed.game_loop >= latest.game_loop:
                             result.group_kept[tag] = observed
                     continue
-                result.tags.add(tag)  # his: a take-back, as an order to one unit
+                result.tags.add(tag)  # the human's: a take-back, as an order to one unit
                 result.sources.setdefault(tag, SIGNAL_A)
                 if not group:
                     alone.add(tag)

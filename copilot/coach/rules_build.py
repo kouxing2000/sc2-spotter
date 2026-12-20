@@ -1,5 +1,5 @@
 """The coach's build-order rules: next, can afford, behind, needs a building first, and what a step
-is made at (section 8; deviations 166, 169, 179).
+is made at.
 
 Each function is the body of a Coach method of the same rule (Coach keeps a one-line forward, so
 a race coach can override it).
@@ -25,7 +25,7 @@ Line = tuple[str, str | None]  # words, hotkeys
 def build_next(coach: Coach, snap: Snapshot) -> Line | None:
     """The current step, once, when it comes near: "下一步: 闪烁"; made at a building that
     is still being built, "暮光议会造好后升闪烁" instead; and once that building is done
-    (or one that was missing is there), "暮光议会好了, 升闪烁" (Steven, 2026-11-24).
+    (or one that was missing is there), "暮光议会好了, 升闪烁".
     Fires every time it returns a line (no cooldown), so it keeps its state here."""
     status = coach.status
     if status is None or status.current is None:
@@ -75,8 +75,7 @@ def step_line(coach: Coach, key: str, step: BuildStep, building: str) -> Line:
 def behind_for_s(coach: Coach, status: BuildStatus, snap: Snapshot) -> float:
     """How long the current step has been due, doable and paid for: a step made at a
     building that is not finished yet (or missing) is not behind; nor is one you could not
-    pay for yet (Steven, 2026-11-26: "等有了足够的钱的时候..."; deviation 179): from when
-    it could be done and the money was there."""
+    pay for yet: from when it could be done and the money was there."""
     step = status.current
     if step is None or not status.due:
         return 0.0
@@ -115,10 +114,9 @@ def affordable(coach: Coach, step: BuildStep, snap: Snapshot) -> bool:
 
 
 def can_make(coach: Coach, step: BuildStep, snap: Snapshot) -> bool:
-    """Who makes it can start it now, every race (Steven 2026-11-26: "钱够了再提醒 这个是
-    所有种族通用的"): a worker for a building (Zerg spends a drone), a larva for a larva
-    unit; then the race's own (Coach._race_can_make; ProtossCoach: power, a warp gate off
-    its cooldown)."""
+    """Who makes it can start it now, every race: a worker for a building (Zerg spends a
+    drone), a larva for a larva unit; then the race's own (Coach._race_can_make; ProtossCoach:
+    power, a warp gate off its cooldown)."""
     n = needs(step.item, coach.facts)
     done = [u for u in snap.own.values() if u.build_progress >= 1.0]
     # a form counts as its unit too (an overcharged pylon still powers: copilot/unit_forms.py)
@@ -132,7 +130,7 @@ def build_afford(coach: Coach, snap: Snapshot) -> Line | None:
     """A step said while you could not pay for it, once you can: "钱够了: 兵营" with its
     keys, and "Can afford now: Barracks [B B]" on screen; once a step, not when you
     started it already. Steps said together (same_run): the current one, the one you can
-    start now (deviation 179)."""
+    start now."""
     status = coach.status
     if status is None or status.current is None:
         return None
@@ -154,9 +152,9 @@ def build_afford(coach: Coach, snap: Snapshot) -> Line | None:
 
 def still_true(coach: Coach, reminder: Reminder) -> bool:
     """Asked by the voice just before a waiting line starts: a build line whose steps were
-    all started (or done) since is no longer true (deviation 166); nor is any build line once
-    the build's prompts are paused (build_pause, deviation 366: "晶矿多了, 先造星门" waiting when
-    the pause is said). Other lines: True."""
+    all started (or done) since is no longer true; nor is any build line once the build's
+    prompts are paused (build_pause: "晶矿多了, 先造星门" waiting when the pause is said). Other
+    lines: True."""
     if not reminder.steps:
         return True
     if coach.build_paused:
@@ -301,9 +299,9 @@ def missing_prereq(coach: Coach, step: BuildStep, snap: Snapshot) -> str | None:
 
 
 def skipper(coach: Coach, auto_supply: bool) -> Callable[[BuildStep], bool]:
-    """Build steps the coach leaves to auto_supply while it is on auto (Steven: auto supply
-    is enough): the race's supply building; and the steps for a base this map does not give us
-    (a third nexus on a two-base map: Coach._fit_map, deviation 313). Not announced, counted as
+    """Build steps the coach leaves to auto_supply while it is on auto (auto supply is
+    enough): the race's supply building; and the steps for a base this map does not give us
+    (a third nexus on a two-base map: Coach._fit_map). Not announced, counted as
     done; auto_step reads the same (the pipeline's peek)."""
     items = {coach.race.supply_item} if coach.race is not None else set()
     off = coach._off_map

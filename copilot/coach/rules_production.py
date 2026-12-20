@@ -1,5 +1,5 @@
 """The coach's production and money rules: idle production (and every one busy), idle workers,
-energy, banked minerals, another gas, a base running dry (section 8; deviation 187).
+energy, banked minerals, another gas, a base running dry.
 
 Each function is the body of a Coach method of the same rule (Coach keeps a one-line forward, so
 a race coach can override it).
@@ -25,10 +25,10 @@ def watched(coach: Coach, type_name: str) -> bool:
     """A production building idle_production watches: one of the race's `suggest`; with army
     shares (the build's `army:`, `!army`, coach.army) and `mix_only`, only a kind that trains a
     unit of the mix (burnysc2's TRAIN_INFO: an archon counts by its templar, which the builds
-    list with it). The others are tech: a bio build's factory, there for the starport.
-    2026-12-06 (runs/20261206-210858, 3rax; deviation 205): that factory sat idle from 7:30 to
-    the end, "工厂空闲: 造恶火" eight times, and the line kept bank_minerals and production_more
-    ("补到五个兵营") quiet while 800-2700 minerals were banked."""
+    list with it). The others are tech: a bio build's factory, there for the starport. Watched,
+    in a 3rax game that factory sat idle from 7:30 to the end, "工厂空闲: 造恶火" eight times,
+    and the line kept bank_minerals and production_more ("补到五个兵营") quiet while 800-2700
+    minerals were banked."""
     if type_name not in coach.settings.suggest:
         return False
     if not coach.cfg.idle_production.mix_only or not coach.army:
@@ -70,12 +70,12 @@ def suggest(coach: Coach, building: UnitView, snap: Snapshot) -> str | None:
     that is not the mix's main unit here (the biggest share), so no void ray while the carrier
     build waits for its fleet beacon. Said once it is affordable; until then a cheaper unit of
     the mix only when it needs none of what the first is short of (a marine while a marauder
-    waits for gas), else nothing. Deviation 344: runs/20261216-105245 (teamcarrier) said
+    waits for gas), else nothing. Picked from the units it could afford, a teamcarrier game said
     "星门空闲: 造虚空辉光舰" 10 times, "造航母" 7 and "造先知" once in turns, as the minerals went
-    above or below a carrier's (the units it could afford picked from). Without army shares:
-    the first of the race's `suggest` it can make and afford, as before."""
+    above or below a carrier's. Without army shares: the first of the race's `suggest` it can
+    make and afford."""
     table = coach.trains.get(building.type_name, {})
-    memo = coach.snap_memo(snap)  # the same for each idle building (deviation 281)
+    memo = coach.snap_memo(snap)  # the same for each idle building
     have = memo.get("finished_types")
     if have is None:
         have = memo["finished_types"] = {
@@ -131,8 +131,8 @@ def suggest(coach: Coach, building: UnitView, snap: Snapshot) -> str | None:
 def army_count(coach: Coach, unit: str, snap: Snapshot) -> int:
     """Own units of this type (sieged tanks, burrowed mines count) plus those in production:
     an order with its train ability (burnysc2's table) or its creation ability (the game
-    data: a morph, e.g. the baneling cocoon carrying 4124, deviation 167). Once a snapshot
-    (Coach.snap_memo: suggest asks it for each idle building; deviation 281)."""
+    data: a morph, e.g. the baneling cocoon carrying 4124). Once a snapshot
+    (Coach.snap_memo: suggest asks it for each idle building)."""
     memo = coach.snap_memo(snap)
     key = ("army_count", unit)
     if key in memo:
@@ -168,7 +168,7 @@ def busy(coach: Coach, u: UnitView, now: float) -> bool:
 def track_busy(coach: Coach, snap: Snapshot) -> None:
     """Since when every production building is busy with min_minerals free, and the kind to add
     with how many to have (spend.production_target) while there are fewer. A building idle for
-    less than idle_production.idle_s between units counts as busy (2026-11-27: a warp gate is
+    less than idle_production.idle_s between units counts as busy (a warp gate is
     ready a moment between warp-ins, so the Protoss game never had them all busy 20 s on end); a
     new one that never made anything does not."""
     c = coach.cfg.idle_production.more
@@ -226,8 +226,8 @@ def production_more(coach: Coach, snap: Snapshot) -> Line | None:
     building, target, have = coach._more_kind
     said = coach._more_said
     if said is not None and said[0] == building and have < said[1]:
-        # the number said last for this kind until there are that many (deviation 344: "补到六个
-        # 星门" and "补到五个星门" in turns, runs/20261216-105245, as the income went up and down)
+        # the number said last for this kind until there are that many (otherwise "补到六个星门"
+        # and "补到五个星门" came in turns as the income went up and down)
         target = said[1]
     coach._more = building
     coach._more_target = target
@@ -334,13 +334,13 @@ def worker_idle(coach: Coach, snap: Snapshot) -> Line | None:
 
 
 def bank_minerals(coach: Coach, snap: Snapshot) -> Line | None:
-    """Minerals piling up: what to spend them on (copilot/coach/spend.py; Steven, 2026-11-27:
-    "我的钱花不光, 他也不知道怎么让我去花掉它"). First, while the build is behind on a step that
-    can be done now: "晶矿多了, 先造血池" with its keys (the coordinator's call, deviation 171:
-    build_behind stays at Steven's "两次就够了"; a Zerg game sat 6 minutes on a skipped pool
-    with only "晶矿多了, 花钱" said); a step left behind long enough is skipped (rules_skip.py),
-    so this names the real next one. Then nothing while idle_production has a line; then tech,
-    an upgrade building, expand; nothing while upgrade_next has a level; else "晶矿多了, 花钱".
+    """Minerals piling up: what to spend them on (copilot/coach/spend.py), for a player who
+    banks money without knowing where to put it. First, while the build is behind on a step that
+    can be done now: "晶矿多了, 先造血池" with its keys (build_behind stays at two lines; a Zerg
+    game sat 6 minutes on a skipped pool with only "晶矿多了, 花钱" said); a step left behind
+    long enough is skipped (rules_skip.py), so this names the real next one. Then nothing while
+    idle_production has a line; then tech, an upgrade building, expand; nothing while
+    upgrade_next has a level; else "晶矿多了, 花钱".
     Each at most 1 + spend.max_repeats times (SpendConfig)."""
     coach._spend = None
     since = coach._bank_since
@@ -391,11 +391,10 @@ def energy_ready(coach: Coach, snap: Snapshot) -> Line | None:
 
 
 def expand_soon(coach: Coach, snap: Snapshot) -> Line | None:
-    """A base running low on minerals (Steven, 2026-11-24, "主矿矿快干了"): expand now,
-    once per base. Side effects only on what was seen (idempotent: the loop also calls it
-    while the rule waits); _fired marks the base told. Quiet while we hold every base the map
-    gives us (Coach.no_base_left, deviation 313: "主矿快挖完了, 该开分矿了" with the natural
-    taken on Simple64, runs/20261215-204223 at 7:49)."""
+    """A base running low on minerals: expand now, once per base. Side effects only on what
+    was seen (idempotent: the loop also calls it while the rule waits); _fired marks the base
+    told. Quiet while we hold every base the map gives us (Coach.no_base_left; otherwise it
+    said "主矿快挖完了, 该开分矿了" with the natural taken on Simple64, at 7:49)."""
     coach._low_now = None
     race = coach.race
     if race is None:
@@ -409,7 +408,7 @@ def expand_soon(coach: Coach, snap: Snapshot) -> Line | None:
     expanding = any(
         fields[tag] and snap.own[tag].build_progress < 1.0 for tag in fields
     )  # a new townhall with its own fields is on the way
-    # every base this map gives us is ours (deviation 313): nowhere to expand, no nagging
+    # every base this map gives us is ours: nowhere to expand, no nagging
     no_base = coach.no_base_left(snap)
     for hall in finished:
         coach._base_number.setdefault(hall.tag, len(coach._base_number) + 1)
@@ -431,7 +430,7 @@ def expand_soon(coach: Coach, snap: Snapshot) -> Line | None:
         if snap.allies and free_bases_in(snap) == []:
             # a team game with every base taken (yours, the allies', the enemies' seen, or
             # nearer an enemy start): nowhere to expand, so no nagging; said once one is
-            # free. 1v1 (no allies): as before (2026-11-26)
+            # free. 1v1 (no allies): no such check
             return None
         coach._low_now = (hall.tag, left)
         main = coach._base_number[hall.tag] == 1

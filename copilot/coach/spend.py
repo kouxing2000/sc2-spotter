@@ -1,6 +1,5 @@
-"""What to spend banked minerals on (Steven, 2026-11-27, after a PvZ game: "我的钱花不光, 他也不知道
-怎么让我去花掉它"; "他总是不让我去多补点兵营", "文献馆也没让我造啊"; SpendConfig,
-ProductionMoreConfig).
+"""What to spend banked minerals on (SpendConfig, ProductionMoreConfig): money that piles up
+should become more production buildings, the tech buildings the army needs, upgrades or a base.
 
 bank_minerals (copilot/coach/rules_production.py) says, in this order: the build's step that is
 behind; nothing while idle_production has a line (a production building idle: what to make;
@@ -14,13 +13,13 @@ may be said:
   upgrades  from upgrades_from_s, no building for the first upgrade chain the army uses
             (copilot/coach/upgrades.py): "晶矿多了: 造锻炉, 升攻防"
   expand    every base full, no townhall on the way, a base free (team games; any game: not
-            every base the map gives us held, Coach.no_base_left, deviation 313), the townhall
-            paid for: "晶矿多了, 农民也满了: 开分矿". Full: Coach.workers_short, auto_worker's
-            target and count when the pipeline gives them (a drying base at its need, the gas
-            at auto_gas's plan), as worker_idle's (deviation 200). 2026-12-06 (deviation 206):
-            it was 16 a base + 3 a gas building, so with auto_worker done at 36 SCVs on two
-            bases (the main drying, gas workers taken off) it was never full, and from 7:10 to
-            11:19 nothing said to expand with 1000-2000 minerals banked
+            every base the map gives us held, Coach.no_base_left), the townhall paid for:
+            "晶矿多了, 农民也满了: 开分矿". Full: Coach.workers_short, auto_worker's target and
+            count when the pipeline gives them (a drying base at its need, the gas at
+            auto_gas's plan), as worker_idle's. A fixed 16 a base + 3 a gas building was never
+            full with auto_worker done at 36 SCVs on two bases (the main drying, gas workers
+            taken off): from 7:10 to 11:19 nothing said to expand with 1000-2000 minerals
+            banked
 and nothing while upgrade_next has a level to say; else "晶矿多了, 花钱". Each line at most
 1 + max_repeats times, repeat_after_s apart, then not for forget_s (said_log kind "spend").
 
@@ -142,11 +141,11 @@ def expand(coach: Coach, snap: Snapshot) -> list[Advice]:
         return []  # a worker is on the way to build it
     workers = sum(1 for u in snap.own.values() if u.type_name == race.worker)
     if coach.workers_short(snap, len(halls), workers):
-        return []  # auto_worker's target and count (deviation 206), as worker_idle's
+        return []  # auto_worker's target and count, as worker_idle's
     if snap.allies and free_bases_in(snap) == []:
         return []  # a team game with every base taken
     if coach.no_base_left(snap):
-        return []  # every base this map gives us is ours (deviation 313): spend it otherwise
+        return []  # every base this map gives us is ours: spend it otherwise
     cost = coach.facts.costs.get(item)
     minerals = coach.money_free[0] if coach.money_free is not None else snap.minerals
     if cost is not None and minerals < cost[0]:

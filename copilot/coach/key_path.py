@@ -1,6 +1,5 @@
-"""The key path: what the build and its plan wait for now (Steven, 2026-12-15, asking whether
-the copilot could "识别一些关键的路径或者技能，自动去加速，或者是提醒玩家去加速", then "对开关分清楚
-是提醒还是自动帮忙加速，这种关键路径上的东西都可以用来加速"; deviation 340). Protoss's
+"""The key path: what the build and its plan wait for now, so that it can be sped up, or the
+player reminded to speed it up (each switch says which of the two it does). Protoss's
 auto_chrono boosts the building making one of these before its fixed order of building types
 (copilot/races/protoss_chrono.py). Nothing here is a race's but BOOSTABLE.
 
@@ -22,10 +21,10 @@ is the build's step done, and still the key path until it is out. What the game 
 (a town hall, workers) is no building's to make, so the counts start at nothing.
 
 made_by(item): the unit types that train, build or research it (burnysc2's TRAIN_INFO and
-RESEARCH_INFO: rule 3). order_items: such an ability id -> its item (what a building is making,
+RESEARCH_INFO). order_items: such an ability id -> its item (what a building is making,
 from its order). BOOSTABLE: the Protoss buildings Chrono Boost speeds; a step marked
 `chrono: true` names an item one of them makes (copilot/coach/build_tracker.py checks it).
-"""  # noqa: RUF002 (his words, with their full-width commas)
+"""
 
 from __future__ import annotations
 

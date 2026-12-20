@@ -1,39 +1,38 @@
-"""The coach's voice with the section 8 queue (Phase 3): Mandarin, or English (game.language en,
-`for_language`: voice_en / windows_culture_en; Steven, 2026-11-27).
+"""The coach's voice with its queue: Mandarin, or English (game.language en, `for_language`:
+voice_en / windows_culture_en).
 
-One line at a time, started with Popen and never waited for (rule 5); `pump()` runs every step
-and only polls the process. Rules of the queue (section 8):
+One line at a time, started with Popen and never waited for (nothing blocks in on_step);
+`pump()` runs every step and only polls the process. Rules of the queue:
   - a line with a higher priority than the one playing interrupts it (terminate, then start)
   - otherwise it waits; at most `queue_max` lines wait, and past that the oldest of the lowest
     priority is dropped
   - at least `min_gap_s` between the starts of two lines (an interrupting line does not wait)
   - urgent lines (on/off announcements) are above every rule (URGENT)
-Added: a waiting line older than `max_queue_age_s` is dropped, since it may no longer be true;
+Also: a waiting line older than `max_queue_age_s` is dropped, since it may no longer be true;
 a new line from a rule replaces that rule's waiting line. Muted: nothing plays, nothing waits.
 A line given `still` (a check) is asked again just before it starts from the queue, and dropped
 ("stale") when it no longer holds: a build step's line waiting behind another while you
-started that step (simtest 2026-11-24: "下一步, 升级巢穴" said 0.4 s after the lair was
-started; deviation 166).
+started that step (a simtest: "下一步, 升级巢穴" said 0.4 s after the lair was started).
 
-Hotkeys (`keys`, e.g. "B B"; Steven, G3 game: "I cannot tell which build shortcut, it is too
-fast"): said after the words, each key on its own with a short pause, at `keys_rate`.
+Hotkeys (`keys`, e.g. "B B"): said after the words, each key on its own with a short pause, at
+`keys_rate`, so that they are not too fast to follow.
 
 What happened to each line (started or why not) is kept for `drain_outcomes()`; the pipeline
-writes the coach's lines to telemetry from it (section 10: {loop, rule, text, spoken}), and
-sends each line that started to the game chat too (voice.chat; Steven, 2026-11-29; since
-deviation 344 only the build's steps and the plan's calls by default: voice.chat_rules).
+writes the coach's lines to telemetry from it ({loop, rule, text, spoken}), and sends each
+line that started to the game chat too (voice.chat; by default only the build's steps and the
+plan's calls: voice.chat_rules).
 
-Windows (S6, deviations 14-15): Windows PowerShell 5.1 runs one fixed System.Speech script given
+Windows (spike S6): Windows PowerShell 5.1 runs one fixed System.Speech script given
 with -EncodedCommand; the text travels in an environment variable, so the command line never
 changes (Defender flagged changing -EncodedCommand payloads in S6); the keys travel in a second
 variable. The first enabled SAPI5 voice of `windows_culture` speaks (e.g. Microsoft Huihui
 Desktop), through a PromptBuilder in that voice's culture (another culture could switch the
-voice). Checked 2026-11-22 into a WAV file: Huihui; "next: barracks" plus B B at Slow
-3.6 s, against 2.6 s for the old single line. macOS: `say -v -r`, the keys after a comma.
+voice). Checked into a WAV file: Huihui; "next: barracks" plus B B at Slow 3.6 s, against
+2.6 s said as a single line. macOS: `say -v -r`, the keys after a comma.
 
-English: `installed(cfg)` asks once, before the game (main.py, never in on_step: rule 5), whether
-a voice of the language is installed; this machine has Microsoft Zira and David (en-US), as
-English Windows does. Without one main.py warns and the game speaks Chinese.
+English: `installed(cfg)` asks once, before the game (main.py, never in on_step), whether a voice
+of the language is installed; English Windows has Microsoft Zira and David (en-US). Without one
+main.py warns and the game speaks Chinese.
 """
 
 from __future__ import annotations
@@ -171,7 +170,7 @@ def for_language(cfg: VoiceConfig, language: str) -> VoiceConfig:
 def installed(cfg: VoiceConfig, timeout_s: float = 20.0) -> bool | None:
     """Is a voice for these settings installed (Windows: an enabled SAPI5 voice of
     windows_culture; macOS: `voice`)? None when it cannot be told. Runs a process and waits:
-    only before a game, never in on_step (rule 5)."""
+    only before a game, never in on_step."""
     if sys.platform == "win32":
         exe = voice_argv(cfg, "")[0][0]
         culture = cfg.windows_culture

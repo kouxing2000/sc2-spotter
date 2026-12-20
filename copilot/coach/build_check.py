@@ -1,6 +1,5 @@
-"""`copilot builds --check`: a build file checked without a game, for whoever writes one (Steven,
-2026-12-18: the project goes open source; can other developers add a coach build, and is a build
-easy to check? Deviation 372).
+"""`copilot builds --check`: a build file checked without a game, so that anyone who writes a
+coach build can check it easily.
 
 First what `load_build` refuses when a game loads the file (unknown keys, names, supply or time,
 the words, chrono, the plan and scouting sections; YAML that does not parse), then what a game

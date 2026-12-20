@@ -1,4 +1,4 @@
-"""The coach's supply rules: blocked, soon, the money for it taken (section 8).
+"""The coach's supply rules: blocked, soon, the money for it taken.
 
 Each function is the body of a Coach method of the same rule (Coach keeps a one-line forward, so
 a race coach can override it).
@@ -26,9 +26,9 @@ def supply_blocked(coach: Coach, snap: Snapshot) -> Line | None:
 def supply_threshold(coach: Coach, snap: Snapshot) -> int:
     """supply_soon's: early_supply_left in the opening, late_supply_left after it; after
     it also auto_supply's look ahead (`supply_ahead`, the pipeline gives it: the rate x
-    the lead + margin), so the line comes in time for a depot at that rate (round 2,
-    2026-11-25: said at 6 left while supply rose 0.4 a second, blocked 8 s; deviation
-    171). The opening ends for good once the cap got there (`supply_opening`)."""
+    the lead + margin), so the line comes in time for a depot at that rate (a game said it
+    at 6 left while supply rose 0.4 a second, and was blocked 8 s). The opening ends for good
+    once the cap got there (`supply_opening`)."""
     c = coach.cfg.supply_soon
     if coach.supply_opening is not None:
         opening = coach.supply_opening(snap)

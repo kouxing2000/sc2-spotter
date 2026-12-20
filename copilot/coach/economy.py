@@ -1,7 +1,7 @@
 """The coach's economy forecasts: gas soon, the production rate, what waits on gas, the supply an
 idle burst would take, the army's gas a second (auto_gas and auto_supply read them through
-Coach; the code audit's first batch); what waits for supply (the summary's supply blocks,
-deviation 213: the telemetry reads it through Coach).
+Coach); what waits for supply (the summary's supply blocks: the telemetry reads it through
+Coach).
 
 Each function is the body of a Coach method of the same rule (Coach keeps a one-line forward, so
 a race coach can override it).
@@ -29,7 +29,7 @@ PAIRS = {"ZERGLING": 2}
 
 @dataclass(frozen=True)
 class GasSoon:
-    """The gas the build wants soon (auto_gas, deviation 163): each of its steps within the
+    """The gas the build wants soon (auto_gas): each of its steps within the
     window with when it is wanted, and what the army mix's production buildings spend."""
 
     # (wanted in s, 0: due now; gas; ASCII label), soonest first
@@ -73,12 +73,11 @@ def gas_soon(coach: Coach, snap: Snapshot, window_s: float, supply_rate: float) 
 
 def production_rate(coach: Coach, snap: Snapshot) -> float:
     """Supply a second the production buildings take while they keep making what they
-    make now (auto_supply's look ahead, deviation 169): for each finished building's
-    units in production (two at a building with a reactor, else one; queued ones come
-    after), its supply over its build time (the game data). Eggs and cocoons are not
-    buildings: larva production is not counted. A Terran game at 4:50 (simtest
-    2026-11-24) went 48 -> 53 of 54 in 5 s; the supply seen rising over the last 10-30 s
-    said 0.2 a second, too late for a 21 s depot."""
+    make now (auto_supply's look ahead): for each finished building's units in production
+    (two at a building with a reactor, else one; queued ones come after), its supply over
+    its build time (the game data). Eggs and cocoons are not buildings: larva production is
+    not counted. A Terran simtest went 48 -> 53 of 54 in 5 s at 4:50; the supply seen rising
+    over the last 10-30 s said 0.2 a second, too late for a 21 s depot."""
     facts = coach.facts
     made = {ability: unit for unit, ability in facts.creation.items()}
     rate = 0.0
@@ -97,8 +96,8 @@ def production_rate(coach: Coach, snap: Snapshot) -> float:
 
 
 def gas_wait(coach: Coach, snap: Snapshot) -> tuple[bool, str | None]:
-    """auto_gas's signal (Steven, 2026-11-24: "如果发现气矿总是不够用的, 就多拖; 如果发现气
-    满了用不了了, 就少拖"; deviation 163). (anything to watch, what waits on gas now):
+    """auto_gas's signal, so that it puts more workers on gas when gas keeps running short
+    and fewer when gas piles up unused. (anything to watch, what waits on gas now):
     watched while the build has a step left that costs gas, or the army mix has a unit
     that does. Waiting: the build's current step is due, or an army mix unit (the biggest
     share first) can be made now by a finished producer (its tech lab, its required
@@ -145,12 +144,12 @@ def producer_ready(coach: Coach, unit: str, snap: Snapshot) -> bool:
 
 def idle_burst(coach: Coach, snap: Snapshot) -> float:
     """Supply the idle production buildings could start right now with the money banked
-    (auto_supply's look ahead, deviation 172): each finished building's free slots (two at
-    a reactor, one otherwise, less what it makes now) take its cheapest unit it can make
-    (its tech lab, its required building: the game data's cost and supply), cheapest
-    first, while the minerals and gas last. Round 3, 2026-11-25: 79/93 with 320 minerals
-    and the barracks idle, then 80 -> 86 in 5 s when the money came; the rate seen said
-    0.2 a second, and the depot went out 6 s late."""
+    (auto_supply's look ahead): each finished building's free slots (two at a reactor, one
+    otherwise, less what it makes now) take its cheapest unit it can make (its tech lab, its
+    required building: the game data's cost and supply), cheapest first, while the minerals
+    and gas last. A measured game: 79/93 with 320 minerals and the barracks idle, then
+    80 -> 86 in 5 s when the money came; the rate seen said 0.2 a second, and the depot went
+    out 6 s late."""
     costs, supply = coach.facts.costs, coach.facts.supply
     have = {u.type_name for u in snap.own.values() if u.build_progress >= 1.0}
     picks: list[tuple[int, int, float]] = []  # (minerals, gas, supply) one per free slot
@@ -181,10 +180,10 @@ def idle_burst(coach: Coach, snap: Snapshot) -> float:
 
 def supply_waiting(coach: Coach, snap: Snapshot) -> str | None:
     """What waits for supply now (its UnitTypeId name; None: nothing): the summary's supply
-    blocks (deviation 213, telemetry only). Steven's 3rax game (runs/20261206-210858) counted
-    6.1 s at 15/15 and 23/23 while an SCV was in production and the depot was done before it
-    came out: supply used counts what is in production, so nothing waited. Below the 200 cap
-    only, something that could start a unit now but for the supply left:
+    blocks (telemetry only). A 3rax game once counted 6.1 s at 15/15 and 23/23 while an SCV
+    was in production and the depot was done before it came out: supply used counts what is
+    in production, so nothing waited. Below the 200 cap only, something that could start a unit
+    now but for the supply left:
       larva       (Zerg) one, while its least unit does not fit (a drone; two zerglings are
                   one egg). A hatchery is no wait for a queen
       townhall    one that trains the race's worker, idle, while the workers are short of the
@@ -194,7 +193,7 @@ def supply_waiting(coach: Coach, snap: Snapshot) -> str | None:
                   with a free slot (idle, `_is_idle`: a warp gate off its cooldown, powered;
                   a reactor's second), while its least unit does not fit (its tech lab, its
                   required building; the game data's supply)
-    Money is not asked: waiting for both counts, as before."""
+    Money is not asked: waiting for both counts."""
     left = snap.supply_left
     if not 0 < snap.supply_cap < 200 or left >= MOST_SUPPLY:
         return None

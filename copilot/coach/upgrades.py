@@ -1,6 +1,5 @@
-"""The army's upgrades (Steven, 2026-11-27, after a PvZ game: "他对我的兵种攻防也不管"; the only
-upgrade the build had was +1 ground weapons, and the forge then sat idle to the end;
-UpgradeNextConfig).
+"""The army's upgrades (UpgradeNextConfig): a build's own upgrade steps are not enough (in a PvZ
+game the only one was +1 ground weapons, and the forge then sat idle to the end).
 
 The race's chains (config/races/<race>.yaml `upgrades`: the levels in order, the units each
 helps) that the army uses: their units at least min_share of the build's army mix (`army:`), or
@@ -14,9 +13,8 @@ Its building missing, not on the way, and one you can start now (everything it n
 1 + max_repeats times, repeat_after_s apart (the coach's said_log, kinds upgrade and
 upgrade_prereq).
 
-Before the chains, the key research of the units (Steven, 2026-11-27: "他也没有提醒我去升闪烁的
-技能"; the race's `research`): blink when we have research_units stalkers, stim for marines,
-roach speed... Researched at an idle building of
+Before the chains, the key research of the units (the race's `research`): blink when we have
+research_units stalkers, stim for marines, roach speed... Researched at an idle building of
 ours: "暮光议会空着: 升闪烁"; the building it is researched at, or the one it needs, missing and
 not on the way: "闪烁要先有暮光议会" (the first building missing, requirements.first_missing).
 Not one researched, being researched, or still a build step. The same rule as the chains, so the
@@ -79,8 +77,8 @@ def chains(coach: Coach, snap: Snapshot) -> list[tuple[str, ...]]:
 
 
 def research(coach: Coach, snap: Snapshot) -> list[str]:
-    """The race's key research of the units we have (research_units of them: "有追猎者就提示
-    闪烁"; not the build's army mix, which named stim with no marine and no barracks), in the
+    """The race's key research of the units we have (research_units of them: stalkers for
+    blink; not the build's army mix, which named stim with no marine and no barracks), in the
     file's order."""
     need = coach.cfg.upgrade_next.research_units
     have: dict[str, int] = {}

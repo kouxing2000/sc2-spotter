@@ -1,12 +1,10 @@
-"""TellFirst: in auto mode, tell the player first and do it only if they have not (Steven,
-2026-11-24, on a queen order the game refused for minerals: "我觉得这种情况可以先告诉用户自己去做,
-同时过个几秒再去检查用户有没有做. 如果没有做的话, 自己去做."; docs/races/zerg.md, Z22).
+"""TellFirst: in auto mode, tell the player first, check a few seconds later, and do it only if
+they have not.
 
 Zerg's auto_queens uses it. Nothing in it is a race's: a behavior owns one as its `tell`
 (TellsFirst), and the coach, any race's, says its line: the pipeline gives the coach every
 behavior's tell once, when the copilot is built (Coach.collect_tellers), and Coach.step takes
-their lines every step, after the behaviors looked (the code audit's second batch, 2026-11-27:
-this was copilot/races/zerg_tell.py, and the Zerg coach found the tells in its bot_query).
+their lines every step, after the behaviors looked.
 
 One occasion:
   begins    the behavior wants one more of its item and cannot pay for it this step, or the

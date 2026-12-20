@@ -1,14 +1,13 @@
 """What the coach said, by kind and key: how many times, and when last (game seconds).
 
-One record for the rules' "said enough" and "say again after" (the code audit's first batch),
-where each rule kept its own dict or set:
+One record for the rules' "said enough" and "say again after":
   behind   build_behind's lines per step (at most max_repeats)
   prereq   build_prereq's per step (a count and the last time: repeat_after_s)
   money    money_taken's per occasion (the same)
   afford   build_afford's once per step
   ready    build_next's "好了" once per step
   low      expand_soon's once per base (also when you were expanding already)
-  line     each rule's words when last said (idle_production's same_line_s, deviation 344)
+  line     each rule's words when last said (idle_production's same_line_s)
 A new build forgets its steps' kinds (Coach.set_build).
 """
 

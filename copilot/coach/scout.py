@@ -1,5 +1,4 @@
-"""Scouting reminders (Steven, 2026-11-26: "我觉得我们的Copilot也可以提醒一下去做侦查之类的";
-deviation 186). Advice only: the copilot sends no scout. Every race (docs/agents.md).
+"""Scouting reminders. Advice only: the copilot sends no scout. Every race.
 
   1. the build's scouting timings, `scout:` in the build file (builds/protoss/README.md): who
      goes (a worker, a reaper, an overlord, a sentry's hallucination, a scan, a changeling...),
@@ -19,14 +18,13 @@ deviation 186). Advice only: the copilot sends no scout. Every race (docs/agents
        (`rush_weights`: a barracks or gateway 1, a spawning pool 3): "对面没开分矿, 3个兵营: 可能
        早期进攻, 先守"
      Otherwise, a look that found something new is reported once its sightings settle
-     (`report_settle_s`), at most every `report_cooldown_s`. Only what is new since the last
-     report (`report_new_only`; Steven, 2026-12-14: "前面那个发现敌方建筑的播报太烦人了";
-     deviation 294): more of their town halls off their start locations than said, "又开了一个
-     分矿", and building types never said, by base form ("新发现: 感染深渊"); never gas, supply,
-     static defense (DEFENSE) or a count; nothing new: nothing. The reads count as said (the
-     proxy's building, the rush's production, the early natural). Off: the whole list each
-     time, "看到了: 2个气矿, 已开分矿, 1个兵营". Not while a scout of scout_run says what it
-     sees (`quiet`, 2026-12-07): that counts as said.
+     (`report_settle_s`), at most every `report_cooldown_s`. Only what is new since the last report
+     (`report_new_only`; the whole list every time was too noisy): more of their town halls off
+     their start locations than said, "又开了一个分矿", and building types never said, by base form
+     ("新发现: 感染深渊"); never gas, supply, static defense (DEFENSE) or a count; nothing new:
+     nothing. The reads count as said (the proxy's building, the rush's production, the early
+     natural). Off: the whole list each time, "看到了: 2个气矿, 已开分矿, 1个兵营". Not while a
+     scout of scout_run says what it sees (`quiet`): that counts as said.
 The plan hears a rush or a proxy (GamePlan.rush_until): it does not move on to a harass or an
 attack for `rush_hold_s` unless our army is ahead (plan.early_above).
 """
@@ -68,7 +66,7 @@ SUPPLY = frozenset({"SUPPLYDEPOT", "SUPPLYDEPOTLOWERED", "PYLON"})
 # spread toward us as the game goes: never a proxy, never news
 CREEP = frozenset({"CREEPTUMOR", "CREEPTUMORBURROWED", "CREEPTUMORQUEEN"})
 # static defense, by base form (an uprooted crawler is its crawler; a raven's auto-turret and an
-# oracle's stasis ward are structures too): never news in the new-only report (deviation 294)
+# oracle's stasis ward are structures too): never news in the new-only report
 DEFENSE = frozenset(
     {
         "SPINECRAWLER",
@@ -198,13 +196,13 @@ class Scout:
         self.news: tuple[float, int, tuple[str, ...]] | None = None  # (when, bases, types)
         self.screen: str | None = None
         self.said: list[tuple[float, str, str]] = []  # (game time, kind, words)
-        # True while a scout of scout_run reports what it sees itself (2026-12-07): the report
+        # True while a scout of scout_run reports what it sees itself: the report
         # is not said, and what was seen then counts as said
         self.quiet: Callable[[], bool] | None = None
 
     def fit_map(self, bases: int, names_missing: Callable[[str], bool]) -> None:
         """The scouting words on a map that gives each side `bases` bases (copilot/coach/
-        map_bases.py, deviation 313): fewer than three, no look at their third (but the only
+        map_bases.py): fewer than three, no look at their third (but the only
         look); words of the build's that name a base the map does not give are made up."""
 
         def fit(s: ScoutStep) -> ScoutStep:
@@ -424,7 +422,7 @@ class Scout:
         return max(0, self.bases() - self._bases_said), tuple(types)
 
     def _report_new(self, now: float) -> tuple[str, str] | None:
-        """report_new_only (deviation 294): "又开了一个分矿, 新发现: 感染深渊", or nothing."""
+        """report_new_only: "又开了一个分矿, 新发现: 感染深渊", or nothing."""
         bases, types = self._news()
         self._new_at = None
         if not bases and not types:

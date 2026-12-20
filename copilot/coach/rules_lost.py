@@ -1,7 +1,7 @@
-"""The coach's lost-building rule (Steven, 2026-12-15: "如果发现是一个关键建筑会影响我们出兵什么的,
-那我们需要 Copilot 提醒我们去把它 rebuild 出来呀"; deviation 304). The build tracker keeps a step
-done once its building existed, so auto_step never makes a destroyed one again (Steven: "Leave it
-as is"); this rule tells the human instead. Advice only, every race.
+"""The coach's lost-building rule: when a key building (one that production needs) is
+destroyed, the coach reminds you to rebuild it. The build tracker keeps a step done once its
+building existed, so auto_step never makes a destroyed one again; this rule tells the human
+instead. Advice only, every race.
 
   track         each evaluation: the kinds of our structures (by base form and the race's
                 aliases: a lowered depot is a depot, a warp gate a gateway, a flying barracks a

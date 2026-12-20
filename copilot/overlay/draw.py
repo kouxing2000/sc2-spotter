@@ -1,8 +1,8 @@
-"""In-game overlay (section 7) with debug draw: a circle and a label on every leased unit, and a
+"""In-game overlay with debug draw: a circle and a label on every leased unit, and a
 status line in the top-left corner.
 
 All text is ASCII: S4 showed that SC2 drops a whole debug string containing any non-ASCII
-character (docs/progress.md deviation 12). "AI-split" stands for the spec's "AI·散", and
+character. "AI-split" stands for "AI·散", and
 `Spotter ON | dodge:on split:on retreat:off ... | work:auto ... | leased 2` for
 `Spotter ON | 躲✓ 散✓ 撤✗ ... | 接管 2` ("--": a micro behavior this game did not build).
 """
@@ -23,21 +23,21 @@ if TYPE_CHECKING:
     from copilot.pipeline import Copilot
     from copilot.snapshot import Snapshot
 
-# id -> its chat word (copilot/control/names.py): the shared behaviors, the races' own (Steven,
-# 2026-11-22: "Yes, both"; their words in copilot/races/<race>.py) and the coach's rules
-# switched on their own (deviation 190: "| plan:off" when one is off)
+# id -> its chat word (copilot/control/names.py): the shared behaviors, the races' own (their
+# words in copilot/races/<race>.py) and the coach's rules switched on their own ("| plan:off"
+# when one is off)
 SHORT_NAMES = short_names()
 STATUS_POS = (0.01, 0.01)
-# The coach's lines (Phase 3), at overlay.coach_size (Steven, G3 game: "the text is small")
+# The coach's lines, at overlay.coach_size (bigger than the default, which is hard to read)
 NEXT_POS = (0.01, 0.04)  # "Next: Barracks [B B] @16"
 MAKE_POS = (0.01, 0.08)  # "Make: Marauder [D] at Barracks"
-SAVE_POS = (0.01, 0.12)  # "Save 100: Pylon" while the copilot holds money (Steven, 2026-11-24)
+SAVE_POS = (0.01, 0.12)  # "Save 100: Pylon" while the copilot holds money
 NOTICE_POS = (0.01, 0.16)  # "Marked 3:12 (#1): ..." after a !bug (Copilot.notice_line)
-# the build's plan (deviation 178): "PLAN: DEFEND (Hold the natural) -> ATTACK at Blink (0:35)"
+# the build's plan: "PLAN: DEFEND (Hold the natural) -> ATTACK at Blink (0:35)"
 PLAN_POS = (0.01, 0.20)
-# the scout (deviation 186): "SCOUT: seen 1:20 ago | nat 1:40 | gas 2 | 1 Barracks"
+# the scout: "SCOUT: seen 1:20 ago | nat 1:40 | gas 2 | 1 Barracks"
 SCOUT_POS = (0.01, 0.24)
-# the Computer's reinforcements (deviation 264): "AI-reinforce: 4200 (70%) at main", a while
+# the Computer's reinforcements: "AI-reinforce: 4200 (70%) at main", a while
 REINFORCE_POS = (0.01, 0.28)
 MARKER_LIFT = 0.5
 NOTICE_COLOR = (255, 255, 255)
@@ -74,7 +74,7 @@ def status_line(
     line += f" | leased {leased}"
     if not coach:
         line += " | coach:off"
-    elif coach_off:  # the coach's rules that are off (deviation 190)
+    elif coach_off:  # the coach's rules that are off
         line += " | " + " ".join(f"{SHORT_NAMES.get(r, r)}:off" for r in coach_off)
     if not group:
         line += " | group:off"
@@ -108,7 +108,7 @@ def draw(client: Client, snap: Snapshot, copilot: Copilot, cfg: OverlayConfig) -
             behavior.label, Point3((x, y, unit.height + LABEL_LIFT)), behavior.color, cfg.label_size
         )
     # a behavior's text on units of ours, a while after its lease (auto_chrono's "AI-chrono:
-    # Carrier" on the building it boosted; deviation 340)
+    # Carrier" on the building it boosted)
     for behavior_id, shows in copilot.hooks.labels:
         behavior = copilot.behaviors.get(behavior_id)
         if behavior is None:
@@ -145,7 +145,7 @@ def draw(client: Client, snap: Snapshot, copilot: Copilot, cfg: OverlayConfig) -
     client.debug_text_screen(line, shadow, color=(0, 0, 0), size=cfg.status_size)
     client.debug_text_screen(line, STATUS_POS, color=color, size=cfg.status_size)
     coach = copilot.cfg.coach
-    # the plan's line and markers go with its switch (!plan off: deviation 190)
+    # the plan's line and markers go with its switch (!plan off)
     plan = copilot.coach.plan if copilot.coach.cfg.plan.enabled else None
     scout = copilot.coach.scout
     for text, pos, color in (

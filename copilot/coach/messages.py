@@ -1,10 +1,9 @@
-"""Voice lines from config/messages.<language>.yaml (section 8: copy lives in config, not in code).
+"""Voice lines from config/messages.<language>.yaml (copy lives in config, not in code).
 
-Two languages (game.language; Steven, 2026-11-27: "希望你能把中英文都能切换"): zh, the default,
-and en. Each has the shared file and one file per race (config/races/<race>.<language>.yaml);
-the two languages have the same keys and the same {placeholders} (tests/test_languages.py). The
-punctuation the code puts between words (`comma`, `pause`, `colon`, `semicolon`) is the
-language's too: full-width in Chinese.
+Two languages (game.language): zh, the default, and en. Each has the shared file and one file
+per race (config/races/<race>.<language>.yaml); the two languages have the same keys and the same
+{placeholders} (tests/test_languages.py). The punctuation the code puts between words (`comma`,
+`pause`, `colon`, `semicolon`) is the language's too: full-width in Chinese.
 """
 
 from __future__ import annotations
@@ -51,7 +50,7 @@ class Messages:
     reminders: dict[str, str] = field(default_factory=dict)
     names: dict[str, str] = field(default_factory=dict)
     unit_names: dict[str, str] = field(default_factory=dict)  # UnitTypeId name -> words
-    # UpgradeId name -> words: the levels upgrade_next says (2026-11-27), in the race files
+    # UpgradeId name -> words: the levels upgrade_next says, in the race files
     upgrade_names: dict[str, str] = field(default_factory=dict)
     energy: dict[str, str] = field(default_factory=dict)  # caster -> energy_ready line
     numbers: dict[int, str] = field(default_factory=dict)  # 2 -> 两: "两个传送门"

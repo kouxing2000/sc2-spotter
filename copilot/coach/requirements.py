@@ -1,5 +1,5 @@
-"""What a build step needs before it can be done (Steven, 2026-11-23: "建造顺序要考虑升级。如果
-要升级某个东西是必要的, 那肯定要看看我们的建筑有没有。如果建筑没有, 记得提醒要去补建筑啊").
+"""What a build step needs before it can be done, so that the coach reminds you to make a
+missing building first (an upgrade's research building, a unit's tech requirement).
 
 For a unit or structure (burnysc2's TRAIN_INFO): the building that makes it (a gateway for a
 stalker; none when a worker or larva makes it), the building it requires (a cybernetics core
@@ -8,7 +8,7 @@ upgrade (burnysc2's RESEARCH_INFO): the building that researches it (a twilight 
 blink, a barracks tech lab for stimpack, a forge for +1) and the one it requires (+2 needs a
 twilight council, an armory, a lair). A tech lab or reactor is made by its building.
 
-The game's own data wins for units when the game has started (rule 3: API data first):
+The game's own data wins for units when the game has started (API data first):
 `UnitTypeData.tech_requirement` and `require_attached`, read into GameFacts (burnysc2's static
 table still says a cyclone needs a tech lab). Upgrades have no such fields in the API.
 
@@ -37,7 +37,7 @@ class Needs:
     building: str | None = None  # this must exist too (its tech requirement)
     addon: str | None = None  # a tech lab on its maker, e.g. BARRACKSTECHLAB
     # who makes it when that is a worker or a larva (ALWAYS_THERE: never "missing", but there
-    # must be one to start it: build_afford, deviation 179)
+    # must be one to start it: build_afford)
     by: tuple[str, ...] = ()
 
     def names(self) -> set[str]:
@@ -106,7 +106,7 @@ def needs(item: str, facts: GameFacts | None = None) -> Needs:
     if building in GENERIC_ADDONS:
         # SC2's tech_requirement for a marauder, a tank, a raven: the generic TECHLAB, a type no
         # unit has, so it was missing forever ("晶矿多了: 造TECHLAB, 掠夺者要用" with a barracks
-        # tech lab there, runs/20261204-172623). It is the add-on on its maker.
+        # tech lab there). It is the add-on on its maker.
         if maker is not None:
             addon = f"{maker}{building}"
         building = base.building

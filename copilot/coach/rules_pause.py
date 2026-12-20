@@ -1,12 +1,11 @@
-"""Pausing the build's prompts when you have clearly gone another way (Steven, 2026-12-18: "我觉得
-其实不要主动切换 build. 如果发现用户偏离严重, 就不再提醒用户, 现在只做最简短的提醒, 或者告知用户可以
-通过什么命令来切换到某个 build"; deviation 366, BuildPauseConfig). It replaces deviation 365, which
-changed to the closest build of the library by itself: the coach never changes the build now.
+"""Pausing the build's prompts when you have clearly gone another way (BuildPauseConfig). The
+coach never changes the build by itself: it stops reminding you of the build, says so once in a
+short line, and names the command that switches to a build that fits.
 
-The case (2026-12-17, a 3v3, runs/20261217-210744): he picked carrierturtle and went a robotics
-facility at 4:58, a twilight council at 5:15 and blink at 5:52, with blink stalkers, and won; the
-build stuck at its Stargate from 4:43 to the end, 10 of 41 steps done, and the coach said "落后了:
-星门", then "晶矿多了, 先造星门" 13 times until 13:22. "其实他是用的航母战术, 但是我还是用了闪烁".
+The case: a 3v3 where the player picked carrierturtle and went a robotics facility at 4:58, a
+twilight council at 5:15 and blink at 5:52, with blink stalkers, and won; the build stuck at its
+Stargate from 4:43 to the end, 10 of 41 steps done, and the coach said "落后了: 星门", then
+"晶矿多了, 先造星门" 13 times until 13:22.
 
 A clear switch (`check_pause`, each evaluation after build_skip's, while it skipped nothing):
   - the current step is one build_skip keeps: more than build_skip.max_dependents later steps
@@ -32,7 +31,7 @@ without a pipeline), not the current one, one that has every off-build tech of y
 want the stuck step's item too, later: a bio build's starport for medivacs); the most alike by
 tech (`fit`: the tech you both have over all the tech either has), then one meant for an
 opponent's race, then the one with less tech you lack, then by key. It fits when its fit is at
-least min_fit and more than the current build's. 2026-12-17's game at 5:43 (the Stargate behind
+least min_fit and more than the current build's. That game at 5:43 (the Stargate behind
 60 s): a robotics facility and a twilight council off the build; 3gateblink fits 0.83
 (sentryblink, robo 0.71; carrierturtle 0.43).
 
@@ -52,7 +51,7 @@ and the summary's build `pause`.
 Resume: !build KEY (the one named, the one paused, any other) through the normal !build path
 (Coach.set_build); with catch_up, at its first evaluation the new build's steps already due that
 are no tech (a unit, gas, a base, a pylon) and not done are skipped silently (`catch_up`): you
-passed them. A !build outside a pause does not catch up (as before).
+passed them. A !build outside a pause does not catch up.
 """
 
 from __future__ import annotations

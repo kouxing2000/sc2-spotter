@@ -1,22 +1,21 @@
-"""Build orders (`builds/*.yaml`) and where the human is in one (section 8).
+"""Build orders (`builds/*.yaml`) and where the human is in one.
 
 A build is a list of steps; each fires at a supply (`supply: 16`) or a game time
 (`time: "1:45"`), names an `item` (a UnitTypeId or UpgradeId name, checked when the file loads)
 and the words to say (`say`, Mandarin). `label` is the ASCII text for the screen (S4); the item
-name when left out. An optional `army:` maps unit names to their share of the army (Steven, G3
-game: "it didn't tell me which army I should build"): an idle production building is told to
-make the unit furthest below its share. Optional `armies:` holds other named mixes (bio, mech)
-to switch to in game (`!army mech`). Optional `plan:` says what the army is for, phase by phase:
-defend, harass or attack, when, and how to split it (copilot/coach/plan.py, deviation 178).
-A Protoss step may say `chrono: true` where the build's source chrono boosts it: auto_chrono
-boosts the building making it first (copilot/coach/key_path.py, deviation 340).
+name when left out. An optional `army:` maps unit names to their share of the army: an idle
+production building is told to make the unit furthest below its share, so the player knows
+which unit to build. Optional `armies:` holds other named mixes (bio, mech) to switch to in game
+(`!army mech`). Optional `plan:` says what the army is for, phase by phase: defend, harass or
+attack, when, and how to split it (copilot/coach/plan.py). A Protoss step may say
+`chrono: true` where the build's source chrono boosts it: auto_chrono boosts the building
+making it first (copilot/coach/key_path.py).
 
-Choosing builds (Steven, 2026-11-22: "how to select different 战术"): `key` is the short
-name typed in `--build` and `!build` (ASCII, the file name by default), `vs` the opponent
-races it is for (terran, protoss, zerg, random; all when left out), `description` one ASCII
-line for `copilot builds`. copilot/coach/library.py finds builds by key.
+Choosing builds: `key` is the short name typed in `--build` and `!build` (ASCII, the file name by
+default), `vs` the opponent races it is for (terran, protoss, zerg, random; all when left out),
+`description` one ASCII line for `copilot builds`. copilot/coach/library.py finds builds by key.
 
-Two languages (game.language; Steven, 2026-11-27): `name` and `description` are a mapping
+Two languages (game.language): `name` and `description` are a mapping
 `{zh: ..., en: ...}` (a plain string: the same in both; the start window shows the one of
 their language; `description.en` is ASCII, the one on screen). The words to say: `say` in
 Chinese, `say_en` in English. A step without say_en says its label ("Barracks"), with the
@@ -25,27 +24,27 @@ without one says its label; a squad or scout step without one, the made-up Engli
 `localized(language)` is the build that speaks a language; zh is the build as it is.
 
 A step is done when the human has as many of the item as the steps up to it ask for, on top of
-what the game started with: finished ones, plus those on the way (section 8: count +
-already_pending). "On the way" follows burnysc2's `already_pending`: orders with the item's
-creation ability (an SCV walking to build it or building it, a barracks training it, a CC
-morphing into it), and unfinished structures; the larger of the two, so an SCV building a depot
-is one depot, not two. An order that one of the finished ones answers already is not on the way
-(its tag or spot, the refinery's geyser, the add-on spot, the unit itself after a morph).
-2026-11-27, tvtstd: the SCV that built the natural kept its build order for a few game loops
-after the command center finished, so the natural counted twice and the third base's step was
-done with two bases all game. An upgrade is done when researched or being researched. Done is
+what the game started with: finished ones, plus those on the way (count + already_pending).
+"On the way" follows burnysc2's `already_pending`: orders with the item's creation ability (an
+SCV walking to build it or building it, a barracks training it, a CC morphing into it), and
+unfinished structures; the larger of the two, so an SCV building a depot is one depot, not two.
+An order that one of the finished ones answers already is not on the way (its tag or spot, the
+refinery's geyser, the add-on spot, the unit itself after a morph). Without that, in a tvtstd
+game the SCV that built the natural kept its build order for a few game loops after the command
+center finished, so the natural counted twice and the third base's step was done with two bases
+all game. An upgrade is done when researched or being researched. Done is
 sticky once there is a unit (or the upgrade): a destroyed building does not reopen its step.
 Done on orders alone is not: when, for `order_grace_s`, neither the units nor the orders add up
 to it again (the game refused the order, or it was cancelled), the step is open again.
-2026-11-27, zvtbane: the game refused the drone's Baneling Nest (CantBuildLocationInvalid) and
-the step stayed done, 28/29 with no nest all game. Steps are done in any order; the current step is
-the first one neither done nor skipped. The coach skips a step left behind (`skip`; Steven,
-2026-11-27, copilot/coach/rules_skip.py): it is never the current step again, and counts as done
-if it is done later. The later steps skipped with it for want of its building (`skipped_for`)
-are in the build again once that building is there (`unskip`; deviation 207).
+Otherwise, in a zvtbane game the game refused the drone's Baneling Nest
+(CantBuildLocationInvalid) and the step stayed done, 28/29 with no nest all game. Steps are done
+in any order; the current step is the first one neither done nor skipped. The coach skips a step
+left behind (`skip`; copilot/coach/rules_skip.py): it is never the current step again, and
+counts as done if it is done later. The later steps skipped with it for want of its building
+(`skipped_for`) are in the build again once that building is there (`unskip`).
 A unit a step made still counts for it once it has morphed on (MORPHED_INTO: a roach into a
-ravager, a hydralisk into a lurker, as a lair is still a hatchery). 2026-12-04, the ravager
-practice build: two roaches became ravagers while the last two roach eggs hatched, so "six
+ravager, a hydralisk into a lurker, as a lair is still a hatchery). Without that, in the ravager
+practice build two roaches became ravagers while the last two roach eggs hatched, so "six
 roaches", done on orders, counted four roaches, opened again, and the coach said the roaches
 were behind and skipped them. Only here: the army shares still count a ravager as no roach.
 """
@@ -71,9 +70,8 @@ from copilot.snapshot import OrderView, Point, Snapshot, UnitView
 
 RACES = ("terran", "protoss", "zerg")
 ORDER_GRACE_S = 2.0  # a step done on orders alone, with neither the order nor the unit: open again
-# A unit and what it morphs into, one for one (the cocoon or egg keeps its tag; docs/races/zerg.md
-# Z27): the step that made the unit counts these too. The names are burnysc2's (rule 3,
-# tests/test_build_tracker_orders.py).
+# A unit and what it morphs into, one for one (the cocoon or egg keeps its tag): the step that
+# made the unit counts these too. The names are burnysc2's (tests/test_build_tracker_orders.py).
 MORPHED_INTO: dict[str, tuple[str, ...]] = {
     "ZERGLING": ("BANELINGCOCOON", "BANELING", "BANELINGBURROWED"),
     "ROACH": ("RAVAGERCOCOON", "RAVAGER", "RAVAGERBURROWED"),
@@ -108,7 +106,7 @@ class BuildStep:
     time_s: float | None = None
     count: int = 1  # how many of `item` the steps up to and including this one ask for
     say_en: str = ""  # its English words (game.language en); else made from the label
-    # the build's source chrono boosts it: auto_chrono's key path ranks it first (deviation 340)
+    # the build's source chrono boosts it: auto_chrono's key path ranks it first
     chrono: bool = False
 
     def english(self, ordinals: Mapping[int, str]) -> str:
@@ -138,9 +136,9 @@ class BuildOrder:
     description: str = ""  # ASCII, for `copilot builds`
     armies: tuple[tuple[str, tuple[tuple[str, float], ...]], ...] = ()  # other named mixes
     path: str = ""
-    # what the army is for, phase by phase (copilot/coach/plan.py, deviation 178)
+    # what the army is for, phase by phase (copilot/coach/plan.py)
     plan: tuple[Phase, ...] = ()
-    # when to scout, with what, what to look at (copilot/coach/scout.py, deviation 186)
+    # when to scout, with what, what to look at (copilot/coach/scout.py)
     scout: tuple[ScoutStep, ...] = ()
     # (language, text) of each language given; `name` is the Chinese, `description` the English
     names: tuple[tuple[str, str], ...] = ()
@@ -219,7 +217,7 @@ def load_build(path: str | Path) -> BuildOrder:
     file = resolve_path(path)
     try:
         data = safe_load(file.read_text(encoding="utf-8")) or {}
-    except yaml.YAMLError as e:  # a ValueError: the library leaves the file out (deviation 372)
+    except yaml.YAMLError as e:  # a ValueError: the library leaves the file out
         raise ValueError(f"{file}: not valid YAML: {e}") from e
     if not isinstance(data, dict):
         raise ValueError(f"{file}: the top level must be a mapping")
@@ -306,7 +304,7 @@ def load_build(path: str | Path) -> BuildOrder:
 
 
 def _chrono(raw: Any, item: str, race: str, where: str) -> bool:
-    """A step's `chrono:` (deviation 340): true or false; true only in a Protoss build, on a
+    """A step's `chrono:`: true or false; true only in a Protoss build, on a
     unit or an upgrade a building Chrono Boost speeds makes (key_path.BOOSTABLE)."""
     if not isinstance(raw, bool):
         raise ValueError(f"{where}: chrono must be true or false, got {raw!r}")
@@ -508,8 +506,7 @@ class BuildTracker:
         """The status `update` would give in this snapshot, changing nothing (`completed`
         empty, nothing marked done). For the behaviors before the coach's first update of a
         game or of a new build: the coach looks after them in a step (copilot.pipeline
-        `_build_step`; a 12 pool keeps its minerals from the first frame, docs/races/zerg.md
-        Z46)."""
+        `_build_step`; a 12 pool keeps its minerals from the first frame)."""
         start = self._start
         if start is None:
             first = self._start_snap if self._start_snap is not None else snap

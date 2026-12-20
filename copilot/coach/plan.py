@@ -1,8 +1,6 @@
-"""The build's game plan: when to defend, harass or attack, and how to split the army
-(Steven, 2026-11-26: "我发现我们的 Copilot 不会根据我们的战术告诉我们什么时候该去进攻, 以及
-进攻部队大概怎么分. 因为我遵照它的 guide, 就不知道造出来的兵要去干什么"; "是龟缩防守还是主动
-骚扰? 我觉得我们可以做得更好一点"; deviation 178). Advice only: the coach says it, writes it
-on screen and marks the targets on the map; no command is ever sent for it (rule 4).
+"""The build's game plan: when to defend, harass or attack, and how to split the army, so a
+player following the build knows what the units it made are for. Advice only: the coach says
+it, writes it on screen and marks the targets on the map; no command is ever sent for it.
 
 A build file's `plan:` is a list of phases, in order (builds/protoss/README.md has the format):
 
@@ -12,16 +10,16 @@ A build file's `plan:` is a list of phases, in order (builds/protoss/README.md h
            phase needs none (it is the plan from the start).
   squads   the army split: name (ASCII), units ("rest", or {STALKER: 4}), target (TARGETS
            below), optional say. No control group: the copilot's auto_group keeps the army's
-           groups, whose numbers the player picks (Steven 2026-11-30: "我同意尽量避免说定死的编号")
+           groups, whose numbers the player picks (the plan never names a fixed group number)
   say      the words when it begins (Mandarin); say_en: in English (game.language en, else
            the label); label: ASCII for the screen (S4)
 
 TARGETS are worked out from the map at the start (read_map_points): our main, its ramp, our
 natural and third (the expansions nearest our main), the enemy's main (2v2: the nearest enemy
 start, copilot/teams.py), natural, third and main mineral line, the map's middle, and an ally's
-main. On a map that gives us fewer than three bases (Simple64; copilot/coach/map_bases.py,
-deviation 313) the thirds are the naturals and a phase about a base the map lacks is not said
-as written (GamePlan.fit_map).
+main. On a map that gives us fewer than three bases (Simple64; copilot/coach/map_bases.py) the
+thirds are the naturals and a phase about a base the map lacks is not said as written
+(GamePlan.fit_map).
 
 GamePlan.step (the coach, every interval_s) moves to the next phase once its `when` holds, and
 says it with the squads ("主力打对面分矿, 两个先知骚扰对面矿区"); `countdown_s` before a
@@ -36,8 +34,8 @@ theirs: enemy army units seen in the last `memory_s`) are weighed as auto_join w
     began: "撤回来, 补兵再打"
   - an enemy army (min_threat) near a townhall of ours: our army away from home, "家里被打,
     主力回防", unless what is at home holds it (home_holds_at: the fight there weighed as
-    auto_join weighs one at home, our queens and the defenses that can shoot it counted;
-    deviation 230); at home and not attacking, "对面打过来了, 先守住"
+    auto_join weighs one at home, our queens and the defenses that can shoot it counted); at
+    home and not attacking, "对面打过来了, 先守住"
   - 2v2: an enemy army near an ally's townhall, "盟友家被打, 去帮盟友"; the ally's army at
     an enemy base while we are not attacking, "盟友在进攻, 跟盟友一起打"
 Each warning at most every warn_cooldown_s; one line an evaluation (a phase first).
@@ -85,7 +83,7 @@ WHEN_NUMBERS = ("time", "supply", "army_supply")
 TOWNHALLS = frozenset(
     {"COMMANDCENTER", "ORBITALCOMMAND", "PLANETARYFORTRESS", "NEXUS", "HATCHERY", "LAIR", "HIVE"}
 )
-# a map that gives us fewer than three bases (copilot/coach/map_bases.py, deviation 313): a squad
+# a map that gives us fewer than three bases (copilot/coach/map_bases.py): a squad
 # sent to a third goes to the natural (our third on Simple64 was the enemy's natural, theirs ours)
 SECOND_BASE = {"our_third": "our_natural", "enemy_third": "enemy_natural"}
 FALL_BACK_AFTER_S = 10.0  # an attack this old before "fall back" is said (it has to move out)
@@ -299,7 +297,7 @@ def read_map_points(bot: BotAI) -> dict[str, Point]:
     ]
     for i, p in enumerate(enemy_starts(bot), 1):  # the scout's proxies (2v2: both)
         out[f"enemy_start_{i}"] = pt(p)
-    enemy = enemy_main_start(bot)  # 2v3, 2v4: across the map (deviation 349)
+    enemy = enemy_main_start(bot)  # 2v3, 2v4: across the map
     for side, main in (("our", ours), ("enemy", pt(enemy) if enemy is not None else None)):
         if main is None:
             continue
@@ -321,7 +319,7 @@ def read_map_points(bot: BotAI) -> dict[str, Point]:
         for u in bot.all_units
         if u.alliance == ALLY and u.is_structure and u.type_id.name in HALLS
     ]
-    if allies:  # 3v3: two allies; the nearer one's (deviation 357)
+    if allies:  # 3v3: two allies; the nearer one's
         out["ally_main"] = min(allies, key=lambda a: distance(a, ours))
     return out
 
@@ -370,7 +368,7 @@ class GamePlan:
         self.peak = 0.0  # our strength's most since the current attack began
         self.ours = self.theirs = 0.0  # our army going out, the enemy army remembered
         # an enemy army remembered (theirs may be 0 even so: ours all air, none of theirs
-        # can shoot air; deviation 305); ours all air: theirs counts only Strength.against_air
+        # can shoot air); ours all air: theirs counts only Strength.against_air
         self.seen = False
         self.air_only = False
         self.home_ours = self.home_theirs = 0.0  # the fight at our base (_weigh_home)
@@ -393,13 +391,13 @@ class GamePlan:
     # ------------------------------------------------------------ the map's bases
 
     def fit_map(self, bases: int, names_missing: Callable[[str], bool]) -> None:
-        """The plan on a map that gives us `bases` bases (copilot/coach/map_bases.py, deviation
-        313), at the start (before a phase began). Fewer than three: a squad sent to our third
+        """The plan on a map that gives us `bases` bases (copilot/coach/map_bases.py), at the
+        start (before a phase began). Fewer than three: a squad sent to our third
         or theirs goes to the natural. A squad's own words that name a base the map does not
         give (`names_missing`) are made up instead; a phase's say the posture ("防守: 主力守
         分矿"). A phase that waits for more townhalls than the map gives, or that is then the
-        phase before it again, is passed (never said). Steven's game (runs/20261215-204223,
-        masscarrier on Simple64): "开三矿了, 光子炮、护盾充能器和航母守三矿: 主力守三矿" at 5:10
+        phase before it again, is passed (never said). Without this, a game (masscarrier on
+        Simple64) said "开三矿了, 光子炮、护盾充能器和航母守三矿: 主力守三矿" at 5:10
         on two bases, and the army's target was the enemy's natural (the map's second nearest
         base to our main), the attack's "对面三矿" our own natural."""
         if self.at != 0:
@@ -451,15 +449,15 @@ class GamePlan:
 
     def _weigh(self, snap: Snapshot, strength: Strength) -> None:
         """Theirs: the enemy army seen in the last memory_s, less the dead and those not
-        there any more where one of ours looks (plan scenario 2026-11-26: debug-killed
-        roaches are in no dead list; they stayed counted for memory_s)."""
+        there any more where one of ours looks (in the plan scenario, debug-killed roaches
+        were in no dead list and stayed counted for memory_s)."""
         now = snap.time
         for e in snap.enemies:
             if strength.counts(e, snap.enemy_non_army):
                 self._enemies[e.tag] = (e, now)
         keep = self.cfg.memory_s
         here = {e.tag for e in snap.enemies}
-        # ours by grid cell: only those near a spot are measured (deviation 281)
+        # ours by grid cell: only those near a spot are measured
         eyes = Near((u.position for u in snap.own.values()), LOOK_S)
 
         def gone(tag: int, u: UnitView) -> bool:
@@ -476,7 +474,7 @@ class GamePlan:
         self.seen = bool(remembered)
         # going out: no queen (even one auto_join sent to a fight at home), no building
         self.ours = strength.army_total(snap.own.values(), snap.non_army)
-        # ours all in the air: a zealot or a tank of theirs cannot fight it (deviation 305)
+        # ours all in the air: a zealot or a tank of theirs cannot fight it
         self.air_only = self.cfg.air_counts_anti_air and strength.all_air(
             snap.own.values(), snap.non_army
         )
@@ -486,7 +484,7 @@ class GamePlan:
         self._weigh_home(snap, strength)
 
     def _weigh_home(self, snap: Snapshot, strength: Strength) -> None:
-        """A fight at our base (defending; deviation 230). Theirs: the enemy army within
+        """A fight at our base (defending). Theirs: the enemy army within
         home_radius of a townhall of ours (home is attacked from min_threat). Ours: what is
         there to meet it, as auto_join weighs a fight at home (copilot/micro/strength.py): our
         units that add to it (the army and queens: Strength.defends) within home_radius of a
@@ -636,7 +634,7 @@ class GamePlan:
             if away:
                 if not self.home_holds:
                     return self._warn("home_away", now)
-                # the queens and defenses there hold it: the army need not come back (230)
+                # the queens and defenses there hold it: the army need not come back
             elif posture != "attack":
                 return self._warn("home_hold", now)
         ally_halls = self._halls(snap.allies)
@@ -679,7 +677,7 @@ class GamePlan:
             return None
         nxt = self.phases[self.at + 1]
         if nxt.index in self._counted or nxt.posture == "defend" or self._rushed(nxt, snap):
-            return None  # "再30秒防守" tells nothing (simtest 2026-11-26): harass and attack only
+            return None  # "再30秒防守" tells nothing: harass and attack only
         eta = self.eta(nxt, snap, research)
         if eta is None or eta <= 0 or eta > self.cfg.countdown_s:
             return None
@@ -748,7 +746,7 @@ class GamePlan:
                 text += f" ({s // 60}:{s % 60:02d})"
             if self.held:
                 text += f"  HOLD: army {self.ratio:.1f}x theirs"
-        if self.seen:  # AA: theirs that can shoot our air army (deviation 305)
+        if self.seen:  # AA: theirs that can shoot our air army
             aa = " AA" if self.air_only else ""
             text += f"  [{self.ours:.0f} vs {self.theirs:.0f}{aa}]"
         if self.home_theirs >= self.cfg.min_threat:  # home is attacked: the fight there

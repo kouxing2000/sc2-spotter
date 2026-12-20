@@ -1,6 +1,7 @@
-"""Skipping a build step left behind (Steven, 2026-11-27, after a PvZ game: "下一步: 星门" from
-2:39 to 8:28 while he built gateways, a forge and +1, then "先造先知" from 9:22 to the end, so the
-sixth gateway after it was never said; BuildSkipConfig).
+"""Skipping a build step left behind (BuildSkipConfig), so that one step you passed over does
+not hold up the rest: in a PvZ game "下一步: 星门" was said from 2:39 to 8:28 while the player built
+gateways, a forge and +1, then "先造先知" from 9:22 to the end, so the sixth gateway after it was
+never said.
 
 The current step is skipped once you have moved on past it: behind for behind_s (build_behind's
 clock: due, doable and paid for) with behind_passed later steps done, or passed_steps later steps
@@ -13,9 +14,9 @@ core) is never skipped: a slow start is not a different build. "先跳过星门"
 done if it is done later.
 
 The steps that went with it come back once what they waited for is there (`bring_back`,
-build_skip.dependents_back; deviation 207): 2026-12-06 (runs/20261206-210858, 3rax) the tech lab
-was skipped at 4:06 with stim and Combat Shield, the tech lab was started at 4:11, and Combat
-Shield was never in the build again (nor researched; the plan's push waited for it all game).
+build_skip.dependents_back). Without it, in a 3rax game the tech lab was skipped at 4:06 with
+stim and Combat Shield, the tech lab was started at 4:11, and Combat Shield was never in the
+build again (nor researched; the plan's push waited for it all game).
 
 Each function is the body of a Coach method of the same name (Coach keeps a one-line forward, so
 a race coach can override it).

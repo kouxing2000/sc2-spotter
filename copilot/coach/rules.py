@@ -1,4 +1,4 @@
-"""The coach (section 8): rules over the Snapshot every `interval_s`, each with its own cooldown;
+"""The coach: rules over the Snapshot every `interval_s`, each with its own cooldown;
 what fires goes to the voice queue with the rule's priority. It only talks, never commands.
 
 Rules (config `coach.<rule>`, lines in config/messages.zh.yaml `reminders`):
@@ -11,18 +11,17 @@ Rules (config `coach.<rule>`, lines in config/messages.zh.yaml `reminders`):
                    townhall's hotkeys; not while a townhall with its own fields is being built.
                    On screen (the Make: line): "Expand: main 3900 minerals left [B C]"
   build_behind     the build's current step due for > behind_s; at most max_repeats (1) per
-                   step: with build_next that is two lines (Steven: "两次就够了")
+                   step: with build_next that is two lines, which is enough
   build_skip       the current step left behind once you moved on (behind 60 s and a later
                    step done, or 2 later steps done and due 60 s): skipped, "先跳过星门" once,
                    with the steps that need it (not one that more than 3 need); the next
-                   step is the build's real next one (Steven, 2026-11-27; rules_skip.py). The
-                   steps that need it come back once it is there (deviation 207)
+                   step is the build's real next one (rules_skip.py). The steps that need it
+                   come back once it is there
   build_pause      you clearly went another way: a step build_skip keeps stuck 60 s and two
                    kinds of tech the build never asks for (a twilight council, blink): the
                    build's prompts stop for the rest of the game (the coach goes on as with no
                    build), said once with the closest build's command ("换打法了, 不再提示开局;
-                   要换打 !build 3gateblink"); !build KEY resumes (Steven, 2026-12-18;
-                   rules_pause.py, deviation 366, which replaced 365's switch of build)
+                   要换打 !build 3gateblink"); !build KEY resumes (rules_pause.py)
   upgrade_next     an idle upgrade building and the next level of a chain the army uses:
                    "锻炉空着: 升地面攻击二级", or "地面攻击二级要先有暮光议会" (upgrades.py)
   build_prereq     the current step (near or due) needs a building that is neither built nor
@@ -31,49 +30,47 @@ Rules (config `coach.<rule>`, lines in config/messages.zh.yaml `reminders`):
   building_lost    a key building lost, none of its kind left or being built (production, or
                    what something we made, the build or the army needs): "兵营没了, 补一个",
                    "控制核心没了, 追猎者出不来, 补一个", again every repeat_s, 1 + max_repeats at
-                   most (Steven, 2026-12-15; rules_lost.py, deviation 304)
+                   most (rules_lost.py)
   supply_soon      supply left <= 3 early / 6 later, no supply building on the way
   idle_production  a production building idle > idle_s and its unit affordable; with army
-                   shares only one that makes a unit of the mix (deviation 205: a bio build's
-                   factory is tech, rules_production.watched); the same words again only
-                   same_line_s after they were said (deviation 344)
+                   shares only one that makes a unit of the mix (a bio build's factory is
+                   tech, rules_production.watched); the same words again only same_line_s
+                   after they were said
   worker_idle      a townhall idle > idle_s and fewer workers than the target: auto_worker's
                    own target and count, so remind says what auto would train (a townhall
-                   being built counts; deviation 200)
+                   being built counts)
   bank_minerals    minerals > 600 for 5 s: what to spend on (the behind step, tech, an upgrade
                    building, expand; spend.py), each line twice at most, then "花钱"
   energy_ready     a caster (orbital command) with >= 50 energy (messages `energy`)
   build_next       the build's current step within 2 supply or 10 s (once per step); the steps
                    right after it for the same item at the same supply or time are said with it,
-                   with how many: "下一步: 两个传送门" (Steven: "需要造两个或多个同样建筑的话,
-                   这个也要提醒的")
-  map_bases        the bases this map gives us, read at the start (Steven, 2026-12-15:
-                   "本来就只有两矿, 你怎么让我开三基地、四基地啊?"; copilot/coach/map_bases.py,
-                   deviation 313): the build's steps past them counted as done, never said;
-                   once, "这张图只有两个矿, 后面的开矿步骤跳过, 钱多了就多造兵和科技"
-Priorities (section 8): supply_blocked > build_behind > supply_soon > the rest.
+                   with how many: "下一步: 两个传送门"
+  map_bases        the bases this map gives us, read at the start (copilot/coach/map_bases.py),
+                   so a two-base map never asks for a third: the build's steps past them
+                   counted as done, never said; once, "这张图只有两个矿, 后面的开矿步骤跳过,
+                   钱多了就多造兵和科技"
+Priorities: supply_blocked > build_behind > supply_soon > the rest.
 
-Steven, 2026-11-22 (Phase 3 requirements in docs/progress.md):
+Also:
   - supply_soon / supply_blocked stay quiet while auto_supply is on auto, and the build's
     depot steps are left to auto_supply (counted as done, not announced)
   - build_next / build_behind say the hotkeys too, from `coach.hotkeys`; the voice says them
-    after the words, slowly, one by one (G3 game: "it is too fast")
-  - idle_production says which unit to make (G3 game: "it didn't tell me which army I should
-    build"): of the units the idle building can make now (tech lab, required building), the
-    one furthest below its share in the build's `army:` (or `coach.army`), the money aside,
-    said once affordable (deviation 344: rules_production.suggest); without shares, the first
-    of the race's `suggest` it can make and afford. Also on screen: "Make: ..."
-  - backoff (G3 game: 176 lines in 12 minutes): a reminder that keeps firing waits longer
-    each time (`backoff`, up to `max_cooldown_s`) until its condition clears
-  - a cap (game 3: up to 16 lines in a minute): the `capped` rules together say at most
+    after the words, slowly, one by one (said fast, they were too quick to follow)
+  - idle_production says which unit to make: of the units the idle building can make now
+    (tech lab, required building), the one furthest below its share in the build's `army:`
+    (or `coach.army`), the money aside, said once affordable (rules_production.suggest);
+    without shares, the first of the race's `suggest` it can make and afford. Also on screen:
+    "Make: ..."
+  - backoff (without it, one game had 176 lines in 12 minutes): a reminder that keeps firing
+    waits longer each time (`backoff`, up to `max_cooldown_s`) until its condition clears
+  - a cap (without it, up to 16 lines in a minute): the `capped` rules together say at most
     `max_per_min` lines in any 60 s; a held-back line is not counted as said, so it comes
     back at the next evaluation once there is room
 
-By race (docs/progress.md, deviation 71): the worker, its townhalls, the gas and supply
-buildings and the aliases come from the RaceProfile (copilot/races/<race>.py); what
-idle_production watches and suggests (`suggest`), the casters, the hotkeys and the screen labels
-from its RaceConfig (config/races/<race>.yaml). A race whose rules differ subclasses Coach in
-its own module (RaceProfile.coach).
+By race: the worker, its townhalls, the gas and supply buildings and the aliases come from the
+RaceProfile (copilot/races/<race>.py); what idle_production watches and suggests (`suggest`), the
+casters, the hotkeys and the screen labels from its RaceConfig (config/races/<race>.yaml). A race
+whose rules differ subclasses Coach in its own module (RaceProfile.coach).
 """
 
 from __future__ import annotations
@@ -149,7 +146,7 @@ def all_unit_names(language: str = "zh") -> dict[str, str]:
 def plan_names(messages: Messages, build: BuildOrder) -> Callable[[str], str]:
     """The words the plan says for a unit or an upgrade ("一个凤凰骚扰对面矿区", "等闪烁"): the
     name in the language's files (unit_names, upgrade_names), else the say of the item's first
-    build step, else the item. Not the step's say first (2026-12-04): phoenix's first phoenix
+    build step, else the item. Not the step's say first: phoenix's first phoenix
     step said "凤凰, 之后星门一直出凤凰", and the plan said "一个凤凰, 之后星门一直出凤凰骚扰对面
     矿区"; tests/test_plan_names.py checks every build's plan and army units have names."""
     said = {s.item: s.say for s in reversed(build.steps)}  # an item's first step's words
@@ -194,7 +191,7 @@ class Coach:
             {k: list(v) for k, v in race.aliases.items()} if race is not None else {}
         )
         self.enabled = cfg.enabled and race is not None
-        # 1v2, 1v3 on a map config/map_terrain.yaml found open (the bot sets it; deviation 315)
+        # 1v2, 1v3 on a map config/map_terrain.yaml found open (the bot sets it)
         self.open_map_now = False
         self._open_map_said = False
         self.facts = facts if facts is not None else GameFacts()
@@ -226,19 +223,19 @@ class Coach:
         self.helpers: list[HelpsBuild] = []  # auto_step: "帮你造了..." (collect_tellers)
         self.helped_lines = 0  # those said (the summary, the scenario)
         self.tell_lines = 0  # their lines said (the summary / scenarios)
-        # a step made at a building (research at a twilight council, a stalker at a gateway;
-        # Steven, 2026-11-24): the building it waited for after it was announced, when it
-        # first could be done (build_behind counts from then), the "好了" lines said
+        # a step made at a building (research at a twilight council, a stalker at a gateway):
+        # the building it waited for after it was announced, when it first could be done
+        # (build_behind counts from then), the "好了" lines said
         self._waited: dict[int, str] = {}
         self._doable_at: dict[int, float] = {}
-        # build_afford (Steven, 2026-11-26; deviation 179): steps said while you could not pay
-        # for them, those whose "钱够了" was said, and when each could first be paid for (the
-        # 15 s of build_behind count from then); the pipeline sets money_free each step: the
-        # minerals and gas the copilot does not hold (Budget.left), None: all of it
+        # build_afford: steps said while you could not pay for them, those whose "钱够了" was said,
+        # and when each could first be paid for (the 15 s of build_behind count from then); the
+        # pipeline sets money_free each step: the minerals and gas the copilot does not hold
+        # (Budget.left), None: all of it
         self._short: set[int] = set()
         self._paid_at: dict[int, float] = {}
         self.money_free: tuple[int, int] | None = None
-        # deviation 187: since when every production building is busy with money banked, the
+        # since when every production building is busy with money banked, the
         # kind to add (this evaluation), when a "build more" line was said (bank_minerals is
         # quiet after it), gas waiting over the last gas_more.window_s
         self._busy_since: float | None = None
@@ -247,15 +244,15 @@ class Coach:
         self._more_to: int | None = None  # how many of _more to have (said), None: one more
         self._more_target: int | None = None  # how many to have, this evaluation
         # (kind, how many to have) said last: the number kept until there are that many
-        # (deviation 344, production_more)
+        # (production_more)
         self._more_said: tuple[str, int] | None = None
         # (kind, how many to have, how many there are) while all busy and fewer (track_busy)
         self._more_kind: tuple[str, int, int] | None = None
-        # 2026-11-27: a step left behind is skipped (rules_skip.py): each step's passed clock,
+        # a step left behind is skipped (rules_skip.py): each step's passed clock,
         # the line of this evaluation; what upgrade_next and bank_minerals would say
         self._skip_clock: dict[int, float] = {}
         self._skip_line: Line | None = None
-        # build_pause (deviation 366, rules_pause.py): the builds its line may name (the
+        # build_pause (rules_pause.py): the builds its line may name (the
         # pipeline's; None: the library's, read when first needed), the opponents' races (a
         # build meant for one first), when you last chose a build in game (!build), the pause of
         # this game (its record, with `resumed` once a !build ends it: the summary), the event to
@@ -279,12 +276,12 @@ class Coach:
         self._shown: dict[str, str | None] = {}  # rule -> its shown keys, for step()
         self._about: dict[str, tuple[int, ...]] = {}  # rule -> the build steps its line is about
         # a build line as said (words and keys) -> its steps, the last LINE_STEPS_KEPT: for the
-        # test rig, which hears the words only (simtest's stale_line; deviation 169)
+        # test rig, which hears the words only (simtest's stale_line)
         self.line_steps: dict[str, tuple[int, ...]] = {}
-        # the pipeline: auto_supply's look ahead and its opening (supply_soon, deviation 171)
+        # the pipeline: auto_supply's look ahead and its opening (supply_soon)
         self.supply_ahead: Callable[[Snapshot], int] | None = None
         self.supply_opening: Callable[[Snapshot], bool] | None = None
-        # the pipeline: auto_worker's target and worker count (worker_idle, deviation 200)
+        # the pipeline: auto_worker's target and worker count (worker_idle)
         self.worker_target: Callable[[Snapshot], int] | None = None
         self.worker_count: Callable[[Snapshot], int] | None = None
         self._auto_supply = True  # auto_supply on auto this step: it makes the supply building
@@ -294,7 +291,7 @@ class Coach:
         self._base_most: dict[int, int] = {}
         self._base_number: dict[int, int] = {}
         self._low_now: tuple[int, int] | None = None  # (base, minerals left)
-        # building_lost (deviation 304, rules_lost.py): the kinds we had a finished one of, every
+        # building_lost (rules_lost.py): the kinds we had a finished one of, every
         # own type seen this game, the kinds lost now, the line this evaluation would say (kind,
         # when it was lost, the unit it stops), each type's kind
         self._had_kinds: set[str] = set()
@@ -302,7 +299,7 @@ class Coach:
         self._lost_kinds: dict[str, rules_lost.LostKind] = {}
         self._lost_now: tuple[str, float, str | None] | None = None
         self._kind_of: dict[str, str] = {}
-        # map_bases (deviation 313, map_bases.py): the bases this map gives us (read once, at the
+        # map_bases (map_bases.py): the bases this map gives us (read once, at the
         # game's first snapshot; None: not read, switched off, or not known), the build's steps
         # for a base it does not give us, the line said once (this evaluation's), and what was
         # found for the pipeline's `map_bases` event (taken once)
@@ -321,27 +318,27 @@ class Coach:
         self._providers = {
             name for p in self._supply_providers for name in (p, *self.aliases.get(p, []))
         }
-        # the build's plan (deviation 178): the armies weighed as auto_join weighs a fight (the
+        # the build's plan: the armies weighed as auto_join weighs a fight (the
         # pipeline gives it auto_join's settings), the map's targets from the bot (set_map)
         self.strength = Strength()
         self.strength.value_of = lambda name: self.facts.values.get(name)
         self.map_points: dict[str, Point] = {}
         self.plan = self._make_plan(build)
         self._plan_line: Line | None = None
-        # scouting (deviation 186): the build's timings, "很久没看对面了", what a look saw.
+        # scouting: the build's timings, "很久没看对面了", what a look saw.
         # scout_quiet: while it says True, a scout of scout_run reports what it sees and the
-        # coach's scout does not (the pipeline sets it; 2026-12-07)
+        # coach's scout does not (the pipeline sets it)
         self.scout_quiet: Callable[[], bool] | None = None
         self.scout = self._make_scout(build)
         self._scout_line: Line | None = None
-        # what the rules work out from the step's snapshot alone (snap_memo, deviation 281)
+        # what the rules work out from the step's snapshot alone (snap_memo)
         self._memo_snap: Snapshot | None = None
         self._memo: dict[Any, Any] = {}
 
     def snap_memo(self, snap: Snapshot) -> dict[Any, Any]:
         """Values worked out from `snap` alone (and the game data), kept while it is the
         snapshot asked about: idle_production asks army_count the same for each idle building
-        (deviation 281: 1 ms an evaluation in a late game). A new snapshot starts it empty."""
+        (1 ms an evaluation in a late game). A new snapshot starts it empty."""
         if self._memo_snap is not snap:
             self._memo_snap, self._memo = snap, {}
         return self._memo
@@ -403,8 +400,8 @@ class Coach:
         """Follow another build from now on (`!build`). Steps already built count as done: the
         tracker counts what exists, against what the game started with. `chosen_at`: the game
         time you chose it in game (!build): no build_pause for build_pause.chosen_hold_s, and
-        the summary lists it. While the build's prompts are paused (build_pause, rules_pause.py;
-        deviation 366) a !build ends the pause: the prompts go on with this build, and with
+        the summary lists it. While the build's prompts are paused (build_pause, rules_pause.py)
+        a !build ends the pause: the prompts go on with this build, and with
         build_pause.catch_up its steps already passed are skipped at its first evaluation."""
         if chosen_at is not None:
             self.chosen_at = chosen_at
@@ -442,11 +439,11 @@ class Coach:
             self.scout.steps = build.scout if build is not None else ()
             self.scout.done = set()
         self._off_map = frozenset()
-        self._fit_map()  # the new build on this map (deviation 313), when it is read
+        self._fit_map()  # the new build on this map, when it is read
         self._next_eval = float("-inf")  # look at it on the next step
 
     def pause_build(self, record: dict[str, Any], next_line: str) -> None:
-        """build_pause (rules_pause.py, deviation 366): the build's prompts stop for the rest of
+        """build_pause (rules_pause.py): the build's prompts stop for the rest of
         the game. The coach goes on as with no build: its tracker set aside (`held`: the summary
         reads it, nothing else), no status, the army mix back to coach.army; the build itself,
         its plan and its scout timings kept. `next_line`: the build's line on screen meanwhile.
@@ -461,12 +458,12 @@ class Coach:
 
     @property
     def build_paused(self) -> bool:
-        """The build's prompts are paused now (build_pause; deviation 366)."""
+        """The build's prompts are paused now (build_pause)."""
         return self.held is not None
 
     def set_rule(self, rule: str, on: bool) -> None:
-        """Switch one of the coach's rules (!plan, !scout, !afford, !more, !gasmore; deviation
-        190): its config's `enabled` (each evaluation reads it); the scout goes with its switch,
+        """Switch one of the coach's rules (!plan, !scout, !afford, !more, !gasmore): its
+        config's `enabled` (each evaluation reads it); the scout goes with its switch,
         as at the start (made only when it starts on): off, it looks at nothing and holds no
         plan back; on again, it starts over. The plan keeps running while off (advice only)."""
         self.cfg = with_coach_rule(self.cfg, rule, on)
@@ -522,7 +519,7 @@ class Coach:
         return sorted([*out, *told], key=lambda r: -r.priority) if told else out
 
     def _helped(self, snap: Snapshot) -> list[Reminder]:
-        """auto_step made a build step (Steven, 2026-11-27): "帮你造了先知" once the step is done
+        """auto_step made a build step: "帮你造了先知" once the step is done
         (the order was taken), with "Spotter made: Oracle" on screen; an order whose step is
         not done within HELP_SETTLE_S (refused) is forgotten."""
         out: list[Reminder] = []
@@ -577,7 +574,7 @@ class Coach:
             rules_skip.bring_back(self, snap)  # skipped for want of a building that is there now
             self.status = self.tracker.update(snap, self._skipper(auto_supply))
             self._note_completed(self.status)
-            if self._catch_up:  # a !build typed while the prompts were paused (deviation 366)
+            if self._catch_up:  # a !build typed while the prompts were paused
                 self._catch_up = False
                 caught = rules_pause.catch_up(self, snap)
                 if self.pause is not None and self.pause.get("resumed") is not None:
@@ -586,8 +583,8 @@ class Coach:
                     self.status = self.tracker.update(snap, self._skipper(auto_supply))
                     self._note_completed(self.status)
             self._skip_line = self._check_skip(snap) if self.enabled else None
-            # deviation 366: nothing skipped, a clear switch to another style pauses the build's
-            # prompts (rules_pause.py): no tracker and no status from here
+            # nothing skipped, a clear switch to another style pauses the build's prompts
+            # (rules_pause.py): no tracker and no status from here
             self._pause_line = None
             if self._skip_line is None and self.enabled:
                 self._pause_line = self._check_pause(snap)
@@ -598,9 +595,9 @@ class Coach:
                 self._note_completed(self.status)
             if tracker is not None and self.status is not None:
                 self.next_line = self._next_line(self.status, snap)
-        self._track_busy(snap)  # deviation 187: after the build's status (gas_wait reads it)
+        self._track_busy(snap)  # after the build's status (gas_wait reads it)
         self._track_gas(snap)
-        rules_lost.track(self, snap)  # deviation 304: after the build's status (the steps to do)
+        rules_lost.track(self, snap)  # after the build's status (the steps to do)
         if snap.time > self._make_until:
             self.make_line = None
         if self.scout is not None:  # on screen even while the coach is quiet
@@ -663,7 +660,7 @@ class Coach:
                 continue
             if self._said_lately(rule, line[0], snap.time):
                 self._not_said(rule)
-                continue  # the same words again too soon (deviation 344)
+                continue  # the same words again too soon
             if rule in capped:
                 if len(self._capped_times) >= self.cfg.max_per_min:
                     self.held_back += 1
@@ -689,13 +686,13 @@ class Coach:
     def _not_said(self, rule: str) -> None:
         """A rule's check that did not speak this evaluation: what it noted for its line (the
         steps it is about, its shown keys) is dropped, so a later line of the rule does not carry
-        it. Deviation 366: bank_minerals worked out "晶矿多了, 先造星门" while it waited, and its
+        it. Otherwise: bank_minerals worked out "晶矿多了, 先造星门" while it waited, and its
         next line, "晶矿多了, 花钱", went out about the Stargate's step (the voice drops a line
         about a step once the build's prompts are paused)."""
         self._about.pop(rule, None)
         self._shown.pop(rule, None)
 
-    # ------------------------------------------------------------ the map's bases (deviation 313)
+    # ------------------------------------------------------------ the map's bases
 
     def _read_map(self, snap: Snapshot) -> None:
         """The bases this map gives us, once, from the game's first snapshot (map_bases.py);
@@ -814,10 +811,10 @@ class Coach:
         return now >= self._cooled_at(rule, c)
 
     def _said_lately(self, rule: str, words: str, now: float) -> bool:
-        """These words of this rule were said less than its same_line_s ago (idle_production;
-        deviation 344): its cooldown and backoff start over each time its condition clears,
-        so "星门都在忙, 钱也攒着: 补到五个星门" came every 20 s (production_more is quiet for
-        short_s after each line), 11 times in 3.5 minutes (runs/20261216-105245)."""
+        """These words of this rule were said less than its same_line_s ago (idle_production):
+        its cooldown and backoff start over each time its condition clears, so without this
+        "星门都在忙, 钱也攒着: 补到五个星门" came every 20 s (production_more is quiet for
+        short_s after each line), 11 times in 3.5 minutes."""
         wait = self.cfg.idle_production.same_line_s if rule == "idle_production" else 0.0
         return now - self.said_log.last("line", (rule, words)) < wait
 
@@ -832,9 +829,8 @@ class Coach:
 
     def next_allowed(self, rule: str, now: float) -> float:
         """The game time from which this rule may speak (in the past when it may now): its
-        cooldown with the backoff, and for a capped rule the max_per_min slot (Steven's
-        "quieter" rule). For the test rig, which expects a line (round 3, 2026-11-25:
-        worker_idle held back by the cap twice; deviation 172)."""
+        cooldown with the backoff, and for a capped rule the max_per_min slot. For the test
+        rig, which expects a line (a test saw worker_idle held back by the cap twice)."""
         rule_cfg = self.cfg.rules().get(rule)
         at = self._cooled_at(rule, rule_cfg) if rule_cfg is not None else float("-inf")
         if rule in self.cfg.capped:
@@ -872,8 +868,8 @@ class Coach:
 
     def workers_short(self, snap: Snapshot, bases: int, have: int) -> bool:
         """worker_idle: fewer workers than the target. auto_worker's own target and count when
-        the pipeline gives them (deviation 200: r3-terran-3rax in remind mode, 2026-12-01: no
-        "补农民" from 2:05 to 3:44 while the natural was being built, 20 SCVs and 515 banked;
+        the pipeline gives them (a game in remind mode, counting on its own, said no "补农民"
+        from 2:05 to 3:44 while the natural was being built, 20 SCVs and 515 banked;
         auto mode counts a townhall being built, the drying bases, the SCVs inside a refinery
         and the ones in production). Without them (a coach alone, a test): per_base a finished
         townhall (`bases`) + per_gas a finished gas building, at most max_workers, against
@@ -920,7 +916,7 @@ class Coach:
     def watched(self, type_name: str) -> bool:
         return rules_production.watched(self, type_name)
 
-    # ------------------------------------------------------------ build more (deviation 187)
+    # ------------------------------------------------------------ build more
 
     def _production(self, snap: Snapshot) -> list[UnitView]:
         return rules_production.production(self, snap)
@@ -1022,7 +1018,7 @@ class Coach:
         return rules_lost.building_lost(self, snap)
 
     def _open_map(self, snap: Snapshot) -> Line | None:
-        """1v2, 1v3 on an open map (the bot sets `open_map_now` at the start; deviation 315):
+        """1v2, 1v3 on an open map (the bot sets `open_map_now` at the start):
         once, after_s into the game."""
         if not self.open_map_now or self._open_map_said:
             return None
@@ -1133,13 +1129,13 @@ class Coach:
             "done": len(tracker.done),
             "current": current.label if current is not None else None,
             "key": tracker.order.key,
-            # 2026-11-27: the steps left behind and skipped (rules_skip.py)
+            # the steps left behind and skipped (rules_skip.py)
             "skipped": [tracker.order.steps[i].label for i in sorted(tracker.skipped)],
-            # the steps for a base this map does not give us (deviation 313)
+            # the steps for a base this map does not give us
             "not_on_map": [tracker.order.steps[i].label for i in sorted(self._off_map)],
             # each !build this game, with from and to (resumed: it ended the pause)
             "switches": [dict(s) for s in self.switches],
-            # build_pause (deviation 366): the prompts paused now; the pause of this game (when,
+            # build_pause: the prompts paused now; the pause of this game (when,
             # why, the build named) and the !build that ended it (`resumed`), None: none
             "paused": self.held is not None,
             "pause": copy.deepcopy(self.pause),
@@ -1160,7 +1156,7 @@ class Coach:
             names |= self.tracker.order.unit_items()
         if self.build is not None:
             names |= plan_items(self.build.plan)[0]
-        names |= rules_lost.wanted(self)  # building_lost: one on the way (deviation 304)
+        names |= rules_lost.wanted(self)  # building_lost: one on the way
         # what the build steps need first (build_prereq): their creation ability, to see one
         # on the way, and the game's own tech requirement
         wanted = (
