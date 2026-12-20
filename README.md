@@ -20,7 +20,7 @@ What holds for every feature:
 - **`!bug`** in the chat marks a moment the spotter got wrong, to find later in the replay and the log.
 - **After each game**, a summary: how often each behavior stepped in and how often you took units back, supply-blocked time, how far the build got.
 - **Chinese or English**: the start window, the coach's voice and its chat lines.
-- Terran, Protoss and Zerg; 1v1; team games up to 3v3 (2v2, 2v3, 2v4, 3v3), with computer allies or the spotter's own teammate, which plays a second army beside you; and you alone against two or three computers (1v2, 1v3). Each team game draws its start locations: your side together, every enemy across the map.
+- Terran, Protoss and Zerg; 1v1; team games up to 3v3 (2v2, 2v3, 2v4, 3v3), with computer allies or the spotter's own teammate, which plays a second army beside you; and you alone against two or three computers (1v2, 1v3). Each team game draws its start locations: your side together, every enemy across the map. Team games need team maps, which you make once ([Team games](#team-games) below).
 
 ### Micro
 
@@ -166,9 +166,21 @@ You need Windows (developed and tested on Windows 10), StarCraft II (the free ve
 
 ![The start window in English: a 2v2, you and our teammate (the spotter plays it) against two computers](docs/media/start-window-en.png)
 
-For the Chinese voice, add "Chinese (Simplified)" with text-to-speech in Windows' language settings. Other install folders, voices, more maps and 2v2 maps: [docs/setup.md](docs/setup.md).
+For the Chinese voice, add "Chinese (Simplified)" with text-to-speech in Windows' language settings. Other install folders, voices and more maps: [docs/setup.md](docs/setup.md).
 
 Blizzard's official race emblems do not come with the spotter. To show them on the race buttons, click **Download the official emblems from Blizzard's site** under **RACE EMBLEMS** on the **Assists** tab (or run `uv run copilot images download`): they are downloaded from Blizzard's site to your computer, for your own use ([docs/usage.md](docs/usage.md#the-start-window)).
+
+### Team games
+
+A fresh install plays 1v1 only. A team game needs a team version of the map, made once: `copilot maps make-team` copies the map into `Maps\Teams\Pinned\` with the alliances in its script (the original map is not changed). Flat64, from the Melee pack, has four start locations, enough for these:
+
+```powershell
+uv run copilot maps make-team Flat64 2v2              # you and a computer ally against two
+uv run copilot maps make-team Flat64 2v2 --teammate   # you and our teammate (the spotter plays it) against two
+uv run copilot maps make-team Flat64 1v3              # you alone against three (or 1v2)
+```
+
+Reopen the start window and **+ Add** offers the lineups the installed maps have. 2v3, 2v4 and 3v3 need a map with six or eight start locations (a 2v4 needs eight), and neither the Melee pack nor Blizzard's downloadable map packs has one; this project ships no maps. With such a map of your own in `Maps\`, make its versions the same way (`MAP 2v3`, `2v4`, `3v3`, `3v3 --teammate`). Where the maps used in development came from, and the details: [docs/setup.md](docs/setup.md#team-maps). 4v4 is not played yet.
 
 ## In the game
 
@@ -202,11 +214,11 @@ Every argument, what each game records and the exit codes: [docs/usage.md](docs/
 ## Reporting a problem
 
 1. When the spotter does something wrong, type `!bug` and a short note in the chat.
-2. After the game, click "Open run folder" in the start window (or open `runs\<time>\`), and attach `copilot.log` and `summary.json` to a [bug report](.github/ISSUE_TEMPLATE/bug_report.md).
+2. After the game, click "Open run folder" in the start window (or open `runs\<time>\`), and attach `copilot.log` and `summary.json` to a bug report: [open an issue](https://github.com/kouxing2000/sc2_assist/issues/new/choose) and pick **Bug report**.
 
 ## Development
 
-Setup, checks, tests and the rules for the code: [CONTRIBUTING.md](CONTRIBUTING.md). How the code fits together and where to add things: [docs/architecture.md](docs/architecture.md). The checks that need a person at the keyboard: [docs/manual-testing.md](docs/manual-testing.md). Changes: [CHANGELOG.md](CHANGELOG.md). The development log before v0.1.0 (in Chinese) is in git: `git show dev-history:docs/progress.md`.
+Setup, checks, tests and the rules for the code: [CONTRIBUTING.md](CONTRIBUTING.md). How the code fits together and where to add things: [docs/architecture.md](docs/architecture.md). The checks that need a person at the keyboard: [docs/manual-testing.md](docs/manual-testing.md). Changes: [CHANGELOG.md](CHANGELOG.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). The development log before v0.1.0 (in Chinese) is in git: `git show dev-history:docs/progress.md`.
 
 ## License
 

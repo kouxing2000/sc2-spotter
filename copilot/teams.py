@@ -195,7 +195,7 @@ def map_problem(
             )
         return None
     if players > 6:  # 4v4: not yet (Steven, 2026-12-17: 3v3 first; deviation 357)
-        return f"{mode} is not played yet (3v3 is the largest lineup tried: deviation 357)"
+        return f"{mode} is not played yet (3v3 is the largest lineup so far)"
     if kind != mode:
         what = f"a {kind} team map" if kind else "a melee map: SC2 would play it free-for-all"
         return (
@@ -218,7 +218,7 @@ def map_problem(
         return (
             f"{map_name} was made by an older version of the spotter: its script moves "
             "players or its start locations were changed, which would fight the start locations "
-            "each launch pins (deviation 359), or a teammate map from before 2026-12-16; make it "
+            "each launch pins, or a teammate map from before 2026-12-16; make it "
             "again with "
             f"`copilot maps make-team {source} {mode}{flag}`"
         )

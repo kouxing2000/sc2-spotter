@@ -20,7 +20,7 @@
 - **`!bug`**：陪练做错时在聊天框里打一下，标记这一刻，事后在录像和日志里找。
 - **每局结束后**有摘要：每个行为接管了几次、被你抢回了几次、卡人口的时间、build 走到了哪一步。
 - **中文或英文**：开局窗口、教练的语音和聊天。
-- 人族、神族、虫族都能玩；1v1；最多 3v3 的组队局（2v2、2v3、2v4、3v3），盟友可以是电脑，也可以是陪练自己操作的队友，在你旁边带一支军队；或者一个人打两个、三个电脑（1v2、1v3）。组队局每局随机定出生点：我方在地图一边，敌人都在另一边。
+- 人族、神族、虫族都能玩；1v1；最多 3v3 的组队局（2v2、2v3、2v4、3v3），盟友可以是电脑，也可以是陪练自己操作的队友，在你旁边带一支军队；或者一个人打两个、三个电脑（1v2、1v3）。组队局每局随机定出生点：我方在地图一边，敌人都在另一边。组队局要先做一次队伍图（见下面的[组队局](#组队局)）。
 
 ### 微操
 
@@ -166,9 +166,21 @@
 
 ![中文的开局窗口：2v2，你和我们的队友（陪练来打）对两个电脑](docs/media/start-window-zh.png)
 
-中文语音：在 Windows 的语言设置里添加“中文（简体）”，勾选“文本到语音转换”。装在别的位置、语音、更多地图、2v2 地图：[docs/setup.zh.md](docs/setup.zh.md)。
+中文语音：在 Windows 的语言设置里添加“中文（简体）”，勾选“文本到语音转换”。装在别的位置、语音、更多地图：[docs/setup.zh.md](docs/setup.zh.md)。
 
 陪练不带暴雪的官方种族图标。想在种族按钮上用它们，点 **辅助** 页 **种族图案** 下面的 **从暴雪官网下载官方种族图标**（或者运行 `uv run copilot images download`）：从暴雪官网下载到你的电脑上，只供你自己用（[docs/usage.zh.md](docs/usage.zh.md#开局窗口)）。
+
+### 组队局
+
+刚装好只能打 1v1。组队局要用地图的队伍版，做一次就行：`copilot maps make-team` 把地图复制到 `Maps\Teams\Pinned\`，在它的脚本里写好同盟（原图不动）。Melee 包里的 Flat64 有四个出生点，够做这几种：
+
+```powershell
+uv run copilot maps make-team Flat64 2v2              # 你和一个电脑盟友打两个
+uv run copilot maps make-team Flat64 2v2 --teammate   # 你和我们的队友（陪练来打）打两个
+uv run copilot maps make-team Flat64 1v3              # 你一个人打三个（或者 1v2）
+```
+
+重新打开开局窗口，**+ 添加** 就会列出装着的地图能打的阵容。2v3、2v4、3v3 要有 6 个或 8 个出生点的地图（2v4 要 8 个），Melee 包和暴雪能下载的地图包里都没有，这个项目也不带地图。你自己有这样的图、放进 `Maps\` 以后，照样做它的队伍版（`图名 2v3`、`2v4`、`3v3`、`3v3 --teammate`）。开发时用的图是从哪来的，还有细节：[docs/setup.zh.md](docs/setup.zh.md#队伍图)。4v4 还不能打。
 
 ## 游戏里
 
@@ -202,11 +214,11 @@ uv run copilot runs                                         # 最近 20 局
 ## 报告问题
 
 1. 陪练做错时，在聊天框里打 `!bug` 加一句备注。
-2. 打完后在开局窗口点“打开对局文件夹”（或打开 `runs\<时间>\`），把 `copilot.log` 和 `summary.json` 附到[问题报告](.github/ISSUE_TEMPLATE/bug_report.md)里。
+2. 打完后在开局窗口点“打开对局文件夹”（或打开 `runs\<时间>\`），把 `copilot.log` 和 `summary.json` 附到问题报告里：[新建 issue](https://github.com/kouxing2000/sc2_assist/issues/new/choose)，选 **Bug report**。
 
 ## 开发
 
-装环境、检查、测试和代码规矩：[CONTRIBUTING.md](CONTRIBUTING.md)。代码怎么组织、新功能加在哪里：[docs/architecture.md](docs/architecture.md)。要人在键盘前做的检查：[docs/manual-testing.md](docs/manual-testing.md)。改动记录：[CHANGELOG.md](CHANGELOG.md)。这几份是英文的；使用说明有中英两份。v0.1.0 之前的开发日志（中文）留在 git 里：`git show dev-history:docs/progress.md`。
+装环境、检查、测试和代码规矩：[CONTRIBUTING.md](CONTRIBUTING.md)。代码怎么组织、新功能加在哪里：[docs/architecture.md](docs/architecture.md)。要人在键盘前做的检查：[docs/manual-testing.md](docs/manual-testing.md)。改动记录：[CHANGELOG.md](CHANGELOG.md)。参与的人都遵守[行为准则](CODE_OF_CONDUCT.md)。这几份是英文的；使用说明有中英两份。v0.1.0 之前的开发日志（中文）留在 git 里：`git show dev-history:docs/progress.md`。
 
 ## 许可证
 

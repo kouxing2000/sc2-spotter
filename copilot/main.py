@@ -97,9 +97,11 @@ Command = Callable[[argparse.Namespace], int]
 COMPARE_TRIALS = 5  # section 10: "各跑 5 次" (all trials in one game: about 35 s)
 MODES = ("1v1", "1v2", "1v3", "2v2", "2v3", "2v4", "3v3", "4v4")
 MODE_HELP = (
-    "1v1 (default); 2v2, 1v2, 1v3, 2v3, 2v4: a team map (Maps/Teams/Pinned/*_2v2, *_1v3...; "
-    "1v2 and 1v3: you alone against two or three Computers; 2v3 and 2v4: you and the spotter's "
-    "teammate, Terran unless --ally protoss, against three or four); 3v3 and 4v4: no maps yet"
+    "1v1 (default); 1v2, 1v3, 2v2, 2v3, 2v4, 3v3: on a team map made once with copilot maps "
+    "make-team (Maps/Teams/Pinned/*_2v2, *_1v3...; 1v2 and 1v3: you alone against two or three "
+    "Computers; 2v3 and 2v4: you and the spotter's teammate, Terran unless --ally protoss, "
+    "against three or four; 3v3: you and two allies against three). 2v3, 2v4 and 3v3 need a "
+    "map with 6 or 8 start locations (2v4: 8). 4v4: not played yet"
 )
 VS_HELP = (
     "computer race (zerg, terran, protoss, random), or RACE[:DIFFICULTY[:AIBUILD]]; "
@@ -107,12 +109,13 @@ VS_HELP = (
 )
 ALLY_HELP = (
     "2v2: the Computer on your side, RACE[:DIFFICULTY[:AIBUILD]] (default: random race); "
-    "2v3, 2v4: the teammate's race, terran (default) or protoss"
+    "2v3, 2v4: the teammate's race, terran (default) or protoss; 3v3: one or two, "
+    "comma-separated (with --teammate the first is the teammate's race)"
 )
 TEAMMATE_HELP = (
     "2v2 (implied): the ally is the spotter's teammate, Protoss, on the teammate map "
-    "(Maps/Teams/Pinned/*_2v2_teammate: copilot maps make-team MAP 2v2 --teammate); 2v3 and 2v4 "
-    "always have it"
+    "(Maps/Teams/Pinned/*_2v2_teammate: copilot maps make-team MAP 2v2 --teammate); 3v3: the "
+    "first ally is the teammate, Terran, on *_3v3_teammate; 2v3 and 2v4 always have it"
 )
 # burnysc2 7.3's Difficulty and AIBuild names (tests/test_launcher.py checks them)
 DIFFICULTY_HELP = (
@@ -1066,8 +1069,8 @@ def build_parser() -> argparse.ArgumentParser:
     make_team.add_argument(
         "--teammate",
         action="store_true",
-        help="2v2: player 2 is the spotter's teammate (Maps/Teams/Pinned/MAP_2v2_teammate; 2v3 and "
-        "2v4 maps always are)",
+        help="2v2 and 3v3: player 2 is the spotter's teammate (Maps/Teams/Pinned/MAP_2v2_teammate, "
+        "MAP_3v3_teammate; 2v3 and 2v4 maps always are)",
     )
     make_team.set_defaults(func=_cmd_maps)
     survey = maps_sub.add_parser(

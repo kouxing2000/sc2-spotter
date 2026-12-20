@@ -370,8 +370,7 @@ class GameConfig(_Strict):
             first, *rest = self.allies
             if first.controller != "teammate" or any(a.controller == "teammate" for a in rest):
                 raise ValueError(
-                    "game.allies: one teammate, the first ally (player 2); the others are "
-                    "Computers (deviation 357)"
+                    "game.allies: one teammate, the first ally (player 2); the others are Computers"
                 )
             race = self.allies[0].race
             if race not in TEAMMATE_RACES:

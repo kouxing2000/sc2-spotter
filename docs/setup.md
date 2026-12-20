@@ -85,7 +85,7 @@ burnysc2 looks for maps only two levels deep: `Maps\<name>.SC2Map` and `Maps\<fo
 
 **Ladder map packs**: Blizzard's ladder maps from 2017 to 2019 come in packs of 8–34 MB each (`Ladder2017Season1.zip` to `Ladder2019Season3.zip`, listed under "Map packs" in [Blizzard/s2client-proto](https://github.com/Blizzard/s2client-proto#map-packs)), at `https://blzdistsc2-a.akamaihd.net/MapPacks/<file>`. Unzip each into `Maps\` with the same password, and check that the maps end up one folder below `Maps` (move an inner folder up if the zip added a level). The spotter is written for 1v1, so pick two-player maps.
 
-## 2v2 team maps
+## Team maps
 
 ```powershell
 uv run copilot maps make-team Flat64 2v2
@@ -96,5 +96,5 @@ This copies Flat64 and, in its map script, makes players 1 and 2 allies (with sh
 - The spotter plays 2v2 on it (`--mode 2v2`, see [usage.md](usage.md#2v2)); a 2v2 made with the start window's + uses it.
 - Spike S8 uses it too: `uv run python -m spikes.s8_teams --map Flat64_2v2`.
 - `--teammate` makes the teammate version, `Maps\Teams\Pinned\Flat64_2v2_teammate.SC2Map`, for the spotter's 2v2 teammate (`--teammate` on play, simtest and autotest; [usage.md](usage.md#2v2)). Its script also gives player 2's control and spending to player 1 (one way), lets player 2 spend player 1's money (the teammate does so only over `teammate.borrow_above`), keeps player 2's own computer AI from playing and from sending probes to gas, keeps you from selecting player 2's units, and shows player 2's bank to the spotter (two hidden marker units of player 2). Make the teammate maps again after an update that changes this (the last, 2026-12-14). A computer ally does not play on it, and the teammate plays only on it.
-- 3v3 and 4v4 need maps with 6 and 8 start locations, which the Melee pack does not have.
+- 2v3, 2v4 and 3v3: `uv run copilot maps make-team MAP 2v3` (or `2v4`, `3v3`, `3v3 --teammate`; 2v3 and 2v4 maps are always teammate maps) from a map with six or eight start locations (a 2v4 needs eight). Slowdive, a 4v4 ladder map, is the default for all three. Neither the Melee pack nor Blizzard's downloadable ladder packs (1v1 maps) has such a map, and this project ships no maps. The ones used in development are 3v3 and 4v4 ladder maps that Battle.net downloaded into its cache (`C:\ProgramData\Blizzard Entertainment\Battle.net\Cache`, `.s2ma` files with hashed names) when multiplayer lobbies were opened, copied from there into `Maps\` as `.SC2Map` files; the project has no tool for that. 4v4 is not played yet.
 - `uv run copilot maps make-team Flat64 1v3` (or `1v2`): you, player 1, alone against the others, who are allies of each other. Made on this computer on 2026-12-15 for Flat64 and the eight 4-player maps that have a 2v2 version.

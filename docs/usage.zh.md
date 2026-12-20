@@ -93,7 +93,7 @@ uv run copilot simtest --race zerg --mode 2v2 --ally terran --vs protoss,terran 
 uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Easy
 ```
 
-- **地图**：要用队伍地图，`Maps\Teams\Pinned\*_2v2`，由 `uv run copilot maps make-team Flat64 2v2` 生成（[setup.zh.md](setup.zh.md#2v2-的队伍图)）。它的脚本把 1、2 号设成盟友（共享视野），3、4 号设成盟友。
+- **地图**：要用队伍地图，`Maps\Teams\Pinned\*_2v2`，由 `uv run copilot maps make-team Flat64 2v2` 生成（[setup.zh.md](setup.zh.md#队伍图)）。它的脚本把 1、2 号设成盟友（共享视野），3、4 号设成盟友。
   - 2v2 用普通地图（例如 Simple64）会被拒绝：SC2 会把它当混战打。
   - 1v1 用队伍地图也会被拒绝：它会把对手设成你的盟友。
   - 不写 `--map` 时用 `game.team_maps` 里的图。

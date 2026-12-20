@@ -85,7 +85,7 @@ burnysc2 只在两层里找地图：`Maps\<名字>.SC2Map` 和 `Maps\<文件夹>
 
 **天梯地图包**：Blizzard 2017–2019 年的天梯图，每个包 8–34 MB（`Ladder2017Season1.zip` 到 `Ladder2019Season3.zip`，列在 [Blizzard/s2client-proto](https://github.com/Blizzard/s2client-proto#map-packs) 的 “Map packs” 下），地址是 `https://blzdistsc2-a.akamaihd.net/MapPacks/<文件>`。用同一个密码解压进 `Maps\`，检查地图正好在 `Maps` 下一层文件夹里（多套了一层就把里面的文件夹挪上来）。陪练是按 1v1 写的，地图选两人图。
 
-## 2v2 的队伍图
+## 队伍图
 
 ```powershell
 uv run copilot maps make-team Flat64 2v2
@@ -96,5 +96,5 @@ uv run copilot maps make-team Flat64 2v2
 - 陪练可以在上面打 2v2（`--mode 2v2`，见 [usage.zh.md](usage.zh.md#2v2)）；开局窗口里用 + 加到 2v2 就是它。
 - spike S8 也用它：`uv run python -m spikes.s8_teams --map Flat64_2v2`。
 - 加 `--teammate` 生成队友版 `Maps\Teams\Pinned\Flat64_2v2_teammate.SC2Map`，给陪练的 2v2 队友用（play、simtest、autotest 的 `--teammate`，见 [usage.zh.md](usage.zh.md#2v2)）。它的脚本还把 2 号的控制和花钱单向交给 1 号、让 2 号能花 1 号的钱（队友只花超过 `teammate.borrow_above` 的）、不让 2 号自己的电脑 AI 打也不让它派探机采气、让你选不上 2 号的单位，并把 2 号的钱告诉陪练（两个看不见的 2 号标记单位）。更新里改了这些时（最近一次 2026-12-14）要重新生成队友图。电脑盟友在这张图上不会打，队友也只在这种图上打。
-- 3v3、4v4 要 6 个、8 个出生点的图，Melee 包里没有。
+- 2v3、2v4、3v3：`uv run copilot maps make-team 图名 2v3`（或 `2v4`、`3v3`、`3v3 --teammate`；2v3、2v4 的图总是队友图），要有 6 个或 8 个出生点的图（2v4 要 8 个）。三种都默认用 Slowdive（一张 4v4 天梯图）。Melee 包和暴雪能下载的天梯地图包（都是 1v1 图）里都没有这样的图，这个项目也不带地图。开发时用的是 Battle.net 缓存里的 3v3、4v4 天梯图：在 Battle.net 里开多人房间时，它把地图下载到缓存（`C:\ProgramData\Blizzard Entertainment\Battle.net\Cache`，文件名是哈希、扩展名 `.s2ma`），从那里复制到 `Maps\`、改成 `.SC2Map`；项目里没有做这件事的工具。4v4 还不能打。
 - `uv run copilot maps make-team Flat64 1v3`（或 `1v2`）：你是 1 号，一个人对其他人，他们互为盟友。2026-12-15 在这台电脑上给 Flat64 和有 2v2 版本的 8 张四人图都做了。

@@ -93,7 +93,7 @@ uv run copilot simtest --race zerg --mode 2v2 --ally terran --vs protoss,terran 
 uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Easy
 ```
 
-- **Map**: it needs a team map, `Maps\Teams\Pinned\*_2v2`, made by `uv run copilot maps make-team Flat64 2v2` ([setup.md](setup.md#2v2-team-maps)). Its map script makes players 1 and 2 allies (with shared vision), and players 3 and 4 allies.
+- **Map**: it needs a team map, `Maps\Teams\Pinned\*_2v2`, made by `uv run copilot maps make-team Flat64 2v2` ([setup.md](setup.md#team-maps)). Its map script makes players 1 and 2 allies (with shared vision), and players 3 and 4 allies.
   - 2v2 on a normal map (for example Simple64) is refused: SC2 would play it as a free-for-all.
   - 1v1 on a team map is refused too: it would make your opponent your ally.
   - Without `--map`, the map in `game.team_maps` is used.
