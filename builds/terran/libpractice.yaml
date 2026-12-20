@@ -1,4 +1,4 @@
-# A unit-practice build (Steven, 2026-12-04: "突出某一些兵种……有些玩家也许想把某个兵种练得更好一点").
+# A unit-practice build, for a player who wants to get better with one unit: liberators.
 # Source: https://lotv.spawningtool.com/build/188544/ ("Wasa - hellion + lib opener w/ reaper to
 # bio", TvZ, Nov 2024; 100% of 11 votes); shared opening also on
 # https://liquipedia.net/starcraft2/Reaper_FE_(Legacy_of_the_Void). Patch 5.0.11 per the page;
@@ -9,13 +9,13 @@
 # Left out of the source: its tank (4:40). The source's barracks tech lab at 4:11 is for it (the
 # factory, on the barracks' reactor since the hellions, moves onto it); the simulated player
 # builds the factory a reactor of its own instead of swapping, so its only barracks kept a
-# reactor and that step had nothing to go on (simtest 2026-12-04, as in hellbanshee's simtest
-# of 2026-12-01). The stim tech lab is the source's 5:30 one, when its two 4:42 barracks are
-# up: here on the second barracks before the third is placed. The starport reactor comes right
+# reactor and that step had nothing to go on (in a simtest, as in one of hellbanshee's). The
+# stim tech lab is the source's 5:30 one, when its two 4:42 barracks are up: here on the second
+# barracks before the third is placed. The starport reactor comes right
 # after the liberator, not at the source's 59 supply (~5:50). Both because the simulated player
 # places its buildings without keeping another building's add-on spot free: a tech lab and a
 # reactor ordered after the 3rd barracks and the engineering bay were down never came, in two
-# of three simtests (2026-12-04; seen from the missing orders, the spots not checked).
+# of three simtests (seen from the missing orders, the spots not checked).
 # Also left out: the source's 4th and 5th barracks (5:28) and later ones.
 # Swaps: an add-on takes the type of the building on it, so "swap" steps are done when it lands.
 name:

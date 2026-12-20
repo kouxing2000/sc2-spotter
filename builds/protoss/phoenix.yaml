@@ -1,6 +1,6 @@
-# Practice build (兵种专练): phoenixes. Steven, 2026-12-04: "或者突出某一些兵种，或者某些兵种的搭配，
-# 有些玩家也许想把某个兵种练得更好一点". A phoenix from ~3:15 and more nonstop: lifting workers,
-# catching drops and medivacs is the practice.
+# Practice build (兵种专练): phoenixes, for a player who wants to get better with one unit. A
+# phoenix from ~3:15 and more nonstop: lifting workers, catching drops and medivacs is the
+# practice.
 # Source: https://lotv.spawningtool.com/build/183991/ ("Harstem's Phoenix PvT", with Harstem's VOD
 # https://www.youtube.com/watch?v=Lne9x-4qOU8; patch 5.0.11 on the page, Mar 2024; 40 votes, 97%:
 # "Continue Phoenix production until Terran has 3 bases", the third nexus "after 3 Phoenix", "Early
@@ -15,7 +15,7 @@
 # the robotics bay at ~7:00. Phoenixes 2 and 3 are steps of ours where the source just says
 # "continue" (one every ~25 s, three before the third); phoenixes 4-6 (six by ~6:05) are left
 # to the army: section, which asks the idle stargate for them: a step counts the phoenixes
-# alive, and lifting SCVs costs some (the adept build's simtest, 2026-12-04, sat behind on its
+# alive, and lifting SCVs costs some (the adept build's simtest sat behind on its
 # adept steps for that reason). The source says "Charge, Armor/Weapons": armor first is ours.
 # Left out: probes and their chrono boosts (auto_worker), the pylons after 1:43, the fourth nexus at
 # ~7:20 ("if you are safe"). `copilot play --build phoenix`. Format: see stargate.yaml.
@@ -28,7 +28,7 @@ vs: [terran]
 description:
   zh: "兵种专练，凤凰：2:30 星门，3:15 起一直出凤凰（6:05 六个），抬农民、抓运输机，4:00 开三矿，冲锋，八门，机械台和机械研究所（Harstem，Spawning Tool）"
   en: "Practice: phoenixes. Stargate 2:30, phoenixes nonstop from 3:15 (6 by 6:05) to lift SCVs, third 4:00, charge, 8 gates, robo and bay (Harstem)"
-# chrono: true where the source's "(Chrono Boost)" line names a unit (deviation 340); its
+# chrono: true where the source's "(Chrono Boost)" line names a unit; its
 # 4:20 "Twilight Council (Chrono Boost), Forge (Chrono Boost)" names buildings, not the research.
 steps:
   - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }

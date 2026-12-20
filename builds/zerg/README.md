@@ -8,7 +8,7 @@ To add a build: copy [`builds/TEMPLATE.yaml`](../TEMPLATE.yaml), then check it w
 (one game, under 4 minutes); see
 [CONTRIBUTING.md, "Adding a build"](../../CONTRIBUTING.md#adding-a-build).
 
-Researched builds (2026-11-23, Spawning Tool top-rated 12-worker builds, patches 5.0.11–5.0.15,
+Researched builds (Spawning Tool's top-rated 12-worker builds as of November 2026, patches 5.0.11–5.0.15,
 cross-checked against a second source; the local game is 5.0.17, which brought 12 workers back):
 
 | key | vs | what |
@@ -66,7 +66,7 @@ A step for several units ("Roach x4") is one step: the tracker marks it done at 
 
 ## The plan: what the army is for
 
-Every Zerg build has a `plan:` (format: `builds/protoss/README.md`; the coach says each phase, counts down to the next, and weighs the armies). The timings come from the build's source where it gives them; the rest is ours and says so in the plan's comment. Squads: the main army, a few units left home, the harass (speedlings, mutas, a run-by); no control group numbers (auto_group keeps the groups). Queens and spores are no squad: they stay home. The units and upgrades in the plan's composed words ("等远程攻击一级、蟑螂速度") are named from `config/races/zerg.zh.yaml` / `zerg.en.yaml` (`unit_names`, `upgrade_names`), not from the steps' `say` (2026-12-04; `builds/protoss/README.md`).
+Every Zerg build has a `plan:` (format: `builds/protoss/README.md`; the coach says each phase, counts down to the next, and weighs the armies). The timings come from the build's source where it gives them; the rest is ours and says so in the plan's comment. Squads: the main army, a few units left home, the harass (speedlings, mutas, a run-by); no control group numbers (auto_group keeps the groups). Queens and spores are no squad: they stay home. The units and upgrades in the plan's composed words ("等远程攻击一级、蟑螂速度") are named from `config/races/zerg.zh.yaml` / `zerg.en.yaml` (`unit_names`, `upgrade_names`), not from the steps' `say` (`builds/protoss/README.md`).
 
 | key | phases (posture: when) | from the source / ours |
 | --- | --- | --- |

@@ -1,5 +1,5 @@
-# Example: PvP two gates, blink stalkers, then expand with a robotics facility (Steven chose
-# examples first). `copilot play --build blink`. Format: see stargate.yaml.
+# Example: PvP two gates, blink stalkers, then expand with a robotics facility.
+# `copilot play --build blink`. Format: see stargate.yaml.
 name:
   zh: "神族内战：两门闪烁追猎（示例）"
   en: "PvP: 2-gate blink stalkers (example)"

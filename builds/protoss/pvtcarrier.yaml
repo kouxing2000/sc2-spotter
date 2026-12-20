@@ -1,5 +1,4 @@
-# PvT: an oracle opener into two stargates of carriers, zealots and archons to spend the minerals
-# (Steven, 2026-12-15: "三个 build（神族打人族的航母、人族机械化打虫族、风暴加母舰的后期）可以加").
+# PvT: an oracle opener into two stargates of carriers, zealots and archons to spend the minerals.
 # Source: https://lotv.spawningtool.com/build/121421/ ("PvT - Carrier & Zealot Macro ! (French
 # VOD)", by zuka, PvT Economic; patch 4.11.0 on the page, Apr 2020; 96% of 32 votes: the most
 # voted PvT carrier build there that goes past 7:00; no PvT carrier build there is on 5.0.x).
@@ -14,7 +13,7 @@
 # third ~5:26, more gateways, the twilight council, a forge, charge and +1 air weapons ~7:10,
 # three cannons ~7:40, eight gateways and the templar archives ~9:03, archons, the fourth ~9:58.
 # Units: the first two of each kind are steps; the rest is `army:` (a step counts living units,
-# so one lost in a fight would hold the tracker back: adept, 2026-12-04).
+# so one lost in a fight would hold the tracker back, as in the adept build).
 # Left out: probes and their chrono boosts (auto_worker), the pylons after the second (auto_supply), the
 # high templar and archons at 9:40 (in `army:`; ARCHON is not trained, two templar merge).
 # `copilot play --build pvtcarrier`. Format: see stargate.yaml.

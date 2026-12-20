@@ -8,7 +8,7 @@ To add a build: copy [`builds/TEMPLATE.yaml`](../TEMPLATE.yaml), then check it w
 (one game, under 4 minutes); see
 [CONTRIBUTING.md, "Adding a build"](../../CONTRIBUTING.md#adding-a-build).
 
-Researched builds (2026-11-23, Spawning Tool top-rated 12-worker builds, patches 5.0.11–5.0.15,
+Researched builds (Spawning Tool's top-rated 12-worker builds as of November 2026, patches 5.0.11–5.0.15,
 cross-checked against a second source; the local game is 5.0.17, which brought 12 workers back):
 
 | key | matchup | what |
@@ -115,7 +115,7 @@ plan:
   - `units`: `rest` (the army not in another squad; at most one a phase), or a unit name and how many.
   - `target`: one of `our_main`, `our_ramp`, `our_natural`, `our_third`, `enemy_main`, `enemy_natural`, `enemy_third`, `enemy_mineral_line`, `map_center`, `ally_main`. They are worked out from the map and the start locations; in 2v2 the enemy is the nearest enemy start.
   - `say`: optional; without it the words are composed: units, target ("两个先知骚扰对面矿区").
-- Unit and upgrade names in the composed words (a squad's "两个先知", the countdown's "等闪烁") come from `unit_names` and `upgrade_names` in `config/races/<race>.zh.yaml` / `<race>.en.yaml` (buildings every race names: `config/messages.zh.yaml` / `messages.en.yaml`), not from the steps. So a step's `say` may say more than the unit ("凤凰，之后星门一直出凤凰"; until 2026-12-04 the plan took the item's first step's `say` and said "一个凤凰，之后星门一直出凤凰骚扰对面矿区"). Only an item those files lack is called by its first step's `say`. A plan or an `army:` / `armies:` that names a unit or an upgrade new to the files: add its words there in both languages; `tests/test_plan_names.py` checks it.
+- Unit and upgrade names in the composed words (a squad's "两个先知", the countdown's "等闪烁") come from `unit_names` and `upgrade_names` in `config/races/<race>.zh.yaml` / `<race>.en.yaml` (buildings every race names: `config/messages.zh.yaml` / `messages.en.yaml`), not from the steps. So a step's `say` may say more than the unit ("凤凰，之后星门一直出凤凰"), and the plan still says just the unit. Only an item those files lack is called by its first step's `say`. A plan or an `army:` / `armies:` that names a unit or an upgrade new to the files: add its words there in both languages; `tests/test_plan_names.py` checks it.
   - No control group: auto_group keeps the army's groups and the player picks their numbers (`army_group`, `exclude_group`, `buildings_group`), so a plan that named one would contradict it. An old file's `group:` is refused as an unknown key.
 - Timings come from the build's source (Spawning Tool, a pro's guide), named in the file's header. What the source does not say (where a squad stands, a harass it leaves out) is marked "ours" in the plan's comment.
 - The coach also weighs the armies, as auto_join weighs a fight. Our army is counted against the enemy units seen in the last 45 s:
@@ -161,7 +161,7 @@ auto_chrono (`!chrono off|remind|auto`) boosts first what the build and its plan
 
 - `chrono: true` (optional, Protoss only): the build's source chrono boosts this step. Only on a unit or an upgrade that a building Chrono Boost speeds makes (a Nexus, Gateway, Warp Gate, Robotics Facility, Stargate, Forge, Cybernetics Core, Twilight Council, Robotics Bay, Fleet Beacon, Templar Archives, Dark Shrine); checked when the file loads.
 - It counts until as many of the item are finished as the steps up to it ask for (the fourth carrier step: four carriers out), an upgrade until it is researched.
-- Filled in from each build's source (2026-12-15, Spawning Tool): a step is marked where the source's line says "Item (Chrono Boost)" and the item is one of our steps at the same supply. Left out: probes (no step: auto_worker), "Chrono Boost" lines that name no unit or upgrade (`carrier`'s "Action" and "Pylon", `phoenix`'s 4:20 "Twilight Council, Forge"), and the builds without a source or whose source has none (`3gatestalker`, `stargate`, `robo`, `blink`, `onebase`).
+- Filled in from each build's source on Spawning Tool: a step is marked where the source's line says "Item (Chrono Boost)" and the item is one of our steps at the same supply. Left out: probes (no step: auto_worker), "Chrono Boost" lines that name no unit or upgrade (`carrier`'s "Action" and "Pylon", `phoenix`'s 4:20 "Twilight Council, Forge"), and the builds without a source or whose source has none (`3gatestalker`, `stargate`, `robo`, `blink`, `onebase`).
 
 ## Two languages
 

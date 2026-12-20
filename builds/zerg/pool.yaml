@@ -1,4 +1,4 @@
-# Example build (Steven chose examples). The default against Zerg (config/races/zerg.yaml):
+# Example build. The default against Zerg (config/races/zerg.yaml):
 # pool first, for early zerglings. `copilot play --race zerg --vs zerg --build pool`, or
 # `!build pool` in game. The step format: builds/zerg/hgp.yaml.
 name:

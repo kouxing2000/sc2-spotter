@@ -1,6 +1,6 @@
 # Team games on a small map (2v2 on Flat64_2v2): one base, no expansion, four gates of stalkers.
-# Steven, 2026-11-25: "when 2 v 2, and small map, should avoid create new base". Protoss 2v2
-# simtests the same day (Medium vs zerg + protoss): the builds that expand early fell over (the
+# On a small 2v2 map a new base does not pay. Protoss 2v2 simtests (Medium vs zerg + protoss):
+# the builds that expand early fell over (the
 # chargearchon nexus at 20 supply, sentryblink's at 28: 0-2 bases, lost about 4000 army); the
 # one that expands last (3gatestalker, nexus at 35 after six stalkers) held two bases and killed
 # 5600-6200. Two enemies arrive at once on a map this size, before a natural pays back.

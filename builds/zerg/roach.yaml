@@ -1,4 +1,4 @@
-# Example build (Steven chose examples). The default against Protoss (config/races/zerg.yaml).
+# Example build. The default against Protoss (config/races/zerg.yaml).
 # `copilot play --race zerg --vs protoss --build roach`, or `!build roach` in game.
 # The step format: builds/zerg/hgp.yaml.
 name:
@@ -38,7 +38,7 @@ army:
 armies:
   roach: { ROACH: 8, RAVAGER: 3, ZERGLING: 4, HYDRALISK: 4 }
   hydra: { HYDRALISK: 8, ROACH: 4, ZERGLING: 4 }
-  # 2026-12-04: roach hydra lurker, jeepers' "Standard Roach/Hydra/Lurker" ZvP (Spawning Tool
+  # roach hydra lurker, jeepers' "Standard Roach/Hydra/Lurker" ZvP (Spawning Tool
   # 204804)
   lurker: { ROACH: 6, HYDRALISK: 5, LURKERMP: 3 }
 

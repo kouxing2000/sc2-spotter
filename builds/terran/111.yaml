@@ -1,5 +1,5 @@
-# Example: TvP 1-1-1 expand, marines and marauders with tanks and vikings (Steven chose examples
-# first). Change it, or copy it under a new key for your own build.
+# Example: TvP 1-1-1 expand, marines and marauders with tanks and vikings. Change it, or copy it
+# under a new key for your own build.
 name:
   zh: "人族打神族：一兵营一工厂一星港开矿（示例）"
   en: "TvP: 1-1-1 expand (example)"
@@ -37,7 +37,6 @@ armies:
   air: { MARINE: 6, MARAUDER: 2, VIKINGFIGHTER: 4, LIBERATOR: 2, MEDIVAC: 2 }
   # bio with ghosts, the late TvP mix (a ghost academy first): the TvP games on Spawning
   # Tool 193576 (MaxPax vs Clem) and 189896 (Geralt v Spirit) add ghosts at ~9:40-11:30
-  # (2026-12-04)
   ghosts: { MARINE: 8, MARAUDER: 6, MEDIVAC: 2, GHOST: 3 }
 
 # The plan is ours (the example has no source; format: builds/protoss/README.md): hold the

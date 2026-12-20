@@ -1,5 +1,4 @@
-# TvZ: mech on three command centers into battlecruisers (Steven, 2026-12-15: "三个 build
-# (神族打人族的航母、人族机械化打虫族、风暴加母舰的后期) 可以加").
+# TvZ: mech on three command centers into battlecruisers.
 # Source: https://lotv.spawningtool.com/build/194356/ ("TvZ 3cc into BC Mech", by JimPanzee,
 # TvZ Economic; patch 5.0.11 on the page, Jun 2025; 100% of 16 votes: the most voted TvZ mech
 # build on its listing). The page has no notes; its replay is from 2020 against a Very Easy AI.
@@ -13,7 +12,7 @@
 # vehicle weapons and armor ~6:46, turrets, the fourth CC and a third BC ~7:34, cyclones and
 # widow mines from ~7:49, blue flame ~8:41, +2 ~9:22, thor and more CCs ~9:50.
 # Units: the first two of each kind are steps; the rest is `army:` (a step counts living units,
-# so one lost in a fight would hold the tracker back: adept, 2026-12-04).
+# so one lost in a fight would hold the tracker back, as in the adept build).
 # Left out: SCVs (auto_worker), the depots after the second (auto_supply), Mag-Field
 # Accelerator at 8:35 (not in config/races/terran.yaml's research, and the source's replay is
 # from 2020: it may not be in 5.0.17), the planetary fortress and the extra CCs after ~9:16,

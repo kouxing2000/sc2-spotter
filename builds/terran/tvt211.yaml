@@ -52,7 +52,7 @@ army:
 armies:
   drop: { MARINE: 12, MEDIVAC: 2 }
   tank_viking: { MARINE: 16, SIEGETANK: 4, VIKINGFIGHTER: 4, MEDIVAC: 2, RAVEN: 1 }
-  # marine-tank with liberators (ours, 2026-12-04)
+  # marine-tank with liberators (ours)
   libs: { MARINE: 16, SIEGETANK: 4, LIBERATOR: 2, VIKINGFIGHTER: 2, MEDIVAC: 2 }
 
 # The plan (format: builds/protoss/README.md). From the source as this file's header has it
