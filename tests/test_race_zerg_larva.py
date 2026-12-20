@@ -1,6 +1,6 @@
-"""Steven, 2026-11-24: overlords earlier when your units take the larva (auto_supply's
-LarvaOverlords, copilot/races/zerg_macro.py; Z19), and the coach's line to build a hatchery
-when larva runs short (copilot/races/zerg_coach.py; Z20)."""
+"""Overlords earlier when your units take the larva (auto_supply's LarvaOverlords,
+copilot/races/zerg_macro.py), and the coach's line to build a hatchery when larva runs short
+(copilot/races/zerg_coach.py)."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ DRONE = AbilityId.LARVATRAIN_DRONE.value
 MINERAL = 900
 
 
-# ---------------------------------------------------------------- overlords earlier (Z19)
+# ---------------------------------------------------------------- overlords earlier
 
 
 def zerg(changes: dict[str, Any] | None = None) -> Game:
@@ -109,7 +109,7 @@ def test_the_opening_is_left_alone() -> None:
         assert [t for t, c in sent if c.ability_id == OVERLORD] == []
 
 
-# ---------------------------------------------------------------- larva short (Z20)
+# ---------------------------------------------------------------- larva short
 
 
 def coach() -> ZergCoach:
@@ -173,9 +173,9 @@ def test_a_free_base_near_and_safe_is_named() -> None:
 
 
 def test_a_one_base_build_never_says_expand() -> None:
-    """Steven, 2026-11-25: "when 2 v 2, and small map, should avoid create new base" (Z35).
-    builds/zerg/onebase.yaml has no HATCHERY step (no build_next "开分矿"), and with it the
-    larva-short line names a hatchery at home even when a free base is near and safe."""
+    """A 2v2 on a small map should not take new bases: builds/zerg/onebase.yaml has no HATCHERY step
+    (no build_next "开分矿"), and with it the larva-short line names a hatchery at home even when a
+    free base is near and safe."""
     build = load_build(BUILDS / "onebase.yaml")
     assert all(step.item != "HATCHERY" for step in build.steps)
     assert not [step.say for step in build.steps if "分矿" in step.say or "三矿" in step.say]
@@ -224,9 +224,9 @@ def test_no_larva_line_without_a_reason() -> None:
 
 
 def test_no_larva_line_when_larva_would_make_nothing_you_want() -> None:
-    """Z29, simtest z-zvtbane 2026-11-24: no spawning pool; the copilot took every larva for
-    drones as it hatched with 700-1000 banked, and the line said build a hatchery three
-    times. More larva would make nothing you want: the pool is the fix (build_behind says it)."""
+    """Simtest z-zvtbane: no spawning pool; the copilot took every larva for drones as it hatched
+    with 700-1000 banked, and the line said build a hatchery three times. More larva would make
+    nothing you want: the pool is the fix (build_behind says it)."""
     drone_larva = [unit(10, "LARVA", (50.0, 48.0), orders=(order(DRONE),))]  # the copilot's
     kw: dict[str, Any] = {"minerals": 700, "supply": (30, 44)}
 
@@ -248,8 +248,8 @@ def test_no_larva_line_when_larva_would_make_nothing_you_want() -> None:
 
 
 def test_the_larva_line_has_a_cooldown() -> None:
-    """The same words again only idle_production.same_line_s (60 s) later (deviation 344);
-    0: its cooldown and backoff alone, 10 s, then 20 s, then 40 s."""
+    """The same words again only idle_production.same_line_s (60 s) later; 0: its cooldown and
+    backoff alone, 10 s, then 20 s, then 40 s."""
     own = [hatchery(buffs=frozenset({INJECT_BUFF})), POOL]
     said = [t for t, text in short_run(coach(), own, 100.0, supply=(30, 44)) if text == HOME]
     assert said == [30.0, 90.0]
@@ -285,7 +285,7 @@ def test_the_window_covers_short_s_at_game_times() -> None:
     assert HOME in said
 
 
-# ---------------------------------------------------------------- the shared money hold (Z21)
+# ---------------------------------------------------------------- the shared money hold
 
 
 def opening(drones: int, minerals: int) -> Game:

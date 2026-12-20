@@ -1,6 +1,6 @@
-"""QuickEdit off in the copilot's console window while a command runs (copilot/console.py;
-deviation 367: 2026-12-18, a click in `copilot play`'s window held its first print, before SC2
-started). Windows' kernel32 is a fake here: no test touches the real console it runs in."""
+"""QuickEdit off in the copilot's console window while a command runs (copilot/console.py: a
+click in `copilot play`'s window held its first print, before SC2 started). Windows' kernel32
+is a fake here: no test touches the real console it runs in."""
 
 from __future__ import annotations
 

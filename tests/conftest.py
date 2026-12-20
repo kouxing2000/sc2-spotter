@@ -2,28 +2,28 @@
 
 - No test touches the real machine-wide game lock (copilot/game_lock.py) in the user's home: a
   game running in another worktree must not make tests fail, and tests must not block it.
-- No test starts SC2 (2026-11-23: a stale test in the Zerg worktree launched a real game from
-  pytest, and with the lock redirected here it bypassed the machine-wide lock). burnysc2's
+- No test starts SC2 (a stale test in another worktree once launched a real game from pytest,
+  and with the lock redirected here it bypassed the machine-wide lock). burnysc2's
   `run_game` and `SC2Process` fail the test at once; `pytest.fail` is not an Exception, so the
   runner's `except Exception` cannot swallow it. Tests that need the runner use fakes; real
   games are `copilot scenario` / `copilot autotest`.
-- No process a test starts can start SC2 either (2026-11-25: a GUI test's window.start()
+- No process a test starts can start SC2 either (a GUI test's window.start() once
   spawned `copilot play`, a realtime game that held both game slots): SC2_COPILOT_NO_SC2 is set
   here for the whole session and inherited by child processes; every place that starts SC2
   refuses with it there, before the machine's real game slots (copilot/no_sc2.py). In this
   process the two guards above do it, so `no_sc2.in_process_guard` is set here (tests drive
   main() with faked runners).
-- No test prunes this checkout's own runs/ (deviation 360: the replays there are real ones):
+- No test prunes this checkout's own runs/ (the replays there are real ones):
   copilot/telemetry/prune.py's `prune` fails the test when its root is REPO/runs.
 - `@pytest.mark.slow`: a test that starts a real process (about a second each). They run by
   default; `pytest -m "not slow"` leaves them out.
-- No test hangs the run (code audit, 2026-11-26): one that takes longer than STUCK_S, setup and
+- No test hangs the run: one that takes longer than STUCK_S, setup and
   teardown included, has every thread's traceback written to the terminal and ends its process
   (faulthandler): pytest itself with `-n 0`, else its worker, which xdist reports as crashed
-  (the test fails, the rest still run, exit code 1). The whole run is one test, at most 3
-  minutes (CLAUDE.md); no single test comes near STUCK_S (`pytest --durations=15` shows the
+  (the test fails, the rest still run, exit code 1). The whole run is one test, at most 4
+  minutes (CONTRIBUTING.md); no single test comes near STUCK_S (`pytest --durations=15` shows the
   slowest).
-- The run is split over WORKERS processes, a test file to each (pytest-xdist, 2026-11-27: 180 s
+- The run is split over WORKERS processes, a test file to each (pytest-xdist: 180 s
   down to about 50): a module's fixtures run once in its process; nothing here is shared across
   processes but the read-only repo. Set here, not in pyproject.toml's addopts, so that a venv
   without pytest-xdist yet (not synced; `copilot integrate` runs pytest on its own session's
@@ -49,7 +49,7 @@ os.environ[no_sc2_env.ENV] = "1"  # the whole session, and every process it star
 # pytest keeps each test module's assert-rewritten code in __pycache__ (gitignored) unless
 # writing bytecode is off. The Claude desktop app's shells set PYTHONDONTWRITEBYTECODE, and
 # every run there rewrote all the test modules again, in each worker: 23 s of collection
-# instead of 6 (test review, 2026-12-16). Here, before any test module is imported.
+# instead of 6. Here, before any test module is imported.
 sys.dont_write_bytecode = False
 STUCK_ENV = "SC2_COPILOT_STUCK_S"  # tests/test_processes.py checks the guard with 1 s
 # one test longer than this is stuck: its traceback, and the run ends
@@ -101,7 +101,7 @@ def game_lock_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.fixture(autouse=True)
 def private_game_lock(game_lock_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A lock file of this test's own (slot n beside it: <name>.n), in one folder for the session:
-    a tmp_path for every test was about 2 ms each, 2000 times (2026-11-27)."""
+    a tmp_path for every test was about 2 ms each, 2000 times."""
     import copilot.game_lock as game_lock
 
     path = game_lock_dir / f"{next(_lock_numbers)}.sc2-copilot-game.lock"

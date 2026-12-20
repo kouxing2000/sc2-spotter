@@ -1,5 +1,5 @@
-"""effect_dodge: trigger, step and done (spec section 6), preempting baneling_split, and flyers
-(deviation 296: the effects that hit air, a straight flight out, not mid-Yamato or mid-jump)."""
+"""effect_dodge: trigger, step and done, preempting baneling_split, and flyers (the effects that
+hit air, a straight flight out, not mid-Yamato or mid-jump)."""
 
 from __future__ import annotations
 
@@ -117,7 +117,7 @@ def test_storm_on_a_split_marine_is_taken_over_by_the_dodge() -> None:
     ).items()
 
 
-# ---------------------------------------------------------------- flyers (deviation 296)
+# -------------------------------------------------------------------------------- flyers
 
 BILE = "RAVAGERCORROSIVEBILECP"
 NUKE = "NUKEPERSISTENT"
@@ -137,8 +137,8 @@ def hydra(tag: int, pos: Point) -> UnitView:
 
 
 def test_flyers_dodge_bile_storm_and_nuke_not_lurker_spines() -> None:
-    """Steven's battlecruiser under a ravager's bile (his game 20261214-204641: SCVs dodged 52
-    times, marines 7, a battlecruiser never). Reach: radius + 1.25 + margin 0.5."""
+    """A battlecruiser under a ravager's bile (in one game SCVs dodged 52 times, marines 7, a
+    battlecruiser never). Reach: radius + 1.25 + margin 0.5."""
     for name, radius in ((BILE, 0.5), (STORM, 1.5), (NUKE, 8.0)):
         inside = bc(pos=(50.0 + radius + 1.7, 50.0))
         snap = snapshot([inside], effects=[effect(name, (50.0, 50.0), radius=radius)])
@@ -171,7 +171,7 @@ def test_flyers_off_or_skipped_stay() -> None:
     off_cfg = config({"behaviors": {"effect_dodge": {"air": False}}})
     off = EffectDodge(off_cfg.behaviors.effect_dodge, off_cfg.threats)
     snap = snapshot([bc(1, pos=(50.5, 50.0)), unit(2, pos=(50.5, 51.0))], effects=storm)
-    assert [r.tag for r in off.find_triggers(snap)] == [2]  # as before 2026-12-14
+    assert [r.tag for r in off.find_triggers(snap)] == [2]  # as before flyers dodged
     sieged = unit(3, "LIBERATORAG", pos=(50.5, 50.0), is_flying=True, radius=0.75)
     interceptor = unit(4, "INTERCEPTOR", pos=(49.5, 50.0), is_flying=True, radius=0.25)
     assert DODGE.find_triggers(snapshot([sieged, interceptor], effects=storm)) == []
@@ -187,8 +187,8 @@ def test_a_battlecruiser_casting_a_yamato_or_jumping_is_left_alone(ability: int)
 
 
 def test_the_pipeline_leaves_a_jumping_battlecruiser_and_takes_a_moving_one() -> None:
-    """The lease manager lets an emergency through a channelled cast (deviation 247), so the
-    dodge itself must not ask for one: a jump is the player's own way out."""
+    """The lease manager lets an emergency through a channelled cast, so the dodge itself must
+    not ask for one: a jump is the player's own way out."""
     game = Game()
     game.add(
         bc(1, pos=(50.3, 50.0), orders=[order(JUMP, (20.0, 20.0))]),
@@ -241,8 +241,8 @@ def test_a_flyer_in_range_already_or_boxed_in_still_flies_out() -> None:
     assert target is not None and target[1] == pytest.approx(50.0) and target[0] > 50.0
 
 
-# ---------------------------------------------------------------- no lease cap (deviation 298)
-# Steven 2026-12-15, "两个都修": a dodge is in neither of rule 5's caps by default
+# -------------------------------------------------------------------------------- no lease cap
+# a dodge is in neither of rule 5's caps by default
 # (behaviors.effect_dodge.capped: true puts it back in them; both cases in a game below).
 
 CAPPED = config({"behaviors": {"effect_dodge": {"capped": True}}})
@@ -262,7 +262,7 @@ def dodging(cfg: Config, own: list[UnitView], effects: list[EffectView]) -> list
 
 def test_a_battlecruiser_and_a_viking_under_two_biles_both_dodge_at_once() -> None:
     """The army share let one of the two out (2 x 0.4 = 0.8): the BC waited for the viking's
-    lease and was hit (runs/scenario-air_dodge-20261214-213455). Now both in the same step;
+    lease and was hit (scenario air_dodge). Now both in the same step;
     capped: true, one, as before."""
     viking = unit(2, "VIKINGFIGHTER", pos=(53.8, 50.0), is_flying=True, radius=0.75)
     biles = [effect(BILE, (50.0, 50.0), radius=0.5), effect(BILE, (53.5, 50.0), radius=0.5)]
@@ -279,7 +279,7 @@ def test_a_storm_on_eight_marines_takes_all_eight() -> None:
     assert len(dodging(CAPPED, marines, storm)) == 4
 
 
-# ---------------------------------------------------------------- a free spot (deviation 298)
+# -------------------------------------------------------------------------------- a free spot
 
 NO_FREE_SPOT = config({"behaviors": {"effect_dodge": {"free_spot": False}}})
 HOLD = HOLDPOSITION_HOLD

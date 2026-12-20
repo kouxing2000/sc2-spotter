@@ -37,7 +37,7 @@ def raw(request: Any) -> Any:
 
 def test_it_orders_a_structure_too() -> None:
     """Protoss: train at a gateway, warp in; Zerg: a queen at a hatchery. bot.units has no
-    structures, so it used to send nothing (Protoss session, 2026-11-23)."""
+    structures, so it used to send nothing."""
     cc = SimpleNamespace(tag=100, is_structure=True)
     bot, sent = fake_bot(cc, SimpleNamespace(tag=1, is_structure=False))
     human = SyntheticHuman(bot)

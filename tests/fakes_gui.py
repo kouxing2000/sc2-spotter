@@ -1,5 +1,5 @@
 """The start window's tests' helpers (copilot/gui.py): tests/test_gui.py, test_gui_pictures.py
-and test_gui_assists_layout.py (test review, 2026-12-16: one file of 75 tests took 97 s on one
+and test_gui_assists_layout.py (one file of 75 tests took 97 s on one
 pytest-xdist worker, the whole run waited on it; split in three). The config and library they
 read, the window built with the test's own folders and fakes (make_window), the games it plays
 (FakeRun), and what their fixtures do: each file makes its own from these (one Tk for the
@@ -142,7 +142,7 @@ def untrace(window: LauncherWindow) -> None:
 
 # ---------------------------------------------------------------- the window
 
-# Steven's monitors (2026-12-06, in the screen's own pixels): the laptop's 2880x1800 at 200%,
+# Two real monitors (in the screen's own pixels): a laptop's 2880x1800 at 200%,
 # primary, and a 2560x1440 one to its left; each with a taskbar 80 or 40 pixels tall
 LAPTOP = Monitor("DISPLAY1", Rect(0, 0, 2880, 1800), Rect(0, 0, 2880, 1720), primary=True)
 LEFT = Monitor("DISPLAY2", Rect(-2560, 0, 2560, 1440), Rect(-2560, 0, 2560, 1400), primary=False)
@@ -173,7 +173,7 @@ class FakeRun:
 
 def no_game(argv: Sequence[str], log_path: Path) -> FakeRun:
     """The window's launcher in every test that does not bring its own: a game that is still
-    running, never a real process (2026-11-25: a test pressed Start with the real one, and
+    running, never a real process (a test once pressed Start with the real one, and
     the `copilot play` child started a realtime StarCraft II game)."""
     return FakeRun(log_path, [None] * 1000, [])
 
@@ -185,11 +185,11 @@ def no_download(folder: Path) -> Any:
 
 
 def make_window(root: Any, maps_dir: Path, tmp_path: Path, **kw: Any) -> LauncherWindow:
-    """Never Steven's images/ or the installed game's icon: the test's own (none by default);
+    """Never the user's images/ or the installed game's icon: the test's own (none by default);
     never a real game: `no_game` unless the test passes its own start_game; never the network:
-    `no_download` unless the test passes its own fetch_emblems; never Steven's Variables.txt:
+    `no_download` unless the test passes its own fetch_emblems; never the user's Variables.txt:
     SC2's own display setting not found unless the test passes its own sc2_display, nor where
-    SC2 keeps its window (sc2_screen); never this computer's monitors: MONITORS, his two
+    SC2 keeps its window (sc2_screen); never this computer's monitors: MONITORS, the two
     (the widest SCREEN dropdown), unless the test passes its own."""
     cfg = kw.pop("cfg", CFG)
     options: dict[str, Any] = {

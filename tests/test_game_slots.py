@@ -1,4 +1,4 @@
-"""Two game slots on the machine (copilot/game_lock.py; Steven, 2026-11-24: "同时跑两局"):
+"""Two game slots on the machine (copilot/game_lock.py):
 unattended tests share them, a person's game and a realtime autotest take all of them, and an
 older copy of game_lock.py (slot 1 only) keeps working beside the new one. conftest.py points
 LOCK_PATH (slot 1) at a temporary file; slot 2 is next to it."""

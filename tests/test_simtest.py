@@ -1,5 +1,5 @@
-"""copilot simtest's pieces without SC2 (deviation 165): the seeded profile scheduler, the APM
-cap, config/simtest.yaml, and each detector (scenarios/sim_detectors.py)."""
+"""copilot simtest's pieces without SC2: the seeded profile scheduler, the APM cap,
+config/simtest.yaml, and each detector (scenarios/sim_detectors.py)."""
 
 from __future__ import annotations
 
@@ -41,9 +41,9 @@ def test_the_same_seed_gives_the_same_choices() -> None:
 
 
 def test_the_steps_skipped_do_not_depend_on_the_questions_before() -> None:
-    """Which steps a seed skips: the seed and the step's index alone. A shared draw moved the
-    skip to another step whenever the game's timing asked a question more or less before
-    (sentryblink seed 57 skipped its NEXUS in some lean runs only, 2026-12-14)."""
+    """Which steps a seed skips: the seed and the step's index alone. A shared draw moved the skip
+    to another step whenever the game's timing asked a question more or less before (sentryblink
+    seed 57 skipped its NEXUS in some lean runs only)."""
     sloppy = load_simtest().profiles["sloppy"]
     quiet, busy = Scheduler(sloppy, 57), Scheduler(sloppy, 57)
     for _ in range(37):
@@ -107,10 +107,9 @@ def test_supply_blocked_long_is_marked_once_a_block() -> None:
 
 
 def test_the_mark_counts_a_block_as_the_summary_does() -> None:
-    """Deviation 225: the mark had kept the old rule (0 supply left) after the summary's blocks
-    became "something waits for supply" (deviation 213): 15/15 with the SCV still in
-    production was marked and not in the summary. Now both ask copilot/telemetry/summary.py's
-    supply_blocked, with the coach's supply_waiting."""
+    """The mark had kept the old rule (0 supply left) after the summary's blocks became "something
+    waits for supply": 15/15 with the SCV still in production was marked and not in the summary. Now
+    both ask copilot/telemetry/summary.py's supply_blocked, with the coach's supply_waiting."""
     from copilot.telemetry.summary import RunStats
 
     def blocked_s(obs: list[Observation]) -> tuple[list[str], float]:
@@ -140,8 +139,8 @@ def test_the_mark_counts_a_block_as_the_summary_does() -> None:
 
 
 def test_the_copilots_idle_production_while_banked_is_marked_the_players_counted() -> None:
-    """Round 1 (2026-11-24): most idle_banked marks were the simulated player's own slow army
-    production. Only a building the copilot should be using is marked, by name and assist."""
+    """Most idle_banked marks were the simulated player's own slow army production. Only a building
+    the copilot should be using is marked, by name and assist."""
     d = detectors(idle_banked_minerals=500, idle_banked_s=20.0)
     cc = [("COMMANDCENTER", "auto_worker"), ("BARRACKS", "player")]
     marks = run(d, [Observation(t=t, minerals=800, idle=cc) for t in range(25)])
@@ -155,7 +154,7 @@ def test_the_copilots_idle_production_while_banked_is_marked_the_players_counted
 
 
 def test_the_zerg_opening_block_at_14_is_allowed_once() -> None:
-    """14/14 before the 13 overlord: round 1 had it in 6 of 7 Zerg games. The first block at
+    """14/14 before the 13 overlord: early simtests had it in 6 of 7 Zerg games. The first block at
     the opening cap is allowed opening_block_s; a later one, at 14 or any cap, counts."""
     d = detectors(supply_blocked_s=8.0, opening_cap=14, opening_block_s=12.0)
     opening = [at(t, 0, 14, "LARVA") for t in range(20, 31)]  # 10 s
@@ -170,7 +169,7 @@ def test_the_zerg_opening_block_at_14_is_allowed_once() -> None:
     terran = [at(t, 0, 15, "COMMANDCENTER") for t in range(20, 30)]
     assert [m[0] for m in run(d, terran)] == ["supply_blocked"]  # 15: not the opening cap
     # 14/14 with no larva yet (the 14th drone took the last one): no block until one comes,
-    # and then it is still the opening's (deviation 225: nothing waits is no block)
+    # and then it is still the opening's (nothing waits is no block)
     d = detectors(supply_blocked_s=8.0, opening_cap=14, opening_block_s=12.0)
     no_larva = [at(t, 0, 14, None) for t in range(18, 22)]
     no_larva += [at(t, 0, 14, "LARVA") for t in range(22, 32)]  # 9 s
@@ -246,9 +245,8 @@ def test_a_reminder_the_player_waited_for_that_never_came() -> None:
 
 
 def test_a_reminder_said_before_the_players_own_due_time_counts() -> None:
-    """The sloppy run's 5:46 mark (2026-11-24): the command center idle from 326.5 s, the
-    coach's "补农民" at 330.0 (after 3 s idle), the player's own due time 331.5 (5 s idle):
-    the line answered it."""
+    """A sloppy run's 5:46 mark: the command center idle from 326.5 s, the coach's "补农民" at 330.0
+    (after 3 s idle), the player's own due time 331.5 (5 s idle): the line answered it."""
     d = detectors(reminder_wait_s=15.0)
     need = (326.5, 331.5)
     obs = [Observation(t=330.0, said=["worker_idle"], expected={"worker_idle": need})]
@@ -280,9 +278,9 @@ def test_a_unit_ordered_again_and_again_that_never_comes_is_left_alone() -> None
 
 
 def test_a_need_gone_for_a_moment_is_the_same_need() -> None:
-    """The sloppy run's 5:51 mark (2026-11-24): the worker target flickered as the player
-    trained one; the need restarted, so the coach's lines earlier in its streak did not
-    count. Gone less than NEED_GRACE_S: the same need, from when it began."""
+    """A sloppy run's 5:51 mark: the worker target flickered as the player trained one; the need
+    restarted, so the coach's lines earlier in its streak did not count. Gone less than
+    NEED_GRACE_S: the same need, from when it began."""
     from scenarios.sim_tally import NEED_GRACE_S, Needs
 
     needs = Needs()
@@ -296,9 +294,9 @@ def test_a_need_gone_for_a_moment_is_the_same_need() -> None:
 
 
 def test_a_reminder_held_back_by_the_coach_is_due_when_the_coach_may_speak() -> None:
-    """Round 3 (2026-11-25, deviation 172): worker_idle held back by the coach's per-minute
-    cap. The line is due once the coach may speak, and the latest such time in the need is
-    kept: a slot freeing a moment before the coach takes it is not a missed line."""
+    """worker_idle held back by the coach's per-minute cap. The line is due once the coach may
+    speak, and the latest such time in the need is kept: a slot freeing a moment before the coach
+    takes it is not a missed line."""
     from scenarios.sim_tally import Needs
 
     needs = Needs()  # `allowed`: when the coach may speak (Coach.next_allowed)
@@ -312,7 +310,7 @@ def test_a_reminder_held_back_by_the_coach_is_due_when_the_coach_may_speak() -> 
 
 
 def test_player_stalled_marks_flat_supply_with_money_banked() -> None:
-    """2026-11-25: sim-p-sentryblink passed strict for days on 12 workers and 5295 minerals."""
+    """sim-p-sentryblink had passed strict for days on 12 workers and 5295 minerals."""
     d = detectors()
     flat = [Observation(t=t, minerals=500, supply_used=12.0) for t in range(0, 100, 5)]
     assert run(d, flat) == [("player_stalled", "supply 12 for 90 s with 500 banked")]
@@ -387,9 +385,9 @@ def test_remind_mode_does_the_job_when_no_line_comes() -> None:
 
 
 def test_a_heard_worker_line_is_done_as_said() -> None:
-    """Deviation 200 (r3-terran-3rax, 2026-12-01): the coach says "补农民" with auto_worker's
-    target (the natural being built counts); the player trains one though its own 16 + 3 says
-    it has enough. Without the line (off, or remind's fallback) its own target decides."""
+    """A Terran 3rax simtest: the coach says "补农民" with auto_worker's target (the natural being
+    built counts); the player trains one though its own 16 + 3 says it has enough. Without the line
+    (off, or remind's fallback) its own target decides."""
     import asyncio
     from types import SimpleNamespace
 
@@ -453,8 +451,8 @@ def zerg_told(
 
 
 def test_a_zerg_player_told_to_drone_fills_the_gap_at_once() -> None:
-    """2026-12-01, r3-zerg-zvtbane: one drone a "补农民", 30 drones at 5:00 of 32. Short 3,
-    3 larva, the money: 3 drones, one larva and one order each, highest tag first."""
+    """A Zerg zvtbane simtest: one drone a "补农民", 30 drones at 5:00 of 32. Short 3, 3 larva, the
+    money: 3 drones, one larva and one order each, highest tag first."""
     done, orders, player = zerg_told(short=3, larva=3, minerals=200)
     assert done and orders == [[102], [101], [100]]
     assert player.results.duties == {"auto_worker": 1}
@@ -490,7 +488,7 @@ def test_a_zerg_player_told_to_drone_with_none_short_makes_none() -> None:
 
 
 def test_a_nexus_needs_no_power_to_train() -> None:
-    """SC2 says is_powered False for a nexus; the player waited on it forever (2026-11-25)."""
+    """SC2 says is_powered False for a nexus; the player waited on it forever."""
     from types import SimpleNamespace
 
     from sc2.ids.unit_typeid import UnitTypeId
@@ -541,8 +539,8 @@ def test_a_supply_block_is_marked_only_when_supply_is_the_copilots_job() -> None
 
 
 def test_a_block_soon_after_the_player_took_the_held_money_is_the_players() -> None:
-    """The nightly of 2026-12-01 (r3-protoss-blinkcolossus, sloppy): the pylon's money went on
-    a probe at 0:09 (spend_held), the copilot saved again, the 8 s block at 15 cap was marked."""
+    """A nightly run (Protoss blinkcolossus, sloppy): the pylon's money went on a probe at 0:09
+    (spend_held), the copilot saved again, the 8 s block at 15 cap was marked."""
     took = [
         Observation(t=t, supply_left=0, supply_cap=15, supply_auto=True, took_held_at=9.0)
         for t in range(21, 36)
@@ -576,7 +574,7 @@ def test_the_benchmark_scales_with_the_profile_but_a_stall_still_fails() -> None
     assert profiles["sloppy"].benchmark_factor == 0.85
 
 
-# ---------------------------------------------------------------- spending (2026-11-25)
+# ---------------------------------------------------------------- spending
 
 
 def test_more_production_has_a_cap_per_base(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -659,7 +657,7 @@ def test_the_zerg_worker_line_is_expected_only_with_an_idle_larva_and_money(
     assert expects(larva=1, minerals=200)
     assert not expects(larva=0, minerals=200)  # the hatchery alone makes no drones
     assert not expects(larva=2, minerals=20)  # no money for a drone: the coach is quiet too
-    # deviation 200: short by auto_worker's own target and count, as the coach says it (the
+    # short by auto_worker's own target and count, as the coach says it (the
     # workers inside gas buildings count; the player's 10 of 16 does not decide)
     assert not expects(larva=1, minerals=200, copilot_has=12)
     assert expects(larva=1, minerals=200, copilot_has=11)
@@ -720,8 +718,8 @@ def transfer_player(profile: str, idle_worker: str = "off") -> tuple[Any, Any, F
 
 
 def test_the_player_rallies_feeds_a_new_base_and_balances_while_idle_worker_is_off() -> None:
-    """2026-11-25, the value suite's off arm: 28 mining at the main, 3 at the natural. The
-    copilot's idle_worker balances the bases; with it off the player does it, by hand."""
+    """The value suite's off arm: 28 mining at the main, 3 at the natural. The copilot's idle_worker
+    balances the bases; with it off the player does it, by hand."""
     import asyncio
 
     player, bot, hands = transfer_player("careful")
@@ -789,7 +787,7 @@ def test_the_transfer_profiles_are_in_range() -> None:
 def test_the_tally_counts_the_copilots_jobs_the_same_on_and_off(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The value report's macro numbers (2026-11-25): seconds a job waited, whoever does it."""
+    """The value report's macro numbers: seconds a job waited, whoever does it."""
     from types import SimpleNamespace
 
     from scenarios import sim_tally, simtest
@@ -854,7 +852,7 @@ def test_the_tally_counts_the_copilots_jobs_the_same_on_and_off(
     worker.target = lambda snap: 14  # short of it: idle again
     player._tally(bot, obs(205.0))
     assert r.worker_idle_production_s == 17.0
-    worker._yield_at = 4590  # Z39: held back for the build's step: apart, not idle
+    worker._yield_at = 4590  # held back for the build's step (build_yield_s): apart, not idle
     player._tally(bot, obs(208.0))
     assert r.worker_idle_production_s == 17.0 and r.worker_held_s == 3.0
 
@@ -862,8 +860,8 @@ def test_the_tally_counts_the_copilots_jobs_the_same_on_and_off(
 def test_a_zerg_float_hatchery_stays_home_when_the_build_never_expands(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """2026-11-25: onebase (2v2 on a small map) took two new bases at 7:20 and 7:40 from the
-    money floating. As the Zerg coach says: no HATCHERY step, "家里补个孵化场"."""
+    """onebase (2v2 on a small map) took two new bases at 7:20 and 7:40 from the money floating. As
+    the Zerg coach says: no HATCHERY step, "家里补个孵化场"."""
     import asyncio
     from types import SimpleNamespace
 
@@ -917,9 +915,9 @@ def idle_coach() -> Any:
 
 
 def test_idle_production_needs_the_money_for_its_cheapest_unit() -> None:
-    """2026-11-26, the Zerg session: larva piling up with no money counted as idle production,
-    and the copilot's injects made more of it (238 vs 60 s a 10 minutes; with 500 banked,
-    21 vs 96). Idle now means: could make an army unit now."""
+    """Larva piling up with no money counted as idle production, and the copilot's injects made more
+    of it (238 vs 60 s a 10 minutes; with 500 banked, 21 vs 96). Idle now means: could make an army
+    unit now."""
     from types import SimpleNamespace
 
     from scenarios.sim_tally import can_make
@@ -980,8 +978,8 @@ def test_a_lair_is_not_auto_workers_idle_townhall(monkeypatch: pytest.MonkeyPatc
 
 
 def test_the_copilots_queens_and_done_steps_are_left_to_it() -> None:
-    """2026-11-26, the Zerg session: the player made its own queens as well, saving 350 with
-    the copilot's 175 held, and gave both queen steps up after 60 s."""
+    """The player made its own queens as well, saving 350 with the copilot's 175 held, and gave both
+    queen steps up after 60 s."""
     from types import SimpleNamespace
 
     from scenarios.simtest import SimPlayer

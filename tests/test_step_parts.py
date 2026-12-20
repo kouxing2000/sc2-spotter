@@ -1,6 +1,6 @@
-"""step_parts_ms: where on_step's time goes, each behavior's calls (and the bot's snapshot,
-overlay, awaited requests and scenario hook in a game), totals in the summary and each window's
-most in the `perf` events (2026-11-26: sim-t-tvz211 at the 3-minute limit; rule 5)."""
+"""step_parts_ms: where on_step's time goes, each behavior's calls (and the bot's snapshot, overlay,
+awaited requests and scenario hook in a game), totals in the summary and each window's most in the
+`perf` events (sim-t-tvz211 once ran into the wall limit)."""
 
 from __future__ import annotations
 

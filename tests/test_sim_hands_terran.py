@@ -1,8 +1,8 @@
-"""The simulated player's hands on Terran builds (scenarios/sim_races.py): the add-on swap a
-build asks for (tvtstd; 2026-12-04 the swap steps by their words, hellbanshee's factory onto the
-barracks reactor), the tech lab a step's stim or tank needs, placement that keeps every
-production building's add-on spot free, and requirements met by what a building turns into
-(minedrop's Engineering Bay with both command centers orbital). 2026-11-27, the Terran session."""
+"""The simulated player's hands on Terran builds (scenarios/sim_races.py): the add-on swap a build
+asks for (tvtstd; the swap steps by their words, hellbanshee's factory onto the barracks reactor),
+the tech lab a step's stim or tank needs, placement that keeps every production building's add-on
+spot free, and requirements met by what a building turns into (minedrop's Engineering Bay with both
+command centers orbital)."""
 
 from __future__ import annotations
 
@@ -160,8 +160,8 @@ def test_a_bare_barracks_gets_the_tech_lab_and_a_busy_one_is_waited_for() -> Non
 
 
 def test_an_add_on_order_that_never_shows_is_sent_again_not_counted() -> None:
-    """minedrop 2026-11-27: the Factory Tech Lab step was done at the order; the factory
-    trained a widow mine instead and never had a tech lab."""
+    """minedrop: the Factory Tech Lab step was done at the order; the factory trained a widow mine
+    instead and never had a tech lab."""
     factory = unit(5, UnitTypeId.FACTORY, at=(50.5, 30.5))
     hands, bot, sent = hands_for(factory)
     assert not asyncio.run(hands.addon(UnitTypeId.FACTORYTECHLAB))
@@ -194,8 +194,8 @@ def test_an_orbital_is_a_command_center_and_a_lowered_depot_a_depot() -> None:
 
 
 def test_production_leaves_the_steps_gas_while_it_saves() -> None:
-    """minedrop 2026-11-27: combat shield (100/100) given up "not affordable" after 60 s of
-    marauders, medivacs and mines taking the gas; the player kept only the step's minerals."""
+    """minedrop: combat shield (100/100) given up "not affordable" after 60 s of marauders, medivacs
+    and mines taking the gas; the player kept only the step's minerals."""
     from collections import defaultdict
 
     from scenarios.sim_profile import load_simtest
@@ -251,9 +251,9 @@ def swaps(key: str) -> list[tuple[str, str | None]]:
 
 
 def test_the_swap_steps_and_whose_add_on_each_takes_come_from_the_build() -> None:
-    """2026-12-04: hellbanshee's "Swap Factory to Reactor" built the factory a reactor of its
-    own. tvt211's starport takes the factory reactor "给星港用" (the barracks has one too);
-    tvtmech's the barracks tech lab "给星港用" (a factory tech lab ordered after it)."""
+    """hellbanshee's "Swap Factory to Reactor" built the factory a reactor of its own. tvt211's
+    starport takes the factory reactor "给星港用" (the barracks has one too); tvtmech's the barracks
+    tech lab "给星港用" (a factory tech lab ordered after it)."""
     hellbanshee = [("FACTORYREACTOR", "BARRACKS"), ("STARPORTTECHLAB", "BARRACKS")]
     assert swaps("hellbanshee") == hellbanshee
     assert swaps("tvz211") == swaps("libpractice") == [("FACTORYREACTOR", "BARRACKS")]
@@ -325,8 +325,8 @@ def test_a_swap_takes_only_the_add_on_the_build_meant_else_builds_one() -> None:
 
 
 def test_a_swap_waits_for_the_add_on_it_takes_while_that_is_built() -> None:
-    """tvpstd 2026-12-04: "Swap Starport to Tech Lab" at 3:55, the factory's tech lab "给星港用"
-    ordered at 3:41 still building; the starport built a tech lab of its own."""
+    """tvpstd: "Swap Starport to Tech Lab" at 3:55, the factory's tech lab "给星港用" ordered at
+    3:41 still building; the starport built a tech lab of its own."""
     building = (AbilityId.BUILD_TECHLAB_FACTORY.value,)
     factory = unit(2, UnitTypeId.FACTORY, orders=building, at=(40.5, 36.5))
     starport = unit(3, UnitTypeId.STARPORT, at=(40.5, 42.5))
@@ -347,8 +347,8 @@ def test_a_swap_waits_for_the_add_on_it_takes_while_that_is_built() -> None:
 
 
 def test_no_swap_for_a_tech_lab_while_a_bare_barracks_is_being_built() -> None:
-    """tvpstd 2026-12-04, 4:47: "Barracks Tech Lab" with the barracks on its reactor and two
-    more going up; the barracks took the starport's tech lab and left it the reactor."""
+    """tvpstd, 4:47: "Barracks Tech Lab" with the barracks on its reactor and two more going up; the
+    barracks took the starport's tech lab and left it the reactor."""
     barracks, starport, reactor, techlab = tvtstd_at_the_swap()
     new = unit(3, UnitTypeId.BARRACKS, at=(40.5, 24.5))
     new.is_ready = False
@@ -364,8 +364,8 @@ def test_no_swap_for_a_tech_lab_while_a_bare_barracks_is_being_built() -> None:
 
 
 def test_stim_with_no_barracks_tech_lab_puts_one_on_a_bare_barracks_first() -> None:
-    """hellbanshee 2026-12-01: "6:45 STIMPACK (no researcher free)", the starport had taken
-    the barracks' tech lab ("兵营挂科技" then "研究兴奋剂")."""
+    """hellbanshee: "6:45 STIMPACK (no researcher free)", the starport had taken the barracks' tech
+    lab ("兵营挂科技" then "研究兴奋剂")."""
     from sc2.ids.upgrade_id import UpgradeId
 
     barracks = unit(1, UnitTypeId.BARRACKS, at=(40.5, 30.5))
@@ -439,8 +439,8 @@ def placement_game(find: tuple[float, float]) -> tuple[Hands, Any, list[Any]]:
 
 
 def test_a_building_is_not_placed_on_a_barracks_add_on_spot() -> None:
-    """libpractice 2026-12-04: add-on orders after the 3rd barracks and the engineering bay
-    were placed never came."""
+    """libpractice: add-on orders after the 3rd barracks and the engineering bay were placed never
+    came."""
     from scenarios.sim_races import Keep, overlaps
 
     hands, _, asked = placement_game((43.5, 30.5))  # on the add-on spot

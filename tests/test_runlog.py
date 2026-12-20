@@ -1,6 +1,6 @@
-"""copilot.log (copilot/telemetry/runlog.py; Steven, 2026-11-24: "good logging for future
-improve opportunity and debug troubleshoot"): the console's lines, loguru's, tracebacks, kept
-before the run folder exists, UTF-8, the game time on each line; a crash before any game. No SC2.
+"""copilot.log (copilot/telemetry/runlog.py: logs to find what to improve and to debug with): the
+console's lines, loguru's, tracebacks, kept before the run folder exists, UTF-8, the game time on
+each line; a crash before any game. No SC2.
 """
 
 from __future__ import annotations

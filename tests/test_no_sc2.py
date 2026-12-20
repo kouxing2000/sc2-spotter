@@ -3,10 +3,10 @@
 Two layers (tests/conftest.py):
   1. SC2_COPILOT_NO_SC2=1 for the whole session, inherited by child processes: the runner, the
      spike harness and `copilot suite` refuse before any run folder, game slot or SC2
-     (copilot/no_sc2.py; 2026-11-25: a GUI test spawned a real `copilot play`, a realtime game
-     nobody played, holding both game slots).
-  2. In this process, burnysc2's run_game and SC2Process fail the test at once (2026-11-23: a
-     stale test launched a real game and, with the lock redirected, bypassed the machine-wide
+     (copilot/no_sc2.py; a GUI test once spawned a real `copilot play`, a realtime game nobody
+     played, holding both game slots).
+  2. In this process, burnysc2's run_game and SC2Process fail the test at once (a stale test
+     once launched a real game and, with the lock redirected, bypassed the machine-wide
      lock); `pytest.fail` is not an Exception, so the runner's `except Exception` cannot
      swallow it."""
 
@@ -30,7 +30,7 @@ FAILED = pytest.fail.Exception  # not an Exception: `except Exception` cannot sw
 def no_preflight(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Get as far as starting SC2: the map check passes, run folders go to tmp. burnysc2's map
     lookup is faked too: it reads the SC2 install (SC2PATH) and exits without one, as on CI
-    (2026-11-30, .github/workflows/ci.yml), before the guard this file tests is reached."""
+    (.github/workflows/ci.yml), before the guard this file tests is reached."""
     import sc2.maps
 
     from copilot import runner
@@ -133,7 +133,7 @@ def test_burnysc2_itself_cannot_start_sc2() -> None:
 
 @pytest.mark.slow
 def test_a_copilot_play_a_test_spawns_refuses_without_sc2() -> None:
-    """The 2026-11-25 case: a child `copilot play` (a person's game: no wall-clock limit)
+    """The GUI test's case: a child `copilot play` (a person's game: no wall-clock limit)
     started from a test. It inherits the variable and exits before SC2, a run folder or a game
     slot. On a machine without SC2 the preflight stops it first (exit 3 too)."""
     runs = REPO_ROOT / "runs"

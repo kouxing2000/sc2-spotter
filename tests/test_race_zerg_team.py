@@ -1,5 +1,4 @@
-"""Zerg in a team game (Steven, 2026-11-25: "can we support 2 V2 OR 3 V3 , OR 4V 4", "start 2 v2
-is fine"; copilot/teams.py, docs/races/zerg.md Z33), with a fake two-enemy layout:
+"""Zerg in a team game (copilot/teams.py), with a fake two-enemy layout:
 
   you (50, 50), the enemies' starts (150, 50) and (50, 150), the ally's (130, 130) with its
   hatchery there, and a base the ally took near you (40, 80).
@@ -149,8 +148,8 @@ def test_an_allys_building_is_kept_off_like_yours() -> None:
 
 
 def test_the_coachs_free_base_is_not_the_allys_nor_nearer_an_enemy() -> None:
-    """From the snapshot's bases (copilot.teams.free_bases_in; the coach read them itself
-    before the code audit, 2026-11-26)."""
+    """From the snapshot's bases (copilot.teams.free_bases_in; the coach used to read them
+    itself)."""
     c = ZergCoach(CFG.coach, MSG, ZERG, SETTINGS, facts=FACTS)
 
     def on_map(allies: list[UnitView] | None = None, enemies: tuple[Point, ...] = (E1,)) -> Any:

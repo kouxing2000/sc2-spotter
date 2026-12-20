@@ -1,7 +1,6 @@
-"""Tell you first, then do it (Steven, 2026-11-24; docs/races/zerg.md, Z22): TellFirst
-(copilot/coach/tell.py) on its own, and auto_queens with the Zerg coach in the fake game
-played as Zerg: the line once, your turn with the money there, then the copilot; a queen order
-the game refused for money; the queen's price from the game data.
+"""Tell you first, then do it: TellFirst (copilot/coach/tell.py) on its own, and auto_queens with
+the Zerg coach in the fake game played as Zerg: the line once, your turn with the money there, then
+the copilot; a queen order the game refused for money; the queen's price from the game data.
 
 The fake game's pipeline gives the coach auto_queens' TellFirst, as the game's does.
 """
@@ -182,7 +181,7 @@ def test_cannot_pay_tells_you_first_then_trains_after_your_turn() -> None:
 
 
 def test_your_turn_keeps_the_money_from_the_drones() -> None:
-    """A creep queen is not saved for (Z3): before the money the drones go; in your turn with
+    """A creep queen is not saved for: before the money the drones go; in your turn with
     the money there, they wait for you."""
     larva = [unit(t, "LARVA", (50.0 + 0.1 * i, 48.0)) for i, t in enumerate((10, 11, 12))]
     mining = (unit(100 + i, "DRONE", (46.0, 50.0)) for i in range(12))
@@ -208,7 +207,7 @@ def test_a_queen_you_start_in_your_turn_ends_it() -> None:
 
 
 def test_an_order_refused_for_money_tells_you_first() -> None:
-    """zerg_build on try-all 2026-11-24: NotEnoughMinerals for a queen (you spent the money in
+    """zerg_build: NotEnoughMinerals for a queen (you spent the money in
     the same step). Not counted as coming; the line; your turn; then the copilot."""
     game, queens = tell_game(minerals=500)
     assert trained(game.tick()[1]) == [1]  # the money is there: no occasion, it trains

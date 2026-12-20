@@ -134,7 +134,7 @@ def test_ui_actions_go_out_at_flush_as_one_request() -> None:
 
 
 def test_a_refused_ui_request_is_counted_and_reported() -> None:
-    """Without the feature layer SC2 answers every UI action with Error (deviation 66)."""
+    """Without the feature layer SC2 answers every UI action with Error."""
     bot = FakeBot(results=(error_pb2.Success, error_pb2.Error))
     sink = sink_for(bot)
     sink.send_ui([GroupAction("set", 1), GroupAction("recall", 1)])

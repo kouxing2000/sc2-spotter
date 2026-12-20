@@ -1,8 +1,7 @@
-"""Research and units made at a building (Steven, 2026-11-24: "关于某些战术, 比如闪烁追猎要升闪烁,
-我们现在的提示里会不会包含'先造哪个建筑, 造完之后再升级闪烁技能'的内容? 同时, 会不会也有快捷键
-提示?"; deviation 164): while the building is still being built the coach says to do it once
-the building is done, not "next" and not "behind"; when it is done, once, "...好了, 升闪烁";
-the keys on screen and in chat name the building. No SC2: snapshots by hand."""
+"""Research and units made at a building: while the building is still being built the coach
+says to do it once the building is done, not "next" and not "behind"; when it is done, once,
+"...好了, 升闪烁"; the keys on screen and in chat name the building. No SC2: snapshots by
+hand."""
 
 from __future__ import annotations
 
@@ -143,8 +142,8 @@ def test_a_building_a_worker_makes_keeps_its_keys(tmp_path: Path) -> None:
 
 
 def test_no_done_line_when_you_started_it_as_the_building_finished(tmp_path: Path) -> None:
-    """The scenario's race (try-all, 2026-11-24): you research blink the moment the council
-    is done. The step is done, nothing to tell: no "好了" line, and forge's next comes."""
+    """The scenario's race (try-all): you research blink the moment the council is done. The
+    step is done, nothing to tell: no "好了" line, and forge's next comes."""
     blink = AbilityId.RESEARCH_BLINK.value
     build = write_build(
         tmp_path,
@@ -163,8 +162,8 @@ def test_no_done_line_when_you_started_it_as_the_building_finished(tmp_path: Pat
 def test_a_build_line_knows_its_steps_and_is_no_longer_true_once_started(
     tmp_path: Path,
 ) -> None:
-    """simtest 2026-11-24 (deviation 166): the voice asks Coach.still_true before a waiting
-    build line starts. Started (or done) since: dropped; the "好了" line too."""
+    """Found by a simtest: the voice asks Coach.still_true before a waiting build line starts.
+    Started (or done) since: dropped; the "好了" line too."""
     blink = AbilityId.RESEARCH_BLINK.value
     build = write_build(
         tmp_path,
@@ -188,9 +187,9 @@ def test_a_build_line_knows_its_steps_and_is_no_longer_true_once_started(
 
 
 def test_a_line_for_a_run_of_one_item_records_exactly_its_steps(tmp_path: Path) -> None:
-    """Round 1 (2026-11-24, deviation 169): "next: two gateways" is the build's third and fourth
-    gateway. The rig matched its words and found the first gateway (done long before), so it
-    called the line stale. The coach now records which steps each build line is about."""
+    """From a simtest: "next: two gateways" is the build's third and fourth gateway. The rig
+    matched its words and found the first gateway (done long before), so it called the line
+    stale. The coach now records which steps each build line is about."""
     build = write_build(
         tmp_path,
         "protoss",
@@ -208,9 +207,9 @@ def test_a_line_for_a_run_of_one_item_records_exactly_its_steps(tmp_path: Path) 
 
 
 def test_minerals_piling_up_while_behind_say_what_to_spend_on(tmp_path: Path) -> None:
-    """Round 2 (2026-11-25, deviation 171): a Zerg game sat 6 minutes on a pool it never
-    built; build_behind said it once (Steven: "两次就够了"), then only "晶矿多了, 花钱". The
-    bank line now names the behind step and its keys, while it can be done."""
+    """A Zerg game sat 6 minutes on a pool it never built; build_behind said it once, then
+    only "晶矿多了, 花钱". The bank line now names the behind step and its keys, while it can
+    be done."""
     from dataclasses import replace
 
     from fakes import coach_snap as snap

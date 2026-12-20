@@ -1,7 +1,6 @@
-"""The coach after the opening (Steven, 2026-11-27, after a PvZ game: "我怎么感觉他的后期提示
-就不明显啊? 我为什么感觉他总是不让我去多补点兵营? 他没有说让我补到6个兵营啊 我的钱花不光, 他也
-不知道怎么让我去花掉它, 他对我的兵种攻防也不管 文献馆也没让我造啊"). Every race (docs/agents.md:
-"能三个种族都用的, 就三个种族都用"):
+"""The coach after the opening, which used to say little there: no more production buildings, no
+use for banked money, no upgrades, no tech building the army needs. Every race (shared where it
+applies, CONTRIBUTING.md):
 
 - a step left behind is skipped ("先跳过星门") and the build goes on (copilot/coach/rules_skip.py)
 - banked minerals get a use: a building the army needs, an upgrade building, expand
@@ -192,7 +191,7 @@ def test_a_step_behind_a_minute_is_skipped_with_what_needs_it(race: str, tmp_pat
     assert coach.tracker is not None and set(coach.tracker.skipped) == {0, 1}
     assert coach.next_line is not None and coach.next_line.startswith("Next: ")
     # done later, it counts as done; never the next step again. The unit that went with it is
-    # in the build again (deviation 207): its building is there now
+    # in the build again: its building is there now
     lines(coach, base(r, building(9, r.hall), building(10, r.prod)), 81.0, minerals=400)
     assert 0 in coach.tracker.done and 0 not in coach.tracker.skipped
     assert coach.status is not None and coach.status.current is not None
@@ -203,8 +202,8 @@ def test_a_step_behind_a_minute_is_skipped_with_what_needs_it(race: str, tmp_pat
 
 @pytest.mark.parametrize("race", RACES)
 def test_without_dependents_back_what_went_with_it_stays_skipped(race: str, tmp_path: Path) -> None:
-    """build_skip.dependents_back false: as before deviation 207, the unit stays skipped once
-    its building is done; the step after it is next."""
+    """build_skip.dependents_back false: the unit stays skipped once its building is done; the
+    step after it is next."""
     r = R[race]
     facts = GameFacts(costs={r.prod: (150, 0), r.other: (125, 0)})
     changes = {"build_skip": {"dependents_back": False}}
@@ -217,10 +216,10 @@ def test_without_dependents_back_what_went_with_it_stays_skipped(race: str, tmp_
 
 
 def test_the_3rax_game_brings_stim_and_combat_shield_back_with_the_tech_lab() -> None:
-    """runs/20261206-210858 (3rax, TvZ): the tech lab, due from 2:54, skipped at 4:06 with stim
-    and Combat Shield (made at it, none there); the player started it at 4:11. From the order
-    on, stim is the build's next step again ("下一步: 兴奋剂" once the lab is done), and Combat
-    Shield is in the build (it was never researched that game)."""
+    """A 3rax TvZ game: the tech lab, due from 2:54, skipped at 4:06 with stim and Combat Shield
+    (made at it, none there); the player started it at 4:11. From the order on, stim is the
+    build's next step again ("下一步: 兴奋剂" once the lab is done), and Combat Shield is in the
+    build (it was never researched that game)."""
     build = load_build("builds/terran/3rax.yaml")
     labs = {"BARRACKSTECHLAB": (50, 25), "STIMPACK": (100, 100), "SHIELDWALL": (100, 100)}
     coach = coach_for("terran", build, facts=GameFacts(costs=labs))
@@ -469,9 +468,9 @@ def test_the_game_s_generic_tech_lab_is_the_one_on_its_maker(
     unit_name: str, maker: str, tmp_path: Path
 ) -> None:
     """SC2's tech_requirement for a marauder or a raven is the generic TECHLAB, a type no unit
-    has: "晶矿多了: 造TECHLAB, 掠夺者要用" with a barracks tech lab there (Steven's game
-    runs/20261204-172623, 4 times; the 3rax simtest once bank_minerals spoke, deviation 205),
-    "先造TECHLAB, 渡鸦要用" in a simtest. It is the tech lab on its maker."""
+    has: "晶矿多了: 造TECHLAB, 掠夺者要用" with a barracks tech lab there (4 times in a game;
+    the 3rax simtest once bank_minerals spoke), "先造TECHLAB, 渡鸦要用" in a simtest. It is the
+    tech lab on its maker."""
     from copilot.coach.requirements import needs
 
     facts = GameFacts(requires={unit_name: "TECHLAB"}, attached={unit_name: True})
@@ -571,7 +570,7 @@ def test_all_busy_says_how_many_from_the_income(race: str, kind: str, tmp_path: 
 
 
 def test_the_build_s_number_without_an_income(tmp_path: Path) -> None:
-    """Six gateways in the build (Steven: "他没有说让我补到6个兵营啊"): "补到六个传送门"."""
+    """Six gateways in the build: "补到六个传送门"."""
     r = R["protoss"]
     steps = [(200, "FORGE", "锻炉")] + [(200, "GATEWAY", f"传送门{i}") for i in range(6)]
     coach = coach_for("protoss", build_file(tmp_path, "protoss", steps, {}))
@@ -625,7 +624,7 @@ def test_a_moment_idle_between_units_still_counts_as_busy(tmp_path: Path) -> Non
 
 
 # a production building the army mix uses, one it does not (tech), what the tech one would be
-# told to make, and the mix (deviation 205)
+# told to make, and the mix
 TECH_IDLE = {
     "terran": ("BARRACKS", "FACTORY", "HELLION", {"MARINE": 12, "MARAUDER": 3}),
     "protoss": ("GATEWAY", "ROBOTICSFACILITY", "IMMORTAL", {"ZEALOT": 10}),
@@ -666,8 +665,8 @@ def tech_idle_text(race: str) -> str:
 def test_a_tech_building_the_army_mix_does_not_use_is_not_watched(
     race: str, tmp_path: Path
 ) -> None:
-    """runs/20261206-210858 (3rax): the factory, there for the starport, idle from 7:30 to the
-    end: "工厂空闲: 造恶火" eight times, and nothing about the 800-2700 banked. With the mix's
+    """A 3rax game: the factory, there for the starport, idle from 7:30 to the end:
+    "工厂空闲: 造恶火" eight times, and nothing about the 800-2700 banked. With the mix's
     production all busy, it now says how many barracks to have; the factory is not named."""
     made = TECH_IDLE[race][0]
     said = tech_idle_lines(race, tmp_path, TECH_IDLE[race][3])
@@ -712,11 +711,10 @@ def test_a_bio_build_switched_to_mines_watches_the_factory() -> None:
 
 
 def test_every_base_full_by_the_copilot_s_target(tmp_path: Path) -> None:
-    """runs/20261206-210858: 36 SCVs on two bases from 6:10 to 11:18, auto_worker's target (the
-    main drying, gas workers taken off while gas piled up), so it trained none; the coach's
-    "every base full" was 16 a base + 3 a refinery (38-44), so "开分矿" never came with
-    1000-2000 banked. It reads auto_worker's target and count now (deviation 206), as
-    worker_idle does (deviation 200)."""
+    """A 3rax game: 36 SCVs on two bases from 6:10 to 11:18, auto_worker's target (the main
+    drying, gas workers taken off while gas piled up), so it trained none; the coach's "every
+    base full" was 16 a base + 3 a refinery (38-44), so "开分矿" never came with 1000-2000
+    banked. It reads auto_worker's target and count now, as worker_idle does."""
     r = R["terran"]
     build = build_file(tmp_path, "terran", [(200, r.supply, "补给")], {})
     expand = load_messages(race="terran").reminder("spend_expand")
@@ -730,9 +728,9 @@ def test_every_base_full_by_the_copilot_s_target(tmp_path: Path) -> None:
 
 
 def test_the_pvz_game_skips_the_stargate_with_the_void_ray_and_the_oracle() -> None:
-    """runs/20261127-180521 (chargearchon): no stargate by 2:40, the gateway, the forge and the
-    units after it made instead. A minute later the stargate is skipped, and with it the void
-    ray and the oracle (made at it); the third nexus is next (the sixth gateway comes up too)."""
+    """A chargearchon game: no stargate by 2:40, the gateway, the forge and the units after it
+    made instead. A minute later the stargate is skipped, and with it the void ray and the
+    oracle (made at it); the third nexus is next (the sixth gateway comes up too)."""
     build = load_build("builds/protoss/chargearchon.yaml")
     facts = GameFacts(costs={"STARGATE": (150, 150)})
     coach = coach_for("protoss", build, facts=facts)

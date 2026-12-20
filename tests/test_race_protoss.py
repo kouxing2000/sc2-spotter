@@ -1,4 +1,4 @@
-"""Protoss's own files (docs/races/protoss.md): copilot/races/protoss.py and protoss_*.py,
+"""Protoss's own files: copilot/races/protoss.py and protoss_*.py,
 config/races/protoss.yaml and protoss.zh.yaml, builds/protoss/. tests/test_races.py checks the
 shared contract by itself; this file checks the Protoss values, auto_chrono, the warp gate watch
 and the Protoss coach. Run: uv run pytest tests/test_race_protoss.py tests/test_races.py
@@ -157,7 +157,7 @@ def test_protoss_macro_behaviors_and_modes() -> None:
         "auto_deploy",  # shared: no Protoss unit in its table yet
         "auto_step",  # shared, off by default
     }
-    # the casts: copilot/micro/cast.py's CastBehavior (refactor batch 2, 2026-11-27)
+    # the casts: copilot/micro/cast.py's CastBehavior
     casts = {k for k, b in built.items() if isinstance(b, CastBehavior)}
     assert casts == {"auto_shield", "auto_feedback", "auto_beam", "auto_shade", "auto_prismatic"}
     assert "auto_repair" not in built  # probes cannot repair
@@ -206,8 +206,8 @@ def test_protoss_macro_behaviors_and_modes() -> None:
 def test_protoss_settings() -> None:
     """Rules, not the shipped values (test_races checks that the builds and lines exist)."""
     assert isinstance(SETTINGS, ProtossConfig)
-    # every opponent race, and 2v2's own (Steven 2026-11-25: no new base in a small 2v2); you
-    # alone against two or three: the late-game carriers (deviation 302)
+    # every opponent race, and 2v2's own (no new base in a small 2v2); you alone against two
+    # or three: the late-game carriers
     races = {"zerg", "terran", "protoss", "random"}
     assert set(SETTINGS.default_builds) == races | {"2v2", "1v2", "1v3", "2v3", "2v4"}
     assert SETTINGS.default_builds["1v3"] == SETTINGS.default_builds["1v2"] == "masscarrier"
@@ -226,7 +226,7 @@ def test_protoss_settings() -> None:
 def test_pylon_wording_and_chrono_voice() -> None:
     assert MSG.reminder("supply_soon") == "快卡人口了，造水晶塔"
     assert MSG.reminder("supply_blocked") == "卡人口！造水晶塔"
-    assert MSG.reminder("chrono_target") == "星空加速{building}：{item}"  # deviation 340
+    assert MSG.reminder("chrono_target") == "星空加速{building}：{item}"
     assert MSG.name("auto_chrono") == "星空加速" and MSG.name("auto_supply") == "自动水晶塔"
     assert MSG.unit_name("WARPGATE") == "折跃门"
     terran = load_messages(race="terran")  # the shared words stay for Terran
@@ -300,7 +300,7 @@ def test_chrono_keeps_energy_and_two_nexuses_boost_two_targets() -> None:
 
 
 def test_a_nexus_whose_probe_is_about_done_is_left_to_auto_worker() -> None:
-    """protoss_build 2026-11-23: a chrono lease just before the probe finished held the next
+    """protoss_build: a chrono lease just before the probe finished held the next
     probe back by the lease cooldown (1 s). The guard reads the raw order progress."""
     c = chrono()
     gate = building(300, "FORGE", 1)
@@ -374,7 +374,7 @@ def test_chrono_remind_once_per_cooldown() -> None:
     c = chrono()
     own = [nexus(orders=[OrderView(TRAIN_PROBE)])]
     assert c.remind(snapshot(own, loop=100)) == "chrono_target"
-    assert c.words == "星空加速星灵枢纽：探机"  # the building and what for (deviation 340)
+    assert c.words == "星空加速星灵枢纽：探机"  # the building and what for
     assert c.remind(snapshot(own, loop=120)) is None  # within remind_cooldown_s (20 s)
     later = 100 + seconds_to_loops(SETTINGS.auto_chrono.remind_cooldown_s)
     assert c.remind(snapshot(own, loop=later)) == "chrono_target"
@@ -409,8 +409,8 @@ def both(  # type: ignore[no-untyped-def]
 
 
 def test_the_opening_pylon_gets_its_minerals_first() -> None:
-    """Steven: "supply block should be avoided as much as possible". From 13/15 the second
-    probe waits until the pylon is paid; at 12/15 the first probe still goes at once."""
+    """Supply blocks are avoided as much as possible: from 13/15 the second probe waits until the
+    pylon is paid; at 12/15 the first probe still goes at once."""
     supply, worker = supply_and_worker()
     assert supply.save_supply_left == 2
     both(supply, worker, 60, 12, 15, 100)  # the nexus starts idling
@@ -497,7 +497,7 @@ def test_chrono_remind_mode_speaks_and_off_is_silent() -> None:
     for _ in range(3):
         _, sent = game.tick()
         assert not [c for _, c in sent if c.ability_id == CHRONO]
-    assert ("星空加速星灵枢纽：探机", False) in game.speaker.lines  # deviation 340
+    assert ("星空加速星灵枢纽：探机", False) in game.speaker.lines
     game.chat = ["!chrono off"]
     game.tick()
     before = len(game.speaker.lines)
@@ -554,7 +554,7 @@ def warping(tag: int, name: str, progress: float = 0.1) -> SimpleNamespace:
 
 
 def test_the_warp_tracker_counts_warp_ins_against_the_gates() -> None:
-    """SC2 5.0.17 shows no warp gate cooldown (probe 2026-11-23, P2): count the warp-ins."""
+    """SC2 5.0.17 shows no warp gate cooldown: count the warp-ins."""
     warps = WarpTracker(DEFAULT_COOLDOWNS)
     zealot = seconds_to_loops(20.0)
     warps.observe(100, [2, 1], [])
@@ -671,7 +671,7 @@ def test_the_coach_supply_lines_say_pylon() -> None:
     assert make_coach().step(blocked, "auto", "auto") == []  # auto_supply's on auto
 
 
-# ---------------------------------------------------------------- power (P9)
+# ---------------------------------------------------------------- power
 
 
 def test_buildings_without_power_are_read_from_the_bot() -> None:
@@ -718,7 +718,7 @@ def test_the_coach_does_not_call_an_unpowered_gateway_idle() -> None:
     assert line.text == idle_line("GATEWAY", "ZEALOT")
 
 
-# ------------------------------------------------------------ one warp-gate count (2026-11-27)
+# ---------------------------------------------------------------- one warp-gate count
 
 
 def test_a_warp_gate_is_busy_while_it_cools_down() -> None:

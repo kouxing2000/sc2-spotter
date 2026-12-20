@@ -1,8 +1,8 @@
-"""Shared behaviors with the races their other tests did not use (docs/agents.md: what can serve
-all three races is tested for each, Steven 2026-11-26; the audit in docs/progress.md): unseen_fire,
-low_hp_retreat and effect_dodge with Protoss and Zerg units, kite with Zerg's, auto_cancel and
-auto_gas's plan for Protoss, the coach's bank_minerals for Protoss and Zerg and gas_wait for
-Protoss. No SC2: units by hand with game-data numbers."""
+"""Shared behaviors with the races their other tests did not use (CONTRIBUTING.md: what can serve
+all three races is tested for each): unseen_fire, low_hp_retreat and effect_dodge with Protoss
+and Zerg units, kite with Zerg's, auto_cancel and auto_gas's plan for Protoss, the coach's
+bank_minerals for Protoss and Zerg and gas_wait for Protoss. No SC2: units by hand with game-data
+numbers."""
 
 from __future__ import annotations
 
@@ -109,7 +109,7 @@ def test_low_hp_retreat_takes_a_hurt_stalker_and_a_hurt_roach() -> None:
 
 
 def test_a_stalker_with_full_shields_is_not_low() -> None:
-    """Its shields count (deviation 191): 30% hull + 80 shields is 104 left, 1.3 of its hull's
+    """Its shields count: 30% hull + 80 shields is 104 left, 1.3 of its hull's
     80, not below 0.35; with 3 shields left (27, 0.34) it is."""
     me = stalker(1, (50.0, 50.0), hp=0.3, shield=80.0)
     assert RETREAT.find_triggers(snapshot([me], [ling(900, (57.0, 50.0))])) == []

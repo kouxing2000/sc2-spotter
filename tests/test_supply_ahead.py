@@ -1,6 +1,6 @@
-"""auto_supply in the simtest's Terran block (2026-11-24, deviation 169): a dropped depot order
-frees the builder after ORDER_SETTLE_S, and the rate looks at what the production buildings
-take, not only the supply seen rising."""
+"""auto_supply in the simtest's Terran block: a dropped depot order frees the builder after
+ORDER_SETTLE_S, and the rate looks at what the production buildings take, not only the supply seen
+rising."""
 
 from __future__ import annotations
 
@@ -83,8 +83,8 @@ def test_auto_supply_looks_ahead_at_the_production(tmp_path: Path) -> None:
 
 
 def test_a_cap_dropping_back_after_losses_is_not_the_opening() -> None:
-    """Round 2 (2026-11-25, deviation 171): pylons killed, 36/46 -> 29/23, and auto_supply,
-    calling a cap below late_from_cap the opening, built one at a time with 5000 banked."""
+    """Pylons killed, 36/46 -> 29/23, and auto_supply, calling a cap below late_from_cap the
+    opening, built one at a time with 5000 banked."""
     s = AutoSupply(CFG.macro.auto_supply, TERRAN)
     own = [cc(), scv(1, gathering=True), scv(2, (40.0, 40.0), gathering=True)]
     assert s.opening(supply_snap(left=2, cap=15, own=own))  # a new game: the opening
@@ -108,9 +108,9 @@ def test_supply_lost_below_used_orders_the_deficit_at_once() -> None:
 
 
 def test_remind_modes_supply_soon_comes_in_time_at_the_rate(tmp_path: Path) -> None:
-    """Round 2 (2026-11-25, deviation 171): with supply on remind, "快卡人口了" came at 6 left
-    while supply rose 0.4 a second; the player's depot was too late, blocked 8 s. The coach's
-    threshold is now auto_supply's look ahead after the opening."""
+    """With supply on remind, "快卡人口了" came at 6 left while supply rose 0.4 a second; the
+    player's depot was too late, blocked 8 s. The coach's threshold is now auto_supply's look ahead
+    after the opening."""
     from fakes import snapshot
 
     build = write_build(tmp_path, "terran", "  - { time: '9:00', item: MARINE, say: x }\n")
@@ -125,9 +125,9 @@ def test_remind_modes_supply_soon_comes_in_time_at_the_rate(tmp_path: Path) -> N
 
 
 def test_idle_production_with_money_banked_is_supply_about_to_go(tmp_path: Path) -> None:
-    """Round 3 (2026-11-25, deviation 172): 79/93 with 320 minerals and the barracks idle;
-    80 -> 86 in 5 s when the money came. The look ahead adds what idle production could start
-    now with the bank: its cheapest unit per free slot, cheapest first, while the money lasts."""
+    """79/93 with 320 minerals and the barracks idle; 80 -> 86 in 5 s when the money came. The look
+    ahead adds what idle production could start now with the bank: its cheapest unit per free slot,
+    cheapest first, while the money lasts."""
     facts = GameFacts(
         creation={"MARINE": MARINE, "SIEGETANK": TANK},
         supply={"MARINE": 1.0, "SIEGETANK": 3.0, "MARAUDER": 2.0, "HELLION": 2.0},
@@ -156,12 +156,12 @@ def test_idle_production_with_money_banked_is_supply_about_to_go(tmp_path: Path)
     assert s.ahead(rich) == 16  # + the 4 the idle production could start: 14 left is needed
     assert s.needed(rich)
     s.burst = None
-    assert s.ahead(rich) == 12 and not s.needed(rich)  # the rate alone: not yet (round 3)
+    assert s.ahead(rich) == 12 and not s.needed(rich)  # the rate alone: not yet
 
 
 def test_the_coach_says_when_a_capped_line_may_come_again(tmp_path: Path) -> None:
-    """Round 3 (2026-11-25, deviation 172): worker_idle was held back by Steven's per-minute
-    cap (6 capped lines in 60 s): not wrongly quiet. The rig asks the coach when it may speak."""
+    """worker_idle was held back by the coach's per-minute cap (6 capped lines in 60 s): not wrongly
+    quiet. The rig asks the coach when it may speak."""
     build = write_build(tmp_path, "terran", "  - { time: '9:00', item: MARINE, say: x }\n")
     coach = coach_for("terran", build)
     assert coach.next_allowed("worker_idle", 100.0) == float("-inf")  # never said: free

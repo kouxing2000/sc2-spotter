@@ -1,7 +1,7 @@
-"""Old replays and map copies out of runs/ as each game starts (deviation 360; Steven,
-2026-12-17: "第二天就可以删掉", "留最近 5 个回放以及对应的地图"), and old test runs whole (deviation
-361; "Yes, 7 days"): copilot/telemetry/prune.py, the runner's call before SC2 starts, `copilot
-runs prune [--dry-run]` and the `runs` config."""
+"""Old replays and map copies out of runs/ as each game starts (a test's after a day; the last 5
+replays of your games and their maps kept), and old test runs whole (after 7 days):
+copilot/telemetry/prune.py, the runner's call before SC2 starts, `copilot runs prune [--dry-run]`
+and the `runs` config."""
 
 from __future__ import annotations
 
@@ -437,9 +437,8 @@ def test_the_runs_config() -> None:
         with_overrides(config(), {"runs": {"test_replay_hours": 0.5}})
 
 
-# ---------------------------------------------------------------- test runs whole (deviation 361)
-# Steven, 2026-12-17: "why we keep so many runs"; "Yes, 7 days" to "Delete test runs older than
-# 7 days, keeping the ones the docs cite?"
+# ---------------------------------------------------------------- test runs whole
+# Test runs older than 7 days go whole, except the ones the docs cite.
 
 DAY9 = stamp(NOW - 9 * DAY)[:8]  # a day more than a week ago, whatever the time now
 OLD_RUN = f"{DAY9}-100000"  # a time on it

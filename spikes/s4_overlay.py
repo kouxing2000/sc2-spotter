@@ -1,10 +1,11 @@
 """S4 overlay: are debug spheres, world text and screen text visible in a realtime game?
 
 Draws for 60 s: a colored circle and a label over each SCV and the Command Center, and a
-status line in the top-left corner. Section 7 of the spec labels leased units "AI·躲" and
-shows "躲✓ 散✓ 撤✗ 闪✓", so the spike draws Chinese and check-mark text next to ASCII
-text to learn whether the game font renders them.
-Runs unattended; someone has to look at the window (docs/manual-test.md, S4).
+status line in the top-left corner. Labels like "AI·躲" on leased units and a status line
+like "躲✓ 散✓ 撤✗ 闪✓" were planned, so the spike draws Chinese and check-mark text next to
+ASCII text to learn whether the game font renders them.
+Runs unattended; someone has to look at the window (docs/manual-testing.md, After an SC2
+patch or on a new machine).
 """
 
 from __future__ import annotations

@@ -67,8 +67,8 @@ def test_summary_rates_durations_and_budget() -> None:
 
 
 def test_a_scout_he_takes_back_is_not_flagged() -> None:
-    """scout_run is ended by his own command (Steven 2026-12-07: "cancel is just give it a new
-    command"): a high take-back rate there is the way to use it, not a sign it gets in his way."""
+    """scout_run is ended by the player's own command (a new command cancels it): a high
+    take-back rate there is the way to use it, not a sign it gets in the player's way."""
     stats = RunStats()
     for behavior in ("scout_run", "effect_dodge"):
         for _ in range(2):

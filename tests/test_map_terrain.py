@@ -1,5 +1,5 @@
-"""Maps for you alone against several (copilot/map_terrain.py; Steven, 2026-12-15: a choke to
-hold, rocks in the way, or an island; deviation 315): measured on small maps drawn here."""
+"""Maps for you alone against several (copilot/map_terrain.py: a choke to hold, rocks in the
+way, or an island): measured on small maps drawn here."""
 
 from __future__ import annotations
 
@@ -160,7 +160,7 @@ def test_the_window_lists_the_maps_that_fit_first() -> None:
 
 
 def test_every_computer_across_has_its_own_verdict() -> None:
-    """Deviation 359: the launch pins our side on one side of the map and every enemy on the
+    """The launch pins our side on one side of the map and every enemy on the
     other (which side is ours drawn), so each side's starts are measured against the other's
     only (measure_across) and fit `far` when the nearest is at least rules.far_min by ground.
     It counts for a 1v2 (two across: any map of four start locations or more) and a 1v3 on six

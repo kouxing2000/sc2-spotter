@@ -1,8 +1,8 @@
-"""A gather whose target was a snapshot mineral (out of vision): SC2 gives the field a new tag
-once it is seen, so the echo names another target (Protoss session, 2026-11-23: three of
-idle_worker's balancing gathers read as human commands, released with the human cooldown,
-3 echoes missing). The ledger matches it by the target's position; idle_worker targets visible
-fields first and waits a step for a base whose fields are all still snapshots."""
+"""A gather whose target was a snapshot mineral (out of vision): SC2 gives the field a new tag once
+it is seen, so the echo names another target (in a Protoss game three of idle_worker's balancing
+gathers read as human commands, released with the human cooldown, 3 echoes missing). The ledger
+matches it by the target's position; idle_worker targets visible fields first and waits a step for a
+base whose fields are all still snapshots."""
 
 from __future__ import annotations
 

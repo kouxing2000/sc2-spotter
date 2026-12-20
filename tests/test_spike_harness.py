@@ -1,6 +1,5 @@
-"""The Phase 0 spike harness (spikes/_harness.py), with no SC2: the banner it draws, the FAIL
-verdict when a game ends before its first step, and UTF-8 JSON whatever the locale.
-(Three one-test files before the test audit, 2026-11-25.)"""
+"""The spike harness (spikes/_harness.py), with no SC2: the banner it draws, the FAIL verdict when a
+game ends before its first step, and UTF-8 JSON whatever the locale."""
 
 from __future__ import annotations
 

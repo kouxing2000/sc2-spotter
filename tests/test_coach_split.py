@@ -1,5 +1,5 @@
-"""The coach split (the code audit's first batch, structure only): SaidLog, the rules' modules
-behind Coach's forwards, Coach.set_rule. No SC2."""
+"""The coach split (structure only): SaidLog, the rules' modules behind Coach's forwards,
+Coach.set_rule. No SC2."""
 
 from __future__ import annotations
 

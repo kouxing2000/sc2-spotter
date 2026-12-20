@@ -1,5 +1,5 @@
 """scenarios/recording.py: the one silent voice the scenarios record what the copilot says with
-(code audit, 2026-11-26: seven copies before)."""
+(seven copies before)."""
 
 from __future__ import annotations
 

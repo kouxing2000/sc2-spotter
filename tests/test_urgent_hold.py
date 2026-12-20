@@ -1,7 +1,6 @@
-"""Urgent holds (Steven, 2026-11-24: "Yes, hold longer"; deviation 170): when a supply block is
-coming even if the supply building were ordered now, auto_supply saves up for it with no
-max_hold_s limit until it is ordered, at most urgent_hold_max_s; the screen and the coach's
-money_taken line know. Not urgent: as before. No SC2: snapshots."""
+"""Urgent holds: when a supply block is coming even if the supply building were ordered now,
+auto_supply saves up for it with no max_hold_s limit until it is ordered, at most urgent_hold_max_s;
+the screen and the coach's money_taken line know. Not urgent: as before. No SC2: snapshots."""
 
 from __future__ import annotations
 
@@ -51,8 +50,8 @@ def test_urgent_when_the_supply_left_will_not_last_until_a_depot_ordered_now() -
 
 
 def test_urgent_saves_up_past_max_hold_s_and_says_so() -> None:
-    """The simtest's 6:41 block: 60 minerals, money 44 s away at this income: not urgent,
-    nothing held (Steven's 4 s); urgent, the 60 are held for the depot, marked urgent."""
+    """The simtest's 6:41 block: 60 minerals, money 44 s away at this income: not urgent, nothing
+    held (max_hold_s, 4 s); urgent, the 60 are held for the depot, marked urgent."""
     own = [cc(), *miners(1)]
     calm = supply()
     look(calm, mid(own, 60, left=12))  # needed (ahead is 12), not urgent
@@ -119,9 +118,9 @@ def test_the_save_line_says_urgent() -> None:
 
 
 def test_the_opening_is_never_urgent() -> None:
-    """scenario money, 2026-11-24: at 13/15 the depot's 24 s against an SCV every 12 s is
-    "urgent" by the numbers, and holding from 0:05 only kept auto_worker from training the
-    SCVs. Below late_from_cap the opening's own rule (and Steven's 4 s) stays."""
+    """scenario money: at 13/15 the depot's 24 s against an SCV every 12 s is "urgent" by the
+    numbers, and holding from 0:05 only kept auto_worker from training the SCVs. Below late_from_cap
+    the opening's own rule (and max_hold_s's 4 s) stays."""
     s = supply(rate=0.083)
     own = [cc(), *miners(4), unit(500, "SCV", pos=(29.0, 30.0))]
     for used in (12, 13, 14):  # 3, 2 and 1 left

@@ -1,5 +1,5 @@
-"""auto_step: the build's step made for you when it is left behind (Steven, 2026-11-27: "如果我听不
-到, 可不可以让他自己给我造一个?", "加, 可开关"; copilot/macro/auto_step.py). Every race: research
+"""auto_step: the build's step made for you when it is left behind, with a switch
+(copilot/macro/auto_step.py). Every race: research
 at an idle building, a unit at an idle production building or a larva, a building by a mining
 worker at the bot's spot, a gas building on a free geyser, a townhall at the next expansion, a
 warp-in; only between wait_s and late_s after the step is due, with its money, supply and
@@ -204,7 +204,7 @@ def test_the_coach_says_it_once_the_step_is_done(tmp_path: Path) -> None:
     assert [r.text for r in said if r.rule == "auto_step"] == [
         words.reminder("build_helped").format(name="锻炉")
     ]
-    assert all(coach.still_true(r) for r in said)  # the voice says it (2026-11-27: it did not)
+    assert all(coach.still_true(r) for r in said)  # the voice says it (it once did not)
     assert made.helped == [] and coach.helped_lines == 1
     made.helped.append((0, "FORGE", 2.0))  # done already: said again only if done after it
     coach2 = coach_for(

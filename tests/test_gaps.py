@@ -1,5 +1,5 @@
-"""Small checks the test audit (docs/test-audit.md, 2026-11-25) found missing: same-second run
-folders, auto_shield's done, the perf event, and an action error burnysc2 has no name for."""
+"""Small checks that were missing: same-second run folders, auto_shield's done, the perf event,
+and an action error burnysc2 has no name for."""
 
 from __future__ import annotations
 

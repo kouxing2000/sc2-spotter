@@ -1,5 +1,5 @@
-"""No single test longer than 3 minutes (Steven, 2026-11-23; copilot/wall_limit.py): one
-autotest game or one scenario command. No SC2: the clock and the runner's play_games are faked."""
+"""No single test longer than limits.max_wall_s (copilot/wall_limit.py): one autotest game or one
+scenario command. No SC2: the clock and the runner's play_games are faked."""
 
 from __future__ import annotations
 
@@ -203,10 +203,10 @@ def test_each_autotest_game_gets_its_own_limit(
 
 
 def test_a_scenario_that_leaves_ends_the_step(clock: Clock) -> None:
-    """scenario zerg_macro, 2026-11-25: its hook left the game at its end and the copilot's
-    half of the step went on (auto_creep's query: "A game has not been started yet"). The
-    step stops once the scenario has left; a hook that stays goes on into the copilot's step
-    (here the snapshot builder, which stops the test)."""
+    """scenario zerg_macro: its hook left the game at its end and the copilot's half of the step
+    went on (auto_creep's query: "A game has not been started yet"). The step stops once the
+    scenario has left; a hook that stays goes on into the copilot's step (here the snapshot builder,
+    which stops the test)."""
 
     class Built(Exception):
         pass

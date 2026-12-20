@@ -1,9 +1,8 @@
 """The shared coach and macro scenarios in lean (afford, coach, coach_steps, group, hints, plan,
-scout) play through scenarios/trials.py's run_scenario (docs/code-audit.md, 2026-11-27; moved
-2026-11-30): the same game as before (not realtime, the same time limits and run folders, now
-seed 1), scenario.json with the fixed fields, the exit code from the verdict and the game's
-error, each scenario's own lines printed before the fixed fields. Without SC2: the game is a
-fake that plays no step, so every check fails."""
+scout) play through scenarios/trials.py's run_scenario: the same game as before (not realtime, the
+same time limits and run folders, now seed 1), scenario.json with the fixed fields, the exit code
+from the verdict and the game's error, each scenario's own lines printed before the fixed fields.
+Without SC2: the game is a fake that plays no step, so every check fails."""
 
 from __future__ import annotations
 

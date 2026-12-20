@@ -1,10 +1,11 @@
-"""auto_group (Steven, 2026-11-25): new army into control group 2, and group 2 never holds what
-is in group 1 (his); through one UI request that saves and gives back the human's selection
-(deviation 66; copilot/control/auto_group.py). When (2026-12-06, deviation 204): not while a
-worker is selected, and at a pause in his actions (the tests at the end).
+"""auto_group: new army into control group 2, and group 2 never holds what is in group 1 (the
+player's); through one UI request that saves and gives back the human's selection
+(copilot/control/auto_group.py). When: not while a worker is selected, and at a pause in the
+player's actions (the tests at the end).
 
 The tests of what is sent and how the selection comes back run with the pause rule off (`CFG`):
-there his selection changes from one step to the next, which is the middle of something for it."""
+there the player's selection changes from one step to the next, which is the middle of
+something for it."""
 
 from __future__ import annotations
 
@@ -28,7 +29,7 @@ PLAIN = [SAVE, ARMY, SET2, BACK]  # group 1 empty: nothing to take out
 SAVED = [SAVE, ARMY, SET2, *STEAL, BACK]
 BY_F2 = [ARMY, SET2, *STEAL, ARMY]
 MINE = (1,)
-RAX = 50  # a barracks: what he has selected most (95 of his 585 commands trained a marine)
+RAX = 50  # a barracks: what is selected most (95 of 585 commands in a game trained a marine)
 SCV = 60
 
 
@@ -39,8 +40,8 @@ def marines(*tags: int) -> list:  # type: ignore[type-arg]
 def snap(
     *tags: int, time: float, selected: tuple[int, ...] = (RAX,), g1: int = 0, g2: int = 0
 ) -> Snapshot:
-    """Marines `tags`, a barracks and an SCV; `selected`: his selection; g1, g2: the groups'
-    counts. The game loop goes with the time."""
+    """Marines `tags`, a barracks and an SCV; `selected`: the player's selection; g1, g2: the
+    groups' counts. The game loop goes with the time."""
     groups = {k: v for k, v in ((1, g1), (2, g2)) if v}
     return snapshot(
         [*marines(*tags), unit(RAX, "BARRACKS", is_structure=True), unit(SCV, "SCV")],
@@ -79,7 +80,7 @@ def test_group_1_units_are_taken_out_of_group_2() -> None:
     group = AutoGroup(CFG.auto_group)
     assert group.step(snap(1, 2, 3, time=10.0))[0] == PLAIN
     assert group.step(snap(1, 2, 3, time=12.5, g2=3)) == ([], None)  # nothing changed
-    # he puts 1 and 2 in group 1 by hand: the group changed, so group 2 is set again
+    # the player puts 1 and 2 in group 1 by hand: the group changed, so group 2 is set again
     actions, record = group.step(snap(1, 2, 3, time=13.0, g1=2, g2=3))
     assert actions == SAVED and record is not None and record["steal"] is True
     assert group.steals == 1
@@ -92,8 +93,8 @@ def test_how_the_selection_is_given_back() -> None:
         return group.step(snap(1, 2, 3, 4, time=13.0, selected=selected, g1=g1, g2=g2))[0]
 
     assert plan((RAX,)) == SAVED  # no army selected (a barracks): none of group 1 in it
-    assert plan((1, 2)) == SAVED  # as many as group 1 (he pressed 1)
-    assert plan((3,)) == SAVED  # as many as group 2 (he pressed 2)
+    assert plan((1, 2)) == SAVED  # as many as group 1 (1 pressed)
+    assert plan((3,)) == SAVED  # as many as group 2 (2 pressed)
     assert plan((1, 2, 3)) == BY_F2  # every unit of the last update (F2; 4 is new)
     assert plan((1, 2, 3, 4)) == BY_F2
     assert plan((2, 3, 4), g1=2, g2=5) == []  # may mix group 1 with others: wait
@@ -120,7 +121,7 @@ def test_a_selected_worker_of_the_kind_group_1_leads_is_not_taken_as_safe() -> N
         selection=(1, 1, 1),
         selected=(SCV, 51, 52),
         ui_groups={1: 2, 2: 5},
-        ui_group_leaders={1: "SCV"},  # he put SCVs in group 1
+        ui_group_leaders={1: "SCV"},  # the player put SCVs in group 1
     )
     assert group.step(s) == ([], None) and group.skipped == {MIXED: 1}
 
@@ -218,7 +219,7 @@ def test_feature_layer_is_added_to_the_join_options_only_while_starting() -> Non
         ({"buildings_group": 1}, "buildings_group must differ"),
         ({"buildings_group": 2}, "buildings_group must differ"),
         ({"buildings_group": 9}, "buildings_group must differ"),
-        # when (deviation 204)
+        # when
         ({"wait_while_selected": ["SCVV"]}, "SCVV"),
         ({"wait_while_selected": ["SCV", "SCV"]}, "names a type twice"),
         ({"quiet_s": 1.0, "after_command_s": 1.0}, "after_command_s must be shorter"),
@@ -238,8 +239,8 @@ def test_the_defaults_are_his() -> None:
 
 
 def test_the_summary_lines() -> None:
-    """The army update's counts, the updates that waited and why (deviation 204), and the
-    buildings' (test_auto_group_buildings) with the requests that gave his selection back."""
+    """The army update's counts, the updates that waited and why, and the buildings'
+    (test_auto_group_buildings) with the requests that gave the player's selection back."""
     from copilot.telemetry.summary import RunStats, format_summary
 
     cases = [
@@ -289,13 +290,13 @@ MERGED = [ARMY, SET2, *STEAL]  # Shift+1: no save, no give-back; group 1 stays s
 
 
 def test_group_2_merged_into_group_1_leaves_group_2_at_once() -> None:
-    """Steven, 2026-11-26: "如果我把 group 2 的兵合到 group 1 里面，能不能自动从 group 2 里面把
-    所有在 group 1 里面的兵都去掉？" Whole (2, then Shift+1) or a part of it."""  # noqa: RUF002
+    """Units of group 2 merged into group 1 leave group 2 by themselves. Whole (2, then
+    Shift+1) or a part of it."""
     group = AutoGroup(CFG.auto_group)
     group.step(snap(1, 2, 3, 4, 5, 6, time=10.0))
     assert group.step(snap(1, 2, 3, 4, 5, 6, time=13.0, g1=2, g2=6))[0] == SAVED  # 1, 2 in 1
     group.step(snap(1, 2, 3, 4, 5, 6, time=13.1, g1=2, g2=4))  # the barracks came back: kept
-    # he presses 2 (3-6) and Shift+1: group 1 grew by the selection's 4
+    # the player presses 2 (3-6) and Shift+1: group 1 grew by the selection's 4
     whole = snap(1, 2, 3, 4, 5, 6, time=16.0, selected=(3, 4, 5, 6), g1=6, g2=4)
     actions, record = group.step(whole)
     assert actions == MERGED and record is not None and record["restore"] == "excluded"
@@ -303,10 +304,10 @@ def test_group_2_merged_into_group_1_leaves_group_2_at_once() -> None:
     # the next step: group 1 selected (all six): the selection counts as given back
     group.step(snap(1, 2, 3, 4, 5, 6, time=16.1, selected=(1, 2, 3, 4, 5, 6), g1=6))
     assert group.selection_kept == 3 and group.selection_changed == 0
-    # a part: 7, 8, 9 come into group 2; he selects 7 and 8 of them and appends
+    # a part: 7, 8, 9 come into group 2; the player selects 7 and 8 of them and appends
     group.step(snap(1, 2, 3, 4, 5, 6, 7, 8, 9, time=19.0, g1=6, g2=3))
     part = snap(1, 2, 3, 4, 5, 6, 7, 8, 9, time=22.0, selected=(7, 8), g1=8, g2=3)
-    assert group.step(part)[0] == MERGED  # not "wait until he selects something else"
+    assert group.step(part)[0] == MERGED  # not "wait until another selection"
     assert group.merges == 2
 
 
@@ -328,9 +329,9 @@ def test_a_new_group_1_by_ctrl_1_is_no_merge() -> None:
     assert group.merges == 0
 
 
-# ---------------------------------------------------------------- when (2026-12-06, deviation 204)
-# Steven: "我选了scv，还在看要选哪个建筑造的时候，那个菜单就已经没了"  # noqa: RUF003
-# (giving his selection back puts the command card back to its root)
+# ---------------------------------------------------------------- when
+# With an SCV selected, the build menu went away while the player was still choosing a building
+# (giving the player's selection back puts the command card back to its root)
 
 WHEN = config().auto_group  # the defaults: workers wait, and the pause rule
 NO_PAUSE = config({"auto_group": {"quiet_s": 0}}).auto_group
@@ -341,18 +342,18 @@ def loop_at(time: float) -> int:
 
 
 def started(cfg: AutoGroupConfig = WHEN) -> AutoGroup:
-    """Marine 1 grouped at 10 s with the barracks selected (his first update: no action of his
-    seen yet)."""
+    """Marine 1 grouped at 10 s with the barracks selected (the first update: no action of the
+    player's seen yet)."""
     group = AutoGroup(cfg)
     actions, record = group.step(snap(1, time=10.0))
     assert actions == PLAIN and record is not None and record["moment"] in ("first", "any")
-    group.step(snap(1, time=10.1))  # the update's outcome, and his selection seen again
+    group.step(snap(1, time=10.1))  # the update's outcome, and the selection seen again
     return group
 
 
 def test_no_update_while_a_worker_is_selected_and_one_once_the_selection_changes() -> None:
     group = started(NO_PAUSE)
-    for t in (12.5, 13.0, 20.0, 40.0):  # a marine comes; he keeps an SCV selected
+    for t in (12.5, 13.0, 20.0, 40.0):  # a marine comes; an SCV stays selected
         assert group.step(snap(1, 2, time=t, selected=(SCV,))) == ([], None)
     assert group.skipped == {WORKER: 4} and group.waited == {}
     actions, record = group.step(snap(1, 2, time=41.0))  # the barracks: it goes
@@ -365,8 +366,8 @@ def test_no_update_while_a_worker_is_selected_and_one_once_the_selection_changes
 def test_with_the_pause_rule_the_new_selection_then_waits_for_a_pause() -> None:
     group = started()
     assert group.step(snap(1, 2, time=12.5, selected=(SCV,))) == ([], None)
-    assert group.step(snap(1, 2, time=13.0)) == ([], None)  # the barracks: he just selected it
-    actions, record = group.step(snap(1, 2, time=16.1))  # 3 s with nothing more of his
+    assert group.step(snap(1, 2, time=13.0)) == ([], None)  # the barracks: just selected
+    actions, record = group.step(snap(1, 2, time=16.1))  # 3 s with nothing more of the player's
     assert actions == PLAIN and record is not None and record["moment"] == "quiet"
     assert record["waited_for"] == [PAUSE, WORKER]
     assert group.skipped == {WORKER: 1, PAUSE: 1}
@@ -397,11 +398,11 @@ def test_wait_while_selected_empty_is_the_old_way() -> None:
 
 def test_a_new_selection_waits_for_his_command_and_goes_right_after_it() -> None:
     group = started()
-    # he selects marine 1 (a hotkey may follow: A, a cursor) as marine 2 comes
+    # the player selects marine 1 (a hotkey may follow: A, a cursor) as marine 2 comes
     assert group.step(snap(1, 2, time=12.5, selected=(1,))) == ([], None)
     assert group.step(snap(1, 2, time=12.6, selected=(1,))) == ([], None)
     assert group.skipped == {PAUSE: 2}
-    group.note_human(loop_at(12.65))  # his command lands: that action is done
+    group.note_human(loop_at(12.65))  # the player's command lands: that action is done
     actions, record = group.step(snap(1, 2, time=12.7, selected=(1,)))
     assert actions and record is not None
     assert record["moment"] == "after_command" and record["waited_for"] == [PAUSE]
@@ -410,12 +411,12 @@ def test_a_new_selection_waits_for_his_command_and_goes_right_after_it() -> None
 
 def test_right_after_means_within_after_command_s() -> None:
     group = started()
-    group.step(snap(1, time=11.0, selected=(1,)))  # he selects marine 1
+    group.step(snap(1, time=11.0, selected=(1,)))  # the player selects marine 1
     group.note_human(loop_at(11.5))  # and commands it
     # marine 2 comes 0.7 s after the command (after_command_s 0.5): a hotkey may follow
     assert group.step(snap(1, 2, time=12.2, selected=(1,))) == ([], None)
     assert group.skipped == {PAUSE: 1}
-    # nothing more of his: quiet_s (3) after the command it goes
+    # nothing more of the player's: quiet_s (3) after the command it goes
     assert group.step(snap(1, 2, time=14.4, selected=(1,)))[0] == []
     actions, record = group.step(snap(1, 2, time=14.6, selected=(1,)))
     assert actions and record is not None and record["moment"] == "quiet"
@@ -423,7 +424,7 @@ def test_right_after_means_within_after_command_s() -> None:
 
 def test_after_quiet_s_with_no_action_of_his_it_goes() -> None:
     group = started()
-    assert group.step(snap(1, 2, time=12.5, selected=(1,))) == ([], None)  # he selects
+    assert group.step(snap(1, 2, time=12.5, selected=(1,))) == ([], None)  # a selection
     assert group.step(snap(1, 2, time=15.4, selected=(1,))) == ([], None)  # 2.9 s
     actions, record = group.step(snap(1, 2, time=15.6, selected=(1,)))  # 3.1 s
     assert actions and record is not None and record["moment"] == "quiet"
@@ -442,18 +443,18 @@ def test_a_queued_command_is_not_the_end_of_his_action() -> None:
 def test_a_selection_and_a_command_in_one_step_is_a_command() -> None:
     group = started()
     group.step(snap(1, time=11.0))
-    group.note_human(loop_at(12.45))  # he clicked marine 1 and right-clicked, in one step
+    group.note_human(loop_at(12.45))  # marine 1 clicked and right-clicked, in one step
     actions, record = group.step(snap(1, 2, time=12.5, selected=(1,)))
     assert actions and record is not None and record["moment"] == "after_command"
 
 
 def test_deaths_and_the_update_itself_are_no_action_of_his() -> None:
     group = started()
-    group.step(snap(1, 2, 3, time=10.2, selected=(1, 2)))  # he selects 1 and 2 (an action)
+    group.step(snap(1, 2, 3, time=10.2, selected=(1, 2)))  # 1 and 2 selected (an action)
     activity = group.activity
-    group.step(snap(1, 3, time=11.0, selected=(1,)))  # 2 died: no action of his
+    group.step(snap(1, 3, time=11.0, selected=(1,)))  # 2 died: no action of the player's
     assert group.activity == activity
-    # he presses F2 at 14 s, his command lands, a marine comes: the update selects the army
+    # F2 pressed at 14 s, the player's command lands, a marine comes: the update selects the army
     # again (restore "army", marine 4 with them); the next step's selection is the update's
     group.step(snap(1, 3, time=14.0, selected=(1, 3), g1=1, g2=2))
     group.note_human(loop_at(14.05))
@@ -476,15 +477,15 @@ def test_his_command_through_the_pipeline_is_his_action() -> None:
     assert event["moment"] == "first" and event["waited_for"] == []
 
 
-# ------------------------------------------------- his Tab subgroup (2026-12-09, deviation 236)
-# Giving his selection back puts the Tab subgroup back to the first; the API neither shows nor
-# sets it, so no update while his selection holds more than one unit type.
+# ---------------------------------------------------------------- the Tab subgroup
+# Giving the player's selection back puts the Tab subgroup back to the first; the API neither
+# shows nor sets it, so no update while the selection holds more than one unit type.
 
 MARAUDER = 80
 
 
 def mixed_snap(time: float, selected: tuple[int, ...], g1: int = 0) -> Snapshot:
-    """Marines 1-3, a marauder, the barracks; `selected`: his."""
+    """Marines 1-3, a marauder, the barracks; `selected`: the player's."""
     return snapshot(
         [*marines(1, 2, 3), unit(MARAUDER, "MARAUDER"), unit(RAX, "BARRACKS", is_structure=True)],
         time=time,
@@ -498,7 +499,7 @@ def mixed_snap(time: float, selected: tuple[int, ...], g1: int = 0) -> Snapshot:
 
 def test_no_update_while_more_than_one_unit_type_is_selected() -> None:
     group = AutoGroup(NO_PAUSE)
-    for t in (10.0, 13.0, 30.0):  # marines and the marauder (he may have pressed Tab)
+    for t in (10.0, 13.0, 30.0):  # marines and the marauder (Tab may have been pressed)
         assert group.step(mixed_snap(t, (1, 2, MARAUDER))) == ([], None)
     # F2 the same: every unit of the army, of two types
     assert group.step(mixed_snap(31.0, (1, 2, 3, MARAUDER))) == ([], None)

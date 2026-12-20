@@ -1,11 +1,11 @@
 """`copilot gui` (copilot/gui.py), part one: the dropdowns' entries, the game process and its
 output, what the window says when a game ends, the desktop shortcut, and the window's Game tab
-(the two side cards and their + and x, the maps by base map, the folded command:
-deviation 352), team games, how SC2 opens and on which screen, and its two languages. The
-race pictures and the official emblems: tests/test_gui_pictures.py; the Assists tab and
-fitting the screen: tests/test_gui_assists_layout.py. Windows are built withdrawn, each
-test's in its own Toplevel on one Tk for the module (tests/fakes_gui.py); skipped where Tk
-cannot start. No SC2: games are fakes; the one real child is `copilot builds`."""
+(the two side cards and their + and x, the maps by base map, the folded command), team games,
+how SC2 opens and on which screen, and its two languages. The race pictures and the official
+emblems: tests/test_gui_pictures.py; the Assists tab and fitting the screen:
+tests/test_gui_assists_layout.py. Windows are built withdrawn, each test's in its own Toplevel
+on one Tk for the module (tests/fakes_gui.py); skipped where Tk cannot start. No SC2: games are
+fakes; the one real child is `copilot builds`."""
 
 from __future__ import annotations
 
@@ -113,7 +113,7 @@ def test_build_entries_follow_the_matchup() -> None:
     key = CFG.default_builds()["terran"]["zerg"]
     assert builds[0].value == DEFAULT_BUILD and key in builds[0].text
     assert builds[-1].value == NO_BUILD
-    # a 1v1: the builds meant for zerg (Steven, 2026-11-27)
+    # a 1v1: the builds meant for zerg
     meant = {b.key for b in LIBRARY.for_race("terran") if "zerg" in b.vs}
     assert {b.value for b in builds[1:-1]} == meant
     for build in builds[1:-1]:  # each with its name, its one-line description under it
@@ -215,7 +215,7 @@ def test_the_result_and_summary_of_a_game(tmp_path: Path) -> None:
     outcome = outcome_of(0, run_dir)
     assert outcome.headline == "Victory as zerg (random), game time 5:00"
     assert outcome.summary_path == path and "SC2 Spotter post-game summary" in outcome.details
-    # the SC2 window closed mid-game (seen 2026-11-23 from the window): said plainly
+    # the SC2 window closed mid-game (as seen from the window): said plainly
     write_summary(run_dir, result=None, error="ClientConnectionResetError: Cannot write to x")
     assert outcome_of(1, run_dir).headline == (
         "No result: StarCraft II was closed. You played terran, game time 5:00"
@@ -224,7 +224,7 @@ def test_the_result_and_summary_of_a_game(tmp_path: Path) -> None:
     assert outcome_of(1, run_dir).headline == (
         "No result as terran, game time 5:00; error: KeyError: 'x'"
     )
-    # in each language (two languages, 2026-11-27)
+    # in each language
     played = tmp_path / "r2"
     write_summary(played, race="zerg", game_seconds=75)
     assert outcome_of(0, played).headline == "Victory as zerg, game time 1:15"
@@ -265,13 +265,13 @@ def test_the_shortcut_runs_the_window_without_a_console(
         seen.append({"command": command, **kw})
         return subprocess.CompletedProcess(command, 0, stdout=said)
 
-    own = own_pictures(tmp_path)  # never Steven's images/ or runs/
+    own = own_pictures(tmp_path)  # never the checkout's images/ or runs/
     assert gui.make_shortcut(tmp_path, run=run, **own) == gui.MadeShortcut(tmp_path / "x.lnk")
     env = seen[0]["env"]
     assert env["LNK_TARGET"] == str(uvw) and env["LNK_DIR"] == str(tmp_path)
     assert env["LNK_ARGS"] == f'run --directory "{REPO_ROOT}" pythonw -m copilot.main gui'
     assert env["LNK_WORKDIR"] == str(REPO_ROOT) and env["LNK_NAME"] == "SC2 Spotter.lnk"
-    assert env["LNK_OLD"] == "SC2 Copilot.lnk"  # the name before the rename (2026-12-20)
+    assert env["LNK_OLD"] == "SC2 Copilot.lnk"  # the name before the rename
     said = f"replaced: {tmp_path / 'SC2 Copilot.lnk'}\n{tmp_path / 'x.lnk'}\n"
     made = gui.make_shortcut(tmp_path, run=run, **own)
     assert made == gui.MadeShortcut(tmp_path / "x.lnk", (tmp_path / "SC2 Copilot.lnk",))
@@ -309,7 +309,7 @@ def test_the_shortcut_icon_is_icon_png_else_the_copilots(
     assert icon() == f"{game},0" and not ico.exists()  # no icon.png, no game icon read
     green = Picture(256, 256, bytes([20, 200, 20, 255]) * 65536)
     monkeypatch.setattr(gui, "exe_icon", lambda exe: green if exe == game else None)
-    assert icon() == f"{ico},0"  # the copilot's, drawn from the game's (deviation 354)
+    assert icon() == f"{ico},0"  # the copilot's, drawn from the game's
     drawn = read_png(ico.read_bytes()[struct.unpack("<I", ico.read_bytes()[18:22])[0] :])
     r, g, b, _ = drawn.array()[60, 60]
     assert r > g > b  # gold
@@ -341,7 +341,7 @@ def test_a_real_shortcut_in_a_folder(tmp_path: Path, monkeypatch: pytest.MonkeyP
     own["images_dir"].mkdir()
     (own["images_dir"] / "icon.png").write_bytes(a_picture(90, 60).png())
     ours = f'run --directory "{REPO_ROOT}" pythonw -m copilot.main gui'
-    # before the rename (2026-12-20): this checkout's "SC2 Copilot.lnk", and in another folder
+    # before the rename: this checkout's "SC2 Copilot.lnk", and in another folder
     # one that runs another checkout
     old, theirs = tmp_path / "SC2 Copilot.lnk", tmp_path / "other" / "SC2 Copilot.lnk"
     theirs.parent.mkdir()
@@ -451,7 +451,7 @@ def test_the_window_starts_on_the_defaults(root: Any, maps_dir: Path, tmp_path: 
 def test_a_build_not_for_the_new_opponent_gives_way(
     root: Any, maps_dir: Path, tmp_path: Path
 ) -> None:
-    """Steven, 2026-11-27: a 1v1 lists only the builds meant for the opponent. A start-last.json
+    """A 1v1 lists only the builds meant for the opponent. A start-last.json
     from before the filter (a vs-zerg build played vs protoss) opens on the matchup's build and
     the status line says why; so does changing the computer to protoss after picking
     hellbanshee (vs zerg); back to zerg, the line clears."""
@@ -676,7 +676,7 @@ def test_the_map_preview_shows_the_chosen_map(
     assert root.tk.call("image", "height", image) == round(window.preview_size * 2 / 3)
 
 
-# ---------------------------------------------------------------- team games (2026-11-25)
+# ----------------------------------------------------------------------------- team games
 
 
 def shown_rows(window: LauncherWindow) -> list[str]:
@@ -687,11 +687,10 @@ def shown_rows(window: LauncherWindow) -> list[str]:
 def test_the_side_cards_add_and_take_away_players(
     root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Steven, 2026-12-16 (deviation 352): no mode buttons, a 1v1 to start; + in a side's card
-    adds a player, x takes an added one away, as far as the maps go. The lineup's rows, maps,
-    command and what is remembered; a remembered 2v2 opens as it was. A + whose lineup the
-    chosen map has not moves to the nearest map that has, and says so; deviation 302: in a 1v3
-    you play alone, three enemy rows."""
+    """No mode buttons, a 1v1 to start; + in a side's card adds a player, x takes an added one
+    away, as far as the maps go. The lineup's rows, maps, command and what is remembered; a
+    remembered 2v2 opens as it was. A + whose lineup the chosen map has not moves to the nearest
+    map that has, and says so; in a 1v3 you play alone, three enemy rows."""
     from copilot import launcher
 
     for name in ("Flat64_2v2", "Flat64_1v2", "Flat64_1v3"):
@@ -711,7 +710,7 @@ def test_the_side_cards_add_and_take_away_players(
     assert window.rows["vs"].remove is None and window.rows["race"].remove is None
     ours, theirs = window.add_buttons[gui.OURS_SIDE], window.add_buttons[gui.ENEMY_SIDE]
     assert not ours.instate(["disabled"]) and ours.cget("style") == "Switch.Add.TButton"
-    window.open_ally_menu()  # deviation 353: what it does is in its menu
+    window.open_ally_menu()  # what it does is in its menu
     computer = window.ally_menu.items[1]
     assert computer.note.endswith("\nSimple64 has no 2v2: switches to Flat64")
     window.ally_menu.close()
@@ -724,7 +723,7 @@ def test_the_side_cards_add_and_take_away_players(
     root.update_idletasks()  # the switch is the widest name: the chips still line up
     lefts = {key: window.rows[key].strip.winfo_x() for key in ("race", "ally", "vs", "vs2")}
     assert len(set(lefts.values())) == 1, lefts
-    assert ours.instate(["disabled"])  # no 3v3 map here (deviation 357)
+    assert ours.instate(["disabled"])  # no 3v3 map here
     assert window.add_tips[gui.OURS_SIDE].text == "no map for 3v3"
     assert theirs.instate(["disabled"]) and window.add_tips[gui.ENEMY_SIDE].text == (
         "no map for 2v3"
@@ -792,7 +791,7 @@ def test_the_side_cards_add_and_take_away_players(
 def test_a_3v3_has_two_ally_rows(
     root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Deviation 357: our side's + makes a 3v3 from a 2v2 or 2v3: two ally rows, the first with
+    """Our side's + makes a 3v3 from a 2v2 or 2v3: two ally rows, the first with
     the 2v2's switch (our teammate or a Computer), the second a Computer. Our teammate added
     beside a Computer ally comes first, the Computer moves down; a Computer added keeps our
     teammate first. An x of the Computer leaves a 2v3 with our teammate, an x of our teammate
@@ -884,8 +883,8 @@ def test_a_plus_or_x_says_what_it_does(root: Any, maps_dir: Path, tmp_path: Path
 
 
 def test_the_command_is_folded_under_start(root: Any, maps_dir: Path, tmp_path: Path) -> None:
-    """Steven, 2026-12-16: the command line folded away under Start, "Command >" opens it with
-    Copy (the same command as always), a click again folds it."""
+    """The command line folded away under Start, "Command >" opens it with Copy (the same
+    command as always), a click again folds it."""
     window = make_window(root, maps_dir, tmp_path)
     assert window.command_fold.cget("text") == "Command ▸"
     assert not window.command_entry.winfo_manager() and not window.copy_button.winfo_manager()
@@ -923,11 +922,11 @@ def test_a_dropdowns_open_list_says_more_than_its_field(
 def test_the_copilots_teammate_in_a_team_game(
     root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Deviation 346 (the start window's audit): a 2v2's ally is the Computer or the copilot's
-    teammate (`--teammate`: on the maps with a teammate version, whose file --map names since
-    deviation 352); 2v3 and 2v4 always the teammate, which plays Terran or Protoss (random: the
-    lineup's own; its Zerg chip greyed: the game refused it). The teammate has no difficulty or
-    style: none on its row (the copilot plays it), none on the command."""
+    """A 2v2's ally is the Computer or the copilot's teammate (`--teammate`: on the maps with a
+    teammate version, whose file --map names); 2v3 and 2v4 always the teammate, which plays
+    Terran or Protoss (random: the lineup's own; its Zerg chip greyed: the game refused it). The
+    teammate has no difficulty or style: none on its row (the copilot plays it), none on the
+    command."""
     from copilot import launcher
 
     for name in ("Flat64_2v2", "Flat64_2v2_teammate", "Rust_2v2", "Slowdive_2v3"):
@@ -1016,7 +1015,7 @@ def test_no_teammate_map_greys_the_teammate(
     assert "--teammate" not in window.argv()
 
 
-# ---------------------------------------------------------------- two kinds of ally (353)
+# ---------------------------------------------------------------------- two kinds of ally
 
 
 def menu_texts(window: LauncherWindow) -> list[tuple[str, str, bool]]:
@@ -1027,12 +1026,11 @@ def menu_texts(window: LauncherWindow) -> list[tuple[str, str, bool]]:
 def test_our_sides_plus_offers_two_kinds_of_ally(
     root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Steven, 2026-12-17 (deviation 353): our side's + opens a small menu, Our teammate (the
-    copilot's) and Computer ally, each saying what it makes and the map it moves to; a pick
-    adds that kind (the 2v2 switch shows it), a 2v2 with our teammate on its teammate version.
-    The menu: the first entry marked, Up and Down move the mark, Enter picks, Escape or a
-    click elsewhere closes it, a second click on the + too. Its commands are the ones the
-    2v2 switch made before."""
+    """Our side's + opens a small menu, Our teammate (the copilot's) and Computer ally, each
+    saying what it makes and the map it moves to; a pick adds that kind (the 2v2 switch shows
+    it), a 2v2 with our teammate on its teammate version. The menu: the first entry marked, Up
+    and Down move the mark, Enter picks, Escape or a click elsewhere closes it, a second click
+    on the + too. Its commands are the ones the 2v2 switch made before."""
     from copilot import launcher
 
     for name in ("Flat64_2v2", "Flat64_2v2_teammate", "Rust_2v2"):
@@ -1068,7 +1066,7 @@ def test_our_sides_plus_offers_two_kinds_of_ally(
     assert window.switched.cget("text") == "Switched to Flat64: Simple64 has no 2v2 (+teammate)"
     teammate = window.argv()
     assert teammate[:6] == ["play", "--mode", "2v2", "--race", "terran", "--teammate"]
-    before = make_window(root, maps_dir, tmp_path)  # deviation 352's way: + then the switch
+    before = make_window(root, maps_dir, tmp_path)  # the other way: + then the 2v2 switch
     before.add_player(gui.OURS_SIDE)
     before.teammate_buttons[gui.TEAMMATE].invoke()
     assert before.argv() == teammate
@@ -1178,19 +1176,17 @@ def test_a_running_game_closes_the_menu(
     assert not window.ally_menu.opened
 
 
-# ---------------------------------------------------------------- how SC2 opens (2026-12-04)
-# ---------------------------------------------------------------- and on which screen (12-06)
+# ----------------------------------------------------------------------------- how SC2 opens
+# ------------------------------------------------------------------------ and on which screen
 
 
 def test_the_display_and_screen_choices_beside_start(
     root: Any, maps_dir: Path, tmp_path: Path
 ) -> None:
-    """Steven: "能不能记住我以前的模式，或者是在启动菜单里让用户重新选一下";
-    "要支持选择哪个屏幕吗？". DISPLAY: SC2's own setting first, saying what that is now;
-    SCREEN beside it: where SC2 keeps its window first, saying which screen, then his two
-    (never the real Variables.txt or monitors here). A choice goes on the play command,
-    survives the language switch, is saved when the game starts and comes back; no change while
-    a game runs."""  # noqa: RUF002 (his words)
+    """DISPLAY: SC2's own setting first, saying what that is now; SCREEN beside it: where SC2
+    keeps its window first, saying which screen, then the two screens (never the real
+    Variables.txt or monitors here). A choice goes on the play command, survives the language
+    switch, is saved when the game starts and comes back; no change while a game runs."""
     window = make_window(
         root,
         maps_dir,
@@ -1280,16 +1276,16 @@ def test_a_remembered_screen_as_it_is_now(root: Any, maps_dir: Path, tmp_path: P
     assert window.choices().screen == "DISPLAY3@-2560,0,2560x1440"
 
 
-# ---------------------------------------------------------------- two languages (2026-11-27)
+# ----------------------------------------------------------------------------- two languages
 
 
 def test_the_window_in_chinese(root: Any, maps_dir: Path, tmp_path: Path) -> None:
     """The config's language (zh, the default): the window's words, the build list's names and
-    descriptions, the assists' names, the race chips, the emblems switch and its line (Steven,
-    2026-12-03; on the Assists tab since deviation 352); the game is played in Chinese."""
+    descriptions, the assists' names, the race chips, the emblems switch and its line (on the
+    Assists tab); the game is played in Chinese."""
     window = make_window(root, maps_dir, tmp_path, cfg=config())
     root.update_idletasks()
-    assert root.title() == "星际陪练"  # the product's Chinese name (2026-12-20)
+    assert root.title() == "星际陪练"  # the product's Chinese name
     texts = label_texts(root)
     words = {"开始游戏", "教练的开局", "我方", "敌方（电脑）", "你", "对手 1", "难度", "打法"}
     assert words | {"1v1 的地图", "+ 添加", "命令 ▸", "复制", "语言"} <= set(texts)

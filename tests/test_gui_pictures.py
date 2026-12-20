@@ -1,10 +1,9 @@
-"""`copilot gui` (copilot/gui.py), part two: Steven's own pictures in images/ on the window (the
-race chips of every player's row, the window's icon and logo), the race emblems switch (Steven,
-2026-12-03: "种族卡片上的图案一键切换"; on the Assists tab since deviation 352) and the
-official emblems' download (Steven, 2026-12-04: "one button
-to let user agree to download and use it, we don't hardcode"; copilot/official_emblems.py, never
-the network here). The rest of the window: tests/test_gui.py and test_gui_assists_layout.py;
-the helpers and how the windows are built: tests/fakes_gui.py."""
+"""`copilot gui` (copilot/gui.py), part two: the pictures in images/ on the window (the race
+chips of every player's row, the window's icon and logo), the race emblems switch (on the
+Assists tab) and the official emblems' download (one button: the user agrees, then they are
+downloaded, nothing hard-coded; copilot/official_emblems.py, never the network here). The rest
+of the window: tests/test_gui.py and test_gui_assists_layout.py; the helpers and how the windows
+are built: tests/fakes_gui.py."""
 
 from __future__ import annotations
 
@@ -299,8 +298,8 @@ def test_a_download_puts_the_emblems_on_the_cards(
     assert not any(b.instate(["disabled"]) for b in window.emblems_buttons.values())
     assert load_last(last)["emblems"] == "pictures"
     assert window.emblems_hint is None and hint.grid_info() == {}  # hidden
-    # the panel resized: the lines' wrapping still finds them (2026-12-04: a destroyed hint
-    # raised TclError here)
+    # the panel resized: the lines' wrapping still finds them (a destroyed hint used to raise
+    # TclError here)
     window.offer_link.master.master.event_generate("<Configure>", width=600, height=400)
     assert errors == []
     text = str(window.offer_link.cget("text"))

@@ -1,7 +1,7 @@
-"""The coach's game facts (copilot/coach/facts.py): which ability makes a unit in this SC2
-(deviation 167). SC2 5.0.17's baneling: the game data's creation ability 80
-(MorphZerglingToBaneling) is not available; the zergling's MorphToBaneling is 4124, and the
-cocoon carries it. Fake game data, no SC2."""
+"""The coach's game facts (copilot/coach/facts.py): which ability makes a unit in this SC2. SC2
+5.0.17's baneling: the game data's creation ability 80 (MorphZerglingToBaneling) is not
+available; the zergling's MorphToBaneling is 4124, and the cocoon carries it. Fake game data, no
+SC2."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 from copilot.coach.facts import GameFacts, made_by, read_game_facts, unit_cost
 from copilot.snapshot import OrderView
 
-MORPH_TO_BANELING = 4124  # SC2 5.0.17 (scenario baneling_morph, Z26)
+MORPH_TO_BANELING = 4124  # SC2 5.0.17 (scenario baneling_morph)
 OLD_BANELING = 80  # MorphZerglingToBaneling: listed, not available
 OBSERVER_MORPH = 4121  # burnysc2's MORPHTOBANELING_BANELING: an observer's morph in 5.0.17
 MORPH_TO_RAVAGER = 2330
@@ -69,7 +69,7 @@ def test_the_game_facts_carry_4124_for_the_baneling() -> None:
 
 
 def test_unit_values_are_minerals_and_gas_of_every_known_type_for_auto_join() -> None:
-    """auto_join weighs fights with them (deviation 109): the raw proto's costs, a type
+    """auto_join weighs fights with them: the raw proto's costs, a type
     burnysc2 does not know left out; the pipeline hands them to auto_join."""
     from fakes import Game
 

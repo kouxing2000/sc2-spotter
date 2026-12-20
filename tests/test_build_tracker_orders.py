@@ -1,6 +1,6 @@
 """The build tracker and orders (copilot/coach/build_tracker.py): an order a finished building
 answers already is not one more on the way, and a step done on orders alone opens again when
-the game refuses the order. 2026-11-27, the Terran session: tvtstd's third command center was
+the game refuses the order. Seen in Terran games: tvtstd's third command center was
 done the frame the natural finished (its SCV still had the build order), and zvtbane's Baneling
 Nest stayed done after the game refused it (CantBuildLocationInvalid)."""
 
@@ -79,9 +79,9 @@ def done(t: BuildTracker) -> list[str]:
 
 
 def test_the_natural_finished_with_its_scv_still_ordered_is_one_base_not_two() -> None:
-    """tvtstd (runs/simtest-terran-20261127-205136, loop 5472; -203608, loop 5172): the main an
-    orbital, the natural just finished, its SCV's order to build it not gone yet. It counted
-    as a third command center: the third base's step done with two bases all game."""
+    """tvtstd (two simtests, loops 5472 and 5172): the main an orbital, the natural just
+    finished, its SCV's order to build it not gone yet. It counted as a third command center:
+    the third base's step done with two bases all game."""
     t = tracker("terran", ("COMMANDCENTER", 1), ("COMMANDCENTER", 2))
     main = building(100, "ORBITALCOMMAND", MAIN)
     t.update(at(1.0, main))  # the start: one
@@ -167,7 +167,7 @@ def test_an_order_for_another_spot_is_still_on_the_way() -> None:
 def test_a_step_done_on_an_order_the_game_refused_is_open_again(
     race: str, kind: str, item: str, ability: int
 ) -> None:
-    """zvtbane (runs/simtest-zerg-20261127-203420): the drone's Baneling Nest was done at the
+    """zvtbane (a simtest): the drone's Baneling Nest was done at the
     order (5:16) and stayed done after the game refused it (CantBuildLocationInvalid, 5:19):
     no nest, no banelings, and the coach never said it again."""
     t = tracker(race, (item, 1))
@@ -214,11 +214,11 @@ def test_a_research_cancelled_is_open_again() -> None:
 # ---------------------------------------------------------------- a unit morphed on
 
 ROACH_EGG = AbilityId.LARVATRAIN_ROACH.value
-TO_RAVAGER = AbilityId.MORPHTORAVAGER_RAVAGER.value  # 2330 in this SC2 (Z27)
+TO_RAVAGER = AbilityId.MORPHTORAVAGER_RAVAGER.value  # 2330 in this SC2
 
 
 def test_a_roach_morphed_into_a_ravager_still_counts_for_the_roach_step() -> None:
-    """The ravager practice build (runs/simtest-zerg-20261204-192110): "six roaches", done on
+    """The ravager practice build (a simtest): "six roaches", done on
     the eggs; two roaches became ravagers while the last eggs hatched, the step counted four
     roaches, opened again and the coach said they were behind (build_behind). A ravager (its
     cocoon too) is still a roach the step made, as a lair is still a hatchery."""
@@ -248,11 +248,11 @@ def test_the_morphs_are_burnysc2_names() -> None:
     assert names <= set(UnitTypeId.__members__)
 
 
-# ---------------------------------------------------------------- peek (Z46)
+# ---------------------------------------------------------------- peek
 
 
 def test_peek_gives_the_current_step_and_changes_nothing() -> None:
-    """Z46: the behaviors look before the coach's first update (copilot.pipeline
+    """The behaviors look before the coach's first update (copilot.pipeline
     `_build_step`): `peek` gives the step `update` would, what the game started with counted
     from the first snapshot, the steps a `skip` leaves out passed over, and the tracker as
     it was (nothing done, the start not taken)."""

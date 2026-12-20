@@ -1,4 +1,4 @@
-"""The game's refusals against config/refusals.yaml (test audit, 2026-11-25), without SC2."""
+"""The game's refusals against config/refusals.yaml, without SC2."""
 
 from __future__ import annotations
 

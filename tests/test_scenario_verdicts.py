@@ -1,5 +1,4 @@
-"""The test audit's hollow checks (2026-11-25), each judged without SC2: a scenario that tested
-nothing must not pass."""
+"""Hollow checks, each judged without SC2: a scenario that tested nothing must not pass."""
 
 from __future__ import annotations
 
@@ -37,7 +36,7 @@ def test_storm_fails_a_trial_without_the_effect() -> None:
 
 
 def test_storm_fails_when_the_dodge_saves_too_few() -> None:
-    # held marines with effect_dodge off: 0.33 of 8 lived; with it on 7.33 (2026-11-25)
+    # held marines with effect_dodge off: 0.33 of 8 lived; with it on 7.33
     assert MIN_SURVIVORS > 1 and MIN_SURVIVORS < 7
     assert storm([dodged(0, 1), dodged(1, 0)]).startswith("FAIL: mean survivors 0.5")
     assert storm([dodged(0, 7), dodged(1, 8)]) == "PASS"
@@ -71,7 +70,7 @@ def test_kite_compare_needs_kite_leases_where_it_kites() -> None:
 
 
 def test_kite_leases_in_a_trial_a_stray_came_into_do_not_count() -> None:
-    """The nightly of 2026-12-01: the computer's drone came into a stalkers_stalkers trial and
+    """A nightly run: the computer's drone came into a stalkers_stalkers trial and
     kite rightly kited it; that trial's leases are not kite leasing in stalkers_stalkers."""
     same = [("stalkers_stalkers", True), ("stalkers_stalkers", True)]
     assert kite(same, [1, 0], [["DRONE"], []]) == "PASS"
@@ -89,10 +88,10 @@ def test_kite_amove_without_a_cliff_fails() -> None:
 
 
 def test_kite_amove_judges_kite_not_how_long_the_fight_took() -> None:
-    """t-arena --only join,kite_amove, 2026-12-14 (deviation 286): trial 6's fight had one
-    marine and one roach left at 20 s and failed as "timed out", decided by the random state
-    the part before left. A fight watched to FIGHT_S is a whole
-    trial; one where nobody died in it is no fight (or kite stepping back forever)."""
+    """t-arena --only join,kite_amove: trial 6's fight had one marine and one roach left at 20 s and
+    failed as "timed out", decided by the random state the part before left. A fight watched to
+    FIGHT_S is a whole trial; one where nobody died in it is no fight (or kite stepping back
+    forever)."""
     plan = amove_plan(["idle", "amove"], 1)
 
     def fight(i: int, kind: str, lost: int, killed: int, still: bool) -> KiteAmoveTrial:
@@ -155,8 +154,8 @@ def lowhp_trial(i: int, on: bool = True, **kw: object) -> LowHpTrial:
 
 
 def test_lowhp_allows_one_step_past_the_lease_limit() -> None:
-    """The scenario sees a lease end a step after the manager released it (2026-11-27: let go
-    after 44 loops of 45, measured 46)."""
+    """The scenario sees a lease end a step after the manager released it (let go after 44
+    loops of 45, measured 46)."""
     spec = LowHpSpec("lowhp", 1)
     assert spec._judge(lowhp_trial(0, duration_loops=46, step_loops=2))
     assert spec._judge(lowhp_trial(0, duration_loops=47, step_loops=2))
@@ -194,8 +193,8 @@ def test_lowhp_compare_needs_the_victim_alive_in_most_on_trials() -> None:
 
 
 # ---------------------------------------------------------------- march, support_safety
-# On scenarios/trials.py since refactor batch 2 (2026-11-27; they were protoss_casts' CastRig):
-# the old rig's loop and switches, the same checks.
+# On scenarios/trials.py (they were protoss_casts' CastRig): the old rig's loop and switches,
+# the same checks.
 
 
 def measured(i: int, on: bool, **measures: float) -> Trial:

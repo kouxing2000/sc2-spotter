@@ -1,7 +1,7 @@
-"""Flying units in kite, low_hp_retreat and auto_join (Steven, 2026-12-10, about battlecruisers
-and other air units that fire on the move; deviations 240-242), and copilot/micro/air.py.
+"""Flying units in kite, low_hp_retreat and auto_join (battlecruisers and other air units that
+fire on the move), and copilot/micro/air.py.
 
-No SC2: units by hand with the game data's numbers (scenario air_moving, 2026-12-10: phoenix
+No SC2: units by hand with the game data's numbers (scenario air_moving: phoenix
 air 5 and 5.95 a second, mutalisk 3 and 5.6, viking air 9 and 3.85, banshee ground 6 and 3.85,
 battlecruiser 6 both, burnysc2's, and 2.62; a void ray has no weapon in the data)."""
 
@@ -92,7 +92,7 @@ def structures(snap: Snapshot, *seen: UnitView) -> Snapshot:
 def test_ranges_come_from_the_data_or_the_table() -> None:
     air = Air.of_config(CFG.threats)
     ray = voidray(1, (50.0, 50.0))
-    assert (air.ground(ray), air.air(ray)) == (6.0, 6.0)  # threats.weapon_ranges (待核实)
+    assert (air.ground(ray), air.air(ray)) == (6.0, 6.0)  # threats.weapon_ranges (not verified)
     assert (air.ground(marine(2, (0, 0))), air.air(marine(2, (0, 0)))) == (5.0, 5.0)
     v = viking(3, (0.0, 0.0))
     assert air.against(v, muta(4, (1.0, 1.0))) == 9.0
@@ -131,7 +131,7 @@ def test_a_flight_enters_no_anti_air_reach_and_stays_on_the_map() -> None:
     assert spot is not None and spot[0] < 50.5 + 1e-9  # turned away from both
 
 
-# ---------------------------------------------------------------- kite (deviation 240)
+# ---------------------------------------------------------------- kite
 
 
 def kite(**changes: Any) -> Kite:
@@ -164,7 +164,7 @@ def test_phoenixes_kite_mutalisks_vikings_a_battlecruiser() -> None:
 
 
 def test_a_flyer_that_fires_on_the_move_backs_off_whatever_its_cooldown() -> None:
-    """air_moving 2026-12-10: a phoenix and a battlecruiser hit their target on a MOVE. Pressed,
+    """Scenario air_moving: a phoenix and a battlecruiser hit their target on a MOVE. Pressed,
     a phoenix keeps backing off, weapon ready or not; a viking stops to fire as ground units do."""
     k = kite()
     mutas = [muta(10, (53.5, 50.0)), muta(11, (54.0, 51.0), hp=0.3)]
@@ -317,9 +317,9 @@ def test_a_carrier_launches_first() -> None:
 
 
 def test_a_carrier_stands_against_faster_anti_air() -> None:
-    """Steven, 2026-12-15: "只躲比它慢的防空" (scenario carrier_kite: four hydralisks, 3.15 to
-    its 2.62, caught it as it backed off). A faster one near: no lease; one coming near ends
-    it."""
+    """A carrier backs off only from anti-air slower than it (scenario carrier_kite: four
+    hydralisks, 3.15 to its 2.62, caught it as it backed off). A faster one near: no lease;
+    one coming near ends it."""
     k = kite()
     c = carrier(1, (50.0, 50.0))
     out = [interceptor(2, (55.0, 50.0))]
@@ -393,9 +393,9 @@ def test_a_hurt_flyer_pulls_back_from_anti_air() -> None:
 
 
 def test_a_hurt_carrier_pulls_back_too() -> None:
-    """Steven, 2026-12-15: "航母本体受伤害...超过一定的比例，就要撤退". low_hp_retreat already
+    """A carrier whose hull is hurt past a share pulls back. low_hp_retreat already
     takes a carrier (its range from threats.weapon_ranges): shields and hull below
-    hp_threshold (0.35) of the 300 hull, 105, with anti-air in reach."""  # noqa: RUF002 (his words)
+    hp_threshold (0.35) of the 300 hull, 105, with anti-air in reach."""
     r = retreat()
     near = structures(
         snapshot([carrier(1, (50.0, 50.0), health_percentage=0.3)], []), turret(30, (58.0, 50.0))
@@ -551,7 +551,7 @@ def test_flyers_count_in_the_weighing_when_they_can_shoot_the_other_side() -> No
 
 
 def test_a_battlecruisers_own_orders_read_as_the_usual_ones() -> None:
-    """scenario air_micro 2026-12-10: a battlecruiser sent MOVE_MOVE showed MOVE_BATTLECRUISER in
+    """Scenario air_micro: a battlecruiser sent MOVE_MOVE showed MOVE_BATTLECRUISER in
     its orders, and signal B ended its retreat as a take-back. Rule 3: the ids are burnysc2's,
     and each pair shares its generic ability in the game data."""
     from sc2.dicts.generic_redirect_abilities import GENERIC_REDIRECT_ABILITIES
@@ -575,7 +575,7 @@ def test_a_battlecruisers_own_orders_read_as_the_usual_ones() -> None:
     assert view.ability_id == MOVE_MOVE
 
 
-# ---------------------------------------------------------------- air_focus (deviation 306)
+# ---------------------------------------------------------------- air_focus
 
 
 def focus(**changes: Any) -> AirFocus:
@@ -593,9 +593,9 @@ def zealot(tag: int, pos: Point, **kw: Any) -> UnitView:
 
 
 def test_an_air_army_on_an_amove_shoots_anti_air_first() -> None:
-    """Steven, 2026-12-15: "我觉得如果我们都是空军的话，那我们应该优先打那些能防空的单位啊", then
-    "新行为：全空军时自动点防空". Two carriers a-moved: past the zealot in front (no anti-air,
-    the least life), the marine with the least life left in range; kept while in range."""  # noqa: RUF002 (his words)
+    """An army all in the air shoots the units that can hit air first. Two carriers a-moved:
+    past the zealot in front (no anti-air, the least life), the marine with the least life
+    left in range; kept while in range."""
     f = focus()
     ours = [carrier(1, (50.0, 50.0), orders=amove()), carrier(2, (50.0, 53.0), orders=amove())]
     front = zealot(10, (54.0, 50.0), health_percentage=0.2)
@@ -616,10 +616,10 @@ def test_an_air_army_on_an_amove_shoots_anti_air_first() -> None:
 
 
 def test_a_carrier_building_interceptors_keeps_the_help_and_gets_your_amove_back() -> None:
-    """Deviation 362: a carrier building interceptors shows the build (1042) first, the order it
+    """A carrier building interceptors shows the build (1042) first, the order it
     was given after it, all through the copilot's attack. Signal B took the build for your
-    take-back (runs/20261216-194747: 68 times in one game), and the restore gave the build back
-    (NotSupported: 10 s left alone; scenario armed_first, 2026-12-15). The whole pipeline: the
+    take-back (68 times in one game), and the restore gave the build back
+    (NotSupported: 10 s left alone; scenario armed_first). The whole pipeline: the
     lease runs on while it builds, and your a-move comes back when the marine is gone."""
     behaviors = {b: {"enabled": b == "air_focus"} for b in BEHAVIOR_IDS}
     game = Game(config({"game": {"race": "protoss"}, "behaviors": behaviors}), micro_only=True)
@@ -651,7 +651,7 @@ def test_a_carrier_building_interceptors_keeps_the_help_and_gets_your_amove_back
 
 
 def test_air_focus_keeps_the_unit_while_anti_air_is_within_keep_slack() -> None:
-    """Scenario air_focus, 2026-12-15 (deviation 341): once the marines in range died, the
+    """Scenario air_focus: once the marines in range died, the
     others stood 0.1-0.7 beyond range + range_slack; the lease ended, your a-move came back and
     the carriers shot the zealots in front first (13.6 s on, 13.3 s off). While it has the
     unit, an anti-air within range + keep_slack keeps it and is the next target; a new lease

@@ -1,11 +1,10 @@
-"""Ids newer than burnysc2 7.3.0's enums (SC2 5.0.17) must not stop the copilot (deviation 77).
+"""Ids newer than burnysc2 7.3.0's enums (SC2 5.0.17) must not stop the copilot.
 
-The Protoss session's protoss_macro died at 48 s: a gateway auto-morphing into a warpgate had an
-order with ability 4115, and burnysc2's `Unit.orders` raised KeyError in game_data.abilities.
-The snapshot now reads orders and buffs from the raw protos, skips unknown effects, and
-copilot.compat makes burnysc2's own per-step UpgradeId / EffectId parsing fall back to NULL.
-Each unknown id is reported once (telemetry `unknown_ids`).
-"""
+A protoss_macro game died at 48 s: a gateway auto-morphing into a warpgate had an order with ability
+4115, and burnysc2's `Unit.orders` raised KeyError in game_data.abilities. The snapshot now reads
+orders and buffs from the raw protos, skips unknown effects, and copilot.compat makes burnysc2's own
+per-step UpgradeId / EffectId parsing fall back to NULL. Each unknown id is reported once (telemetry
+`unknown_ids`)."""
 
 from __future__ import annotations
 
@@ -20,7 +19,7 @@ from sc2.ids.ability_id import AbilityId
 from copilot import compat
 from copilot.snapshot import OrderView, _effect_view, _unit_view
 
-WARPGATE_MORPH = 4115  # the id from the Protoss session's log; not in burnysc2's AbilityId
+WARPGATE_MORPH = 4115  # the id from that game's log; not in burnysc2's AbilityId
 
 
 @pytest.fixture(autouse=True)
@@ -166,11 +165,11 @@ XELNAGA_INDICATOR = 2009  # XELNAGATOWERRANGEINDICATORDUMMY in SC2 5.0.17; not i
 
 
 def test_a_unit_type_burnysc2_does_not_know_goes_through_the_snapshot() -> None:
-    """Spike S8 on a Battle.net map, 2026-11-25 (deviation 107): "2009 is not a valid
-    UnitTypeId" from burnysc2's Unit.type_id. burnysc2 reads type_id for every own unit every
-    step, and the game data may lack the type too (it keeps only available ones). With
-    copilot.compat the type is UNKNOWN_2009 (its number kept), its data an inert stand-in, and
-    the snapshot leaves the unit out whoever owns it: no behavior counts, leases or targets it."""
+    """Spike S8 on a Battle.net map: "2009 is not a valid UnitTypeId" from burnysc2's Unit.type_id.
+    burnysc2 reads type_id for every own unit every step, and the game data may lack the type too
+    (it keeps only available ones). With copilot.compat the type is UNKNOWN_2009 (its number kept),
+    its data an inert stand-in, and the snapshot leaves the unit out whoever owns it: no behavior
+    counts, leases or targets it."""
     from fakes_bot import fake_bot
     from fakes_bot import game_data as _game_data
     from fakes_bot import real_unit as _real_unit

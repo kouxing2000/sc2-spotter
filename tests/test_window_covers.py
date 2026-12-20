@@ -1,9 +1,8 @@
-"""Everything a player can choose for a game shows in the start window, or is listed here with
-why not (Steven, 2026-12-16: "你确保我们的游戏启动 UI 中，已经体现了我们新加的所有功能";
-deviation 346). The audit that day found the 2v2 teammate (`--teammate`) and the team chat
-(voice.chat: steps / all / off) missing, and the 2v3 teammate's row offering Zerg, which the
-game refuses. In the style of tests/test_suite_covers.py: each kind of thing a player can pick
-is read from where the code keeps it, the window's from what it is built of:
+"""Everything a player can choose for a game shows in the start window, or is listed here with why
+not. Without this check the 2v2 teammate (`--teammate`) and the team chat (voice.chat: steps / all /
+off) were missing from the window, and the 2v3 teammate's row offered Zerg, which the game refuses.
+In the style of tests/test_suite_covers.py: each kind of thing a player can pick is read from where
+the code keeps it, the window's from what it is built of:
 
   chat switches   every `!word on|off` / `off|remind|auto` (copilot/control/names.py's MICRO,
                   MACRO and COACH_RULES, each race's chat_words, and the few parse_chat knows
@@ -15,15 +14,13 @@ is read from where the code keeps it, the window's from what it is built of:
   play's options  every option of `copilot play` -> in the command the window starts
                   (Choices.play_argv)
   lineups, builds every `--mode` (main.py) -> a lineup the Game tab's + and x make
-                  (launcher.LINEUPS: deviation 352); every build of `copilot builds` -> the
+                  (launcher.LINEUPS); every build of `copilot builds` -> the
                   coach build list of some lineup's matchup (build_options)
 
 Something deliberately not in the window goes into NOT_IN_WINDOW with the reason: what nobody
-switches (Steven prefers simple rules: no control for it), what is a test's, or what is set in
-game. A sub-feature's switch of its own (test_suite_covers.FEATURES: kite.carrier,
-auto_chrono.key_path...) needs no control: the window switches its feature; deviation 346's
-table in docs/progress.md says why for each one of that day.
-"""  # noqa: RUF002 (his words, with their full-width comma)
+switches (simple rules: no control for it), what is a test's, or what is set in game. A
+sub-feature's switch of its own (test_suite_covers.FEATURES: kite.carrier, auto_chrono.key_path...)
+needs no control: the window switches its feature."""
 
 from __future__ import annotations
 
@@ -93,7 +90,7 @@ NOT_IN_WINDOW = {
     "races.*.*.restore": "what a unit does after a lease: each behavior's own design",
     "macro.auto_repair.repair_structures": "which buildings SCVs repair: the config's",
     "macro.auto_deploy.units.*.place": "where each unit sets up: the config's",
-    # lineups (`--mode`) the side cards do not make (deviation 352)
+    # lineups (`--mode`) the side cards do not make
     "4v4": "our side has three at most (Steven, 2026-12-17: 3v3 first; deviation 357); "
     "--mode 4v4 is refused too",
 }

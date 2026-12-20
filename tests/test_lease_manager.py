@@ -116,8 +116,8 @@ def test_rule3_cooldown_blocks_unless_emergency() -> None:
     assert m.try_acquire(
         req(1, emergency=True, priority=100), snapshot(army(), loop=111), ON
     ).accepted
-    # a cast waits for no cooldown (deviation 202: march let a tank go as the fight started,
-    # and auto_deploy's siege waited it out); the human's cooldown still holds it (rule 2)
+    # a cast waits for no cooldown (march let a tank go as the fight started, and
+    # auto_deploy's siege waited it out); the human's cooldown still holds it (rule 2)
     m3, ledger3, _ = make()
     assert m3.try_acquire(req(1), snapshot(army(), loop=100), ON).accepted
     m3.release(1, EndReason.DONE, snapshot(army(), loop=110), ledger3)
@@ -146,7 +146,7 @@ def test_rule4_min_human_quiet() -> None:
 
 
 def test_rule4_zero_quiet_still_blocks_the_same_loop() -> None:
-    """Dodge has min_human_quiet_ms 0, but a unit the human commands this loop stays his."""
+    """Dodge has min_human_quiet_ms 0, but a unit the human commands this loop stays the human's."""
     m, _, _ = make()
     m.note_human_command(1, 100)
     d = m.try_acquire(req(1, quiet=0, emergency=True), snapshot(army(), loop=100), ON)
@@ -183,7 +183,7 @@ def test_rule5_max_concurrent() -> None:
 
 
 def uncapped(tag: int) -> LeaseRequest:
-    """effect_dodge's request (behaviors.effect_dodge.capped: false; deviation 298)."""
+    """effect_dodge's request (behaviors.effect_dodge.capped: false)."""
     return replace(req(tag, "effect_dodge", priority=100, emergency=True), capped=False)
 
 
@@ -218,7 +218,7 @@ def test_rule5_an_uncapped_request_is_in_neither_cap_and_takes_no_room() -> None
 
 
 def test_rule5_a_capped_dodge_is_held_as_before() -> None:
-    """behaviors.effect_dodge.capped: true, the old rule: one of the two (deviation 296)."""
+    """behaviors.effect_dodge.capped: true, the old rule: one of the two."""
     m, _, _ = make()
     snap = snapshot(army(2))
     capped = req(1, "effect_dodge", priority=100, emergency=True)
@@ -393,7 +393,7 @@ def test_restore_prior_target_unit_alive_and_gone() -> None:
 
 
 def test_a_carriers_interceptor_build_is_never_given_back() -> None:
-    """Deviation 362: a carrier building interceptors shows BUILD_INTERCEPTORS (1042) first and
+    """A carrier building interceptors shows BUILD_INTERCEPTORS (1042) first and
     your a-move after it. The lease's prior is your a-move, given back at the end, while it builds
     again (the copilot's attack under the build); a carrier only building gets nothing back: the
     game refused the build as a restore (NotSupported) and backed the carrier off 10 s."""
@@ -470,9 +470,9 @@ def test_human_override_ends_only_leased_units_and_notes_all() -> None:
 
 
 def test_a_unit_taken_back_again_and_again_stays_yours_longer() -> None:
-    """Round 2 (2026-11-25, deviation 171, the coordinator's call): a unit taken back 3 times
-    in 30 s, the copilot back each time after 3 s. Each take-back within takeback_window_s
-    doubles the cooldown (3, 6, 12 s, at most takeback_max_s); a quiet window starts over."""
+    """A unit taken back 3 times in 30 s, the copilot back each time after 3 s. Each take-back
+    within takeback_window_s doubles the cooldown (3, 6, 12 s, at most takeback_max_s); a quiet
+    window starts over."""
     from fakes import config as make_config
 
     from copilot.config import seconds_to_loops
@@ -485,7 +485,7 @@ def test_a_unit_taken_back_again_and_again_stays_yours_longer() -> None:
     got = [m.human_cooldown(1, loop) for loop in (100, 300, 500, 700)]
     assert got == [base, 2 * base, 4 * base, longest]  # 3, 6, 12 s, then the cap
     quiet = 700 + seconds_to_loops(cfg.lease.takeback_window_s) + 1
-    assert m.human_cooldown(1, quiet) == base  # a quiet window: Steven's 3 s again
+    assert m.human_cooldown(1, quiet) == base  # a quiet window: the 3 s again
     assert m.human_cooldown(2, 100) == base  # per unit
     off = LeaseManager(make_config({"lease": {"takeback_backoff": False}}).lease)
     assert [off.human_cooldown(1, loop) for loop in (100, 300, 500)] == [base] * 3

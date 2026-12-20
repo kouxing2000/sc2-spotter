@@ -1,5 +1,5 @@
-"""An exception inside one behavior (game.behavior_errors; 2026-11-23: an equal-surplus sort
-crashed the Protoss session's protoss_build). When a person plays it is isolated: logged with
+"""An exception inside one behavior (game.behavior_errors; an equal-surplus sort once crashed
+protoss_build). When a person plays it is isolated: logged with
 its traceback, that behavior switched off for the game (its leases end with their restore),
 said once. In tests and scenarios it raises."""
 

@@ -1,5 +1,5 @@
-"""`copilot builds --check` (copilot/coach/build_check.py; Steven, 2026-12-18: can other developers
-add a coach build, and is it easy to check? Deviation 372). Every file in builds/ passes it, so a
+"""`copilot builds --check` (copilot/coach/build_check.py: a contributor can add a coach build
+and check it easily). Every file in builds/ passes it, so a
 pull request with a broken build fails here; each check refuses a small broken build. And the
 game check's verdict (scenarios/build_game.py) from what a game saw, without the game. No SC2."""
 
@@ -96,7 +96,7 @@ def test_the_template_is_checked_and_never_played(tmp_path: Path) -> None:
         ("terran", [(20, "STARPORT")], "step 4 (STARPORT)", "FACTORY first"),
         ("protoss", [(30, "COLOSSUS")], "step 5 (COLOSSUS)", "ROBOTICSFACILITY first"),
         ("terran", [(20, "GHOST")], "step 4 (GHOST)", "BARRACKSTECHLAB first"),
-        # SC2 5.0.17's game data too (the game check, 2026-12-18): no difference for a cyclone
+        # SC2 5.0.17's game data too (the game check): no difference for a cyclone
         ("terran", [(20, "FACTORY"), (24, "CYCLONE")], "step 5 (CYCLONE)", "FACTORYTECHLAB"),
     ],
 )

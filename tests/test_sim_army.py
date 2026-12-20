@@ -116,7 +116,7 @@ def test_a_split_army_compares_the_units_in_the_fight() -> None:
 
 
 def test_it_does_not_retreat_from_its_own_base() -> None:
-    """A Protoss 2v2 army retreated from its own base 8 times and the base died (2026-11-25)."""
+    """A Protoss 2v2 army retreated from its own base 8 times and the base died."""
     brain = ArmyBrain(CFG)
     wave = [Seen((21.0, 21.0 + i * 0.5), 300.0) for i in range(6)]  # 1800 at home
     plan = brain.decide(10.0, army(3, (20.0, 20.0)), wave, [HOME], RALLY, [ENEMY_MAIN])
@@ -135,8 +135,8 @@ def test_an_attack_on_a_base_ends_the_regroup() -> None:
 
 
 def test_in_an_attack_support_units_move_to_the_fighters_instead_of_the_target() -> None:
-    """Steven, 2026-12-01: the medivac flew alone into the enemy base (111: an attack, then the
-    idle ones attack-moved again, medivacs first each time)."""
+    """The medivac flew alone into the enemy base (111: an attack, then the idle ones attack-moved
+    again, medivacs first each time)."""
     marines = army(4, at=(50.0, 50.0))
     medivac = Seen((40.0, 40.0), 200.0, 2.0, idle=True)
     ours = [*marines, medivac]
@@ -160,8 +160,8 @@ def test_in_an_attack_support_units_move_to_the_fighters_instead_of_the_target()
 
 
 def test_the_mix_counts_a_units_other_modes() -> None:
-    """2026-12-01: an observer in surveillance mode (auto_deploy) was not an OBSERVER, so the
-    simulated player made another each time (6 in blinkcolossus; the mix has 1)."""
+    """An observer in surveillance mode (auto_deploy) was not an OBSERVER, so the simulated player
+    made another each time (6 in blinkcolossus; the mix has 1)."""
     aliases = {"OBSERVER": ("OBSERVERSIEGEMODE",), "SIEGETANK": ("SIEGETANKSIEGED",)}
 
     def same_as(name: str) -> frozenset[str]:
@@ -190,7 +190,7 @@ def test_support_lead_measures_a_support_unit_ahead_of_the_fighters() -> None:
 
 
 def test_a_support_unit_is_made_only_up_to_its_share() -> None:
-    """blinkcolossus, 2026-12-01: with nothing else makeable, observer after observer."""
+    """blinkcolossus: with nothing else makeable, observer after observer."""
     mix = {"STALKER": 8.0, "ZEALOT": 6.0, "OBSERVER": 1.0, "COLOSSUS": 5.0}  # 20
     support = frozenset({"OBSERVER"})
     # 16 units: the observer's share is 0.85; it has one: not tried, the others are
@@ -203,8 +203,8 @@ def test_a_support_unit_is_made_only_up_to_its_share() -> None:
 
 
 def test_tanks_left_at_home_do_not_keep_the_army_from_moving_on() -> None:
-    """2026-12-14: tanks the copilot sieged at home pulled the army's center back, the start
-    was never "reached", and the army stood at the enemy main for 7 minutes."""
+    """Tanks the copilot sieged at home pulled the army's center back, the start was never
+    "reached", and the army stood at the enemy main for 7 minutes."""
     brain = ArmyBrain(CFG)
     brain.decide(10.0, army(10), [], [HOME], RALLY, [ENEMY_MAIN], hunt=[OTHER])
     there = army(10, ENEMY_MAIN) + army(8, HOME)  # the center is far from ENEMY_MAIN
@@ -250,8 +250,8 @@ def test_every_base_looked_at_and_nothing_found_it_gathers() -> None:
 
 
 def test_medivacs_go_with_the_front_not_with_tanks_left_at_home() -> None:
-    """Steven, 2026-12-14: "运输机从来都不动", "就躲在家里 躲在后方": the center of every fighter,
-    tanks sieged at home and units just made there too, kept the medivacs at home."""
+    """The medivacs never moved, they hid at home behind the army: the center of every fighter,
+    tanks sieged at home and units just made there too, kept them at home."""
     out = army(10, at=(90.0, 90.0), idle=False)
     home = army(10, at=HOME, idle=False)
     medivac = Seen(HOME, 200.0, 2.0, idle=True)

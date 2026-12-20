@@ -1,8 +1,8 @@
-"""Every behavior and assist is covered by the lean suite (docs/agent-harness.md #4; Steven,
-2026-11-25: "Do 1, 2, 4, 6"). A scenario nobody runs breaks quietly: the test audit found 15
-not run since 11-22/23 while copilot/ had 33 commits. So each id the code has (the assists
-catalog, the micro registry, every race's behaviors, the coach and auto_group) must be named in
-some lean item's `covers:` in config/suites.yaml, and every name there must be real."""
+"""Every behavior and assist is covered by the lean suite (CONTRIBUTING.md, "Test suites"). A
+scenario nobody runs breaks quietly: an audit of the tests once found 15 not run for days while
+copilot/ had 33 commits. So each id the code has (the assists catalog, the micro registry, every
+race's behaviors, the coach and auto_group) must be named in some lean item's `covers:` in
+config/suites.yaml, and every name there must be real."""
 
 from __future__ import annotations
 
@@ -103,14 +103,13 @@ NOT_IN_LEAN = {
     # (tests/test_armed_first.py); scenario armed_first switches kite off to weigh it alone
     "armed_first.kite_too": "unit tests only",
     # hold events do not say whether a hold was urgent, so no lean game is known to show it;
-    # unit tests in tests/test_urgent_hold.py, and Phase 1's simtests when it came (f9aa72a:
+    # unit tests in tests/test_urgent_hold.py, and the simtests when it came (f9aa72a:
     # hellbanshee seed 2, the 85-cap block 14.5 -> 5.5 s)
     "auto_supply.urgent_hold": "unit tests only",
-    # auto_group's numbers from the start window (2026-11-29): config values, not behaviors.
-    # Unit tests (tests/test_assists.py, test_gui_assists_layout.py, test_launcher.py); the
-    # lean `group` item plays the config's (2, 1); `scenario group --assist army_group=3` was
-    # run by hand. The brief kept them out of config/suites.yaml
-    # ("scenario group 已经在 lean 里就行")
+    # auto_group's numbers from the start window: config values, not behaviors. Unit tests
+    # (tests/test_assists.py, test_gui_assists_layout.py, test_launcher.py); the lean `group`
+    # item plays the config's (2, 1); `scenario group --assist army_group=3` was run by hand.
+    # Kept out of config/suites.yaml: scenario group in lean is enough
     "army_group": "unit tests; lean group runs the default",
     "exclude_group": "unit tests; lean group runs the default",
     "buildings_group": "unit tests; lean building_group runs the default",
@@ -120,7 +119,7 @@ NOT_IN_LEAN = {
 def code_ids() -> set[str]:
     cfg = load_config()
     # micro, macro (each race's too), coach, group; the coach's rules with a switch of their own
-    # (deviation 190) are its features: the assist `plan` is coach.plan
+    # are its features: the assist `plan` is coach.plan
     ids = {f"coach.{a.id}" if a.id in COACH_SWITCHES else a.id for a in catalog(cfg).assists}
     ids |= set(BEHAVIOR_IDS)
     for race in RACES:

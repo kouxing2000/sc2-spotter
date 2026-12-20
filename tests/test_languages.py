@@ -1,4 +1,4 @@
-"""Two languages (game.language zh | en; Steven, 2026-11-27: "希望你能把中英文都能切换").
+"""Two languages (game.language zh | en).
 
 Every file of words has the other language's twin with the same keys and the same {placeholders}
 (a line added in one language only fails here); the English has no Chinese in it; the default

@@ -1,5 +1,5 @@
-"""runs/index.jsonl and `copilot runs` (copilot/telemetry/runs.py; Steven, 2026-11-24: find
-what to improve across games): one line per game, the table and the totals. No SC2."""
+"""runs/index.jsonl and `copilot runs` (copilot/telemetry/runs.py: find what to improve across
+games): one line per game, the table and the totals. No SC2."""
 
 from __future__ import annotations
 
@@ -128,14 +128,14 @@ def test_the_runner_adds_the_line(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
 
 
 def test_the_simulated_players_own_marks(tmp_path: Path) -> None:
-    """copilot simtest (deviation 165): a detector's mark keeps `auto` and its name in the
+    """copilot simtest: a detector's mark keeps `auto` and its name in the
     summary, the summary's lines say which, and the index counts them by detector."""
     stats = RunStats()
     stats.emit("mark", n=1, clock="0:25", t=25.0, loop=560, note="supply blocked 8 s")
     stats.emit("mark", n=2, clock="0:25", t=25.0, loop=560, note="x", auto=True, detector="a")
     stats.emit("mark", n=3, clock="4:43", t=283.0, loop=6339, note="y", auto=True, detector="a")
     summary = stats.summary({})
-    assert "auto" not in summary["marks"][0]  # Steven's !bug: as before
+    assert "auto" not in summary["marks"][0]  # the player's !bug: as before
     assert summary["marks"][1]["auto"] and summary["marks"][1]["detector"] == "a"
     assert "#2 0:25  [auto: a] x" in format_marks(summary["marks"])[2]
     record = runs.index_record(summary, config(), tmp_path / "run", ["simtest"], {})

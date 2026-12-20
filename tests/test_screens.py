@@ -1,10 +1,9 @@
-"""Which screen StarCraft II opens on (copilot/screens.py, copilot/display.py; Steven,
-2026-12-06: "要支持选择哪个屏幕吗？", "现在就加"). Windows' monitor list read through a fake
-user32 (and the real one only looked at), game.screen's values and how a remembered monitor is
-found again, the arguments for each display mode, Variables.txt's window place (read, never
-written), the config key and the commands. The arguments reaching burnysc2's SC2Process:
-tests/test_display.py; the start window's choice: tests/test_gui.py and tests/test_launcher.py.
-No SC2 starts here."""  # noqa: RUF002 (his words, with their full-width punctuation)
+"""Which screen StarCraft II opens on (copilot/screens.py, copilot/display.py). Windows' monitor
+list read through a fake user32 (and the real one only looked at), game.screen's values and how a
+remembered monitor is found again, the arguments for each display mode, Variables.txt's window place
+(read, never written), the config key and the commands. The arguments reaching burnysc2's
+SC2Process: tests/test_display.py; the start window's choice: tests/test_gui.py and
+tests/test_launcher.py. No SC2 starts here."""
 
 from __future__ import annotations
 
@@ -33,8 +32,8 @@ from copilot.screens import (
     window_arguments,
 )
 
-# Steven's two (2026-12-06, the screen's own pixels): the laptop's 2880x1800 at 200%, primary,
-# and a 2560x1440 one to its left
+# a real pair (the screen's own pixels): a laptop's 2880x1800 at 200%, primary, and a
+# 2560x1440 one to its left
 LAPTOP = Monitor("DISPLAY1", Rect(0, 0, 2880, 1800), Rect(0, 0, 2880, 1720), primary=True)
 LEFT = Monitor("DISPLAY2", Rect(-2560, 0, 2560, 1440), Rect(-2560, 0, 2560, 1400), primary=False)
 STEVENS = [LAPTOP, LEFT]
@@ -84,7 +83,7 @@ class FakeUser32:
         return self.info_result
 
 
-STEVENS_ANSWER = [  # what his Windows answers, per-monitor DPI aware, the external one first
+STEVENS_ANSWER = [  # what that Windows answers, per-monitor DPI aware, the external one first
     ("\\\\.\\DISPLAY2", (-2560, 0, 0, 1440), (-2560, 0, 0, 1400), 0),
     ("\\\\.\\DISPLAY1", (0, 0, 2880, 1800), (0, 0, 2880, 1720), 1),
 ]
@@ -237,8 +236,8 @@ def test_the_side_of_the_main_screen() -> None:
 
 
 def test_the_arguments_for_each_display_mode() -> None:
-    """Windowed: the work area (less the taskbar); fullscreen and borderless: the whole screen
-    (待核实: that SC2 picks the screen by them)."""
+    """Windowed: the work area (less the taskbar); fullscreen and borderless: the whole screen (not
+    verified: that SC2 picks the screen by them)."""
     assert window_arguments(LEFT, "windowed") == {
         "-windowx": "-2560",
         "-windowy": "0",

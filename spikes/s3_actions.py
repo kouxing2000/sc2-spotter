@@ -9,12 +9,13 @@ the ``action_raw`` part burnysc2 parses), burnysc2's ``actions_unit_commands``,
 ``action_errors``, and every change in the set of ``is_selected`` units. In the ``bot_only``
 window the bot moves one SCV itself, to see whether its own raw commands echo back.
 
-Outcome, one of (spec section 12, S3):
+Outcome, one of:
   (a) human commands are visible with unit_tags
   (b) visible but without tags, so is_selected has to fill them in
   (c) not visible: rely on signal B (order diffing) only
 The summary prints a suggested outcome from the per-window counts; the human confirms that
-they actually performed each step. Steps: docs/manual-test.md.
+they actually performed each step. Steps: docs/manual-testing.md, After an SC2 patch or on a
+new machine.
 """
 
 from __future__ import annotations

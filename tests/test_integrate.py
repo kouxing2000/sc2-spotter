@@ -1,4 +1,4 @@
-"""`copilot integrate` (scenarios/integrate.py; docs/agent-harness.md #2) on a throwaway git repo
+"""`copilot integrate` (scenarios/integrate.py; CONTRIBUTING.md) on a throwaway git repo
 in tmp_path: a clean merge, a conflict, --apply, a tree mismatch. The checks are tiny Python
 commands, never ruff/pytest/the suite, so nothing here starts SC2."""
 
@@ -106,7 +106,7 @@ def test_apply_makes_the_same_merges_here_and_the_tree_is_the_tested_one(
 
 def test_keep_leaves_the_worktree_and_still_passes(repo: Path, tmp_path: Path) -> None:
     """--keep: cleanup is "left", and every check green is still a pass (`run` exits 0 on
-    report.ok); the 2026-11-26 run returned 1 with all of them ok."""
+    report.ok); a run once returned 1 with all of them ok."""
     report = run(repo, tmp_path, ["a", "b"], keep=True)
     assert report.steps[-1].name == "cleanup" and report.steps[-1].result == "left"
     assert report.ok and Path(report.worktree).exists()
@@ -205,7 +205,7 @@ def test_a_conflict_while_applying_is_undone(repo: Path, tmp_path: Path) -> None
 def test_master_is_tested_on_never_applied_to_and_no_unknown_branches(
     repo: Path, tmp_path: Path
 ) -> None:
-    """master is the default --base (try-all is gone, 2026-12-01): the trial only reads it, in
+    """master is the default --base (try-all is gone): the trial only reads it, in
     the detached worktree (a clean merge checked there, then the worktree removed); --apply
     onto it is refused before anything runs."""
     g(repo, "branch", "master")

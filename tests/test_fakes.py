@@ -1,6 +1,5 @@
-"""The tests' helpers live in fakes.py and fakes_bot.py (test audit 11, 2026-11-27): no test file
-imports from another test file, and the shared config is read once a session but each test gets
-its own copy."""
+"""The tests' helpers live in fakes.py and fakes_bot.py: no test file imports from another test
+file, and the shared config is read once a session but each test gets its own copy."""
 
 from __future__ import annotations
 

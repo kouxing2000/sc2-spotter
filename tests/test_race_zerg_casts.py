@@ -1,6 +1,6 @@
-"""The Zerg casts (copilot/races/zerg_casts.py; docs/races/zerg.md Z40, Z41): auto_transfuse and
-auto_bile in the fake game, played as Zerg. The fake game has no game data: each
-test gives the behavior the values its bot_query would read.
+"""The Zerg casts (copilot/races/zerg_casts.py): auto_transfuse and auto_bile in the fake game,
+played as Zerg. The fake game has no game data: each test gives the behavior the values its
+bot_query would read.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ def hurt(game: Game, tag: int, share: float) -> list[tuple[int, Any]]:
 
 
 def test_a_queen_transfuses_a_hurt_roach_in_a_fight() -> None:
-    """Z40: half or less of its life, missing at least the heal (75), worth 100, hit just now:
+    """Half or less of its life, missing at least the heal (75), worth 100, hit just now:
     the nearest queen with the energy transfuses it, once (the target's cooldown)."""
     game = transfuse_game(queen(), roach())
     assert casts(game.tick()[1], TRANSFUSE) == []  # full life
@@ -177,7 +177,7 @@ def bile_game(*ravagers: UnitView, changes: dict[str, Any] | None = None) -> Gam
 
 
 def test_a_sieged_tank_gets_the_biles_it_takes() -> None:
-    """Z41: 175 life / 60 a bile: 3, the nearest ravagers in range (9); the fourth keeps its."""
+    """175 life / 60 a bile: 3, the nearest ravagers in range (9); the fourth keeps its."""
     game = bile_game(*(ravager(t, (51.0 + t - 10, 50.0)) for t in (10, 11, 12, 13)))
     game.add_enemy(tank())
     sent = casts(game.tick()[1], BILE)
@@ -241,8 +241,8 @@ def acquired(game: Game, behavior: str) -> list[str]:
 
 
 def test_the_casts_come_from_choose_and_their_leases_say_why_as_before() -> None:
-    """Both casts on CastBehavior's choose() and why() (copilot/micro/cast.py; refactor batch
-    2): the same casts and the same lease reasons as their own find_triggers gave."""
+    """Both casts on CastBehavior's choose() and why() (copilot/micro/cast.py): the same casts and
+    the same lease reasons as their own find_triggers gave."""
     game = transfuse_game(queen(), roach())
     behavior = game.copilot.behaviors["auto_transfuse"]
     snap = game.tick()[0]

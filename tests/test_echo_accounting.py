@@ -1,6 +1,6 @@
-"""What the ledger expects back (deviation 84; Steven's game 2026-11-23: 182 of 634 commands
-never echoed, with no way to tell whose): commands burnysc2 would drop are not waited for,
-commands the game refused are counted as refused, and what is still missing names its behavior.
+"""What the ledger expects back (in one game 182 of 634 commands were never echoed, with no way
+to tell whose): commands burnysc2 would drop are not waited for, commands the game refused are
+counted as refused, and what is still missing names its behavior.
 """
 
 from __future__ import annotations
@@ -68,7 +68,7 @@ def test_a_command_the_game_refused_is_not_missing() -> None:
     stats = led.stats.as_dict()
     assert stats["game_errors"] == {"NotEnoughEnergy": 1}
     assert stats["errors_by_behavior"] == {"auto_chrono": 1}
-    # by behavior and result, for config/refusals.yaml (test audit, 2026-11-25)
+    # by behavior and result, for config/refusals.yaml
     assert stats["refused_by_game"] == {"auto_chrono/NotEnoughEnergy": 1}
     assert stats["echoes_missing"] == 1 and stats["missing_by_behavior"] == {"low_hp_retreat": 1}
     kinds = [(k, f.get("behavior")) for k, f in events]
@@ -132,8 +132,8 @@ def test_same_order_is_what_prevent_double_actions_drops() -> None:
     assert not sink._same_order(marine, Command(AbilityId.STOP_STOP.value))  # no target
     sink, idle = sink_for([])
     assert not sink._same_order(idle, Command(MOVE, (31.5, 40.25)))
-    # round 2 (2026-11-25): the order's point is float32; the point we computed is not, and
-    # an exact test sent a re-asserted move the unit already had (the game dropped it, no echo)
+    # the order's point is float32; the point we computed is not, and an exact test sent
+    # a re-asserted move the unit already had (the game dropped it, no echo)
     computed = (39.312999157221114, 48.03314386374769)
     stored = common_pb2.Point(x=computed[0], y=computed[1])  # rounded to float32
     assert stored.x != computed[0]

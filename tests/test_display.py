@@ -1,10 +1,9 @@
-"""How StarCraft II opens (copilot/display.py; Steven, 2026-12-04: every game opened windowed,
-whatever his own setting). game.display_mode and --display, SC2's own Variables.txt read (never
+"""How StarCraft II opens (copilot/display.py; every game used to open windowed, whatever the
+player's own setting). game.display_mode and --display, SC2's own Variables.txt read (never
 written), the -displayMode argument reaching burnysc2's SC2Process (faked: no SC2 starts here),
-and unattended games always windowed. Which screen (2026-12-06): the window arguments for a
-chosen monitor in each mode reaching SC2Process, and none in unattended games (the monitors and
-the values: tests/test_screens.py). The start window's choice: tests/test_gui.py and
-tests/test_launcher.py."""
+and unattended games always windowed. Which screen: the window arguments for a chosen monitor in
+each mode reaching SC2Process, and none in unattended games (the monitors and the values:
+tests/test_screens.py). The start window's choice: tests/test_gui.py and tests/test_launcher.py."""
 
 from __future__ import annotations
 
@@ -47,7 +46,7 @@ def variables(tmp_path: Path, text: str, encoding: str = "utf-8") -> Path:
 @pytest.mark.parametrize(
     ("text", "number"),
     [
-        ("displaymode=1\nwindowx=-2560\n", 1),  # Steven's (with his second monitor's x)
+        ("displaymode=1\nwindowx=-2560\n", 1),  # a real one (with a second monitor's x)
         ("width=1680\ndisplaymode=0\n", 0),
         ("displaymode=2\r\nheight=1050\r\n", 2),  # Windows line ends
         ("DisplayMode = 2\n", 2),  # any case, spaces around
@@ -93,7 +92,7 @@ def test_the_file_is_only_read(tmp_path: Path) -> None:
 
 
 def test_each_mode_and_its_number(tmp_path: Path) -> None:
-    """The three chosen ones by NUMBERS (待核实: 1 borderless, 2 fullscreen); sc2: SC2's own
+    """The three chosen ones by NUMBERS (not verified: 1 borderless, 2 fullscreen); sc2: SC2's own
     number, whatever it means; not found: windowed."""
     assert NUMBERS == {WINDOWED: 0, BORDERLESS: 1, FULLSCREEN: 2}
     for mode in (WINDOWED, FULLSCREEN, BORDERLESS):
@@ -232,13 +231,13 @@ def test_the_wrapper_sets_the_argument_while_the_game_starts(
 
 def test_burnysc2_still_builds_the_argument_where_the_wrapper_expects() -> None:
     """compat.display_mode relies on these lines of burnysc2 7.3: a burnysc2 update that
-    changes them fails here, not silently in Steven's game."""
+    changes them fails here, not silently in a game you play."""
     import sc2.sc2process
 
     process = inspect.getsource(sc2.sc2process.SC2Process)
     assert 'self._arguments: dict[str, str] = {"-displayMode": str(int(fullscreen))}' in process
     assert "for arg, value in self._arguments.items():" in process  # _launch: all of them
-    # the runner starts SC2 itself (deviation 347), as burnysc2's _host_game did
+    # the runner starts SC2 itself, as burnysc2's _host_game did
     host = inspect.getsource(runner.Session.host)
     assert "async with SC2Process(" in host and "fullscreen=players[0].fullscreen" in host
 
@@ -289,9 +288,9 @@ def test_the_runner_hands_sc2_the_display_mode(
     assert "[copilot] display: borderless (-displayMode 1; SC2's own setting, displaymode=1" in said
 
 
-# ---------------------------------------------------------------- which screen (2026-12-06)
+# ----------------------------------------------------------------------------- which screen
 
-# Steven's two (the screen's own pixels): the laptop's, primary, and one to its left
+# two monitors (the screen's own pixels): a laptop's, primary, and one to its left
 LAPTOP = screens.Monitor(
     "DISPLAY1", screens.Rect(0, 0, 2880, 1800), screens.Rect(0, 0, 2880, 1720), primary=True
 )
@@ -390,10 +389,10 @@ def test_the_runner_moves_sc2s_window_only_for_a_chosen_monitor(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """Deviation 215: a person's game on a chosen monitor hands the process SC2Process._launch
-    started to the window mover (copilot/sc2_window.py; its thread faked here), with the
-    monitor and the display mode as resolved; sc2 and unattended games: none. A monitor that
-    is gone and game.screen_move false: sc2_window.for_game (tests/test_sc2_window.py)."""
+    """A person's game on a chosen monitor hands the process SC2Process._launch started to the
+    window mover (copilot/sc2_window.py; its thread faked here), with the monitor and the display
+    mode as resolved; sc2 and unattended games: none. A monitor that is gone and
+    game.screen_move false: sc2_window.for_game (tests/test_sc2_window.py)."""
     import sys
 
     from sc2.sc2process import SC2Process

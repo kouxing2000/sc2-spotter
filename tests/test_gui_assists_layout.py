@@ -1,8 +1,7 @@
 """`copilot gui` (copilot/gui.py), part three: the Assists tab (each assist's buttons or
 dropdown, what reaches the game's command line, what is remembered and reset), and the window
-fitting the screen (2026-11-30) and settling at any size (2026-12-08). The rest of the window:
-tests/test_gui.py and test_gui_pictures.py; the helpers and how the windows are built:
-tests/fakes_gui.py."""
+fitting the screen and settling at any size. The rest of the window: tests/test_gui.py and
+test_gui_pictures.py; the helpers and how the windows are built: tests/fakes_gui.py."""
 
 from __future__ import annotations
 
@@ -66,7 +65,7 @@ def recording(started: list[list[str]]) -> Callable[[list[str], Path], FakeRun]:
 
 
 def segment(window: LauncherWindow, assist_id: str, value: str) -> Any:
-    """The button of `value` in an assist's row (what Steven clicks)."""
+    """The button of `value` in an assist's row (what you click)."""
     var = str(window.assist_vars[assist_id])
     return next(
         b
@@ -107,7 +106,7 @@ def test_the_assists_tab_lists_the_catalog(root: Any, maps_dir: Path, tmp_path: 
 def test_the_coach_rules_are_in_the_coach_section(
     root: Any, maps_dir: Path, tmp_path: Path
 ) -> None:
-    """The plan, the scout, "钱够了" and the two hints (deviation 190): on/off rows under the
+    """The plan, the scout, "钱够了" and the two hints: on/off rows under the
     coach, with their Chinese names and chat words; production_more only where the race has
     it (not Zerg; random: shown). None of them in a race's own section on the right."""
     from copilot.control.switches import COACH_SWITCHES
@@ -168,7 +167,7 @@ def test_the_last_game_and_its_assists_are_remembered_and_reset(
     root: Any, maps_dir: Path, tmp_path: Path
 ) -> None:
     """The window opens on the last game's choices (runs/start-last.json), its assists, how SC2
-    opened and on which screen (his screen on the left) too; reset puts the race's defaults
+    opened and on which screen (a screen on the left) too; reset puts the race's defaults
     back."""
     from copilot.launcher import save_last
 
@@ -217,12 +216,11 @@ def test_the_assists_start_on_the_configs_values(root: Any, maps_dir: Path, tmp_
 
 
 def test_the_dropdowns_in_the_window(root: Any, maps_dir: Path, tmp_path: Path) -> None:
-    """auto_group's numbers (Steven, 2026-11-29): a dropdown each, on the config's group,
-    offering the groups the other two do not have (never 9, the copilot's). One-key scouting
-    (Steven, 2026-12-07: "make this configurable in option page"): what a scout does after its
-    route and the scout key, a dropdown each in the window's words, as is how much the Computer
-    gets (2026-12-14) and which of the coach's lines go to the chat (deviation 346). A choice is
-    an --assist on the command line, remembered, restored, reset, and in Chinese."""
+    """auto_group's numbers: a dropdown each, on the config's group, offering the groups the
+    other two do not have (never 9, the copilot's). One-key scouting: what a scout does after
+    its route and the scout key, a dropdown each in the window's words, as is how much the
+    Computer gets and which of the coach's lines go to the chat. A choice is an --assist on the
+    command line, remembered, restored, reset, and in Chinese."""
     started: list[list[str]] = []
     window = make_window(root, maps_dir, tmp_path, start_game=recording(started))
     groups = window.group_boxes
@@ -234,8 +232,8 @@ def test_the_dropdowns_in_the_window(root: Any, maps_dir: Path, tmp_path: Path) 
     assert offered["buildings_group"] == ["0", "3", "4", "5", "6", "7", "8"]
     assert window.assist_labels["army_group"].cget("text") == "New army's group"
     boxes = window.choice_boxes
-    # how much the Computer gets (2026-12-14) and what goes to the chat (deviation 346) are
-    # dropdowns too, in the coach's block
+    # how much the Computer gets and what goes to the chat are dropdowns too, in the coach's
+    # block
     assert list(boxes) == ["reinforce_percent", "chat", "scout_after", "scout_key"]
     assert [boxes[i].get() for i in boxes] == ["70%", "Build steps and plan", "Go home", "Ctrl+E"]
     assert list(boxes["chat"].cget("values")) == ["Build steps and plan", "Every line", "None"]
@@ -261,7 +259,7 @@ def test_the_dropdowns_in_the_window(root: Any, maps_dir: Path, tmp_path: Path) 
     assert window.assist_vars["scout_after"].get() == "watch"
     window.assist_vars["scout_key"].set("off")  # set from outside: the dropdown shows it
     assert boxes["scout_key"].get() == "No scout key"
-    boxes["chat"].set("None")  # the chat's off is "off", not the scout key's (deviation 346)
+    boxes["chat"].set("None")  # the chat's off is "off", not the scout key's
     boxes["chat"].event_generate("<<ComboboxSelected>>")
     assert window.assist_vars["chat"].get() == "off"
     chosen = {
@@ -304,7 +302,7 @@ def test_the_dropdowns_in_the_window(root: Any, maps_dir: Path, tmp_path: Path) 
     assert "--assist" not in chinese.argv()
 
 
-# ---------------------------------------------------------------- fitting the screen (2026-11-30)
+# ----------------------------------------------------------------------------- fitting the screen
 
 # Tk's pixels per point (a scaled display) and the free area (the screen less a taskbar 40
 # pixels tall at 100%, as Windows 10 has it): 1366x768 and 1920x1080 at 100%, 125% and 150%
@@ -371,8 +369,7 @@ def test_a_short_screen_takes_the_logs_lines_before_the_tabs(
     root: Any, maps_dir: Path, tmp_path: Path, scaling: Any
 ) -> None:
     """At 125%, a screen about a line too short for the window (1920x1080 was, until the Game
-    tab's side cards made it shorter: deviation 352): the log gives one up and the Game tab
-    stays whole."""
+    tab's side cards made it shorter): the log gives one up and the Game tab stays whole."""
     scaling(5 / 3)
     tall = make_window(root, maps_dir, tmp_path, screen=lambda _root: (0, 0, 1920, 4000))
     on_screen(root)
@@ -444,9 +441,9 @@ def test_a_2v4_fits_1920x1080_at_125_percent_without_a_scrollbar(
     monkeypatch: pytest.MonkeyPatch,
     language: str,
 ) -> None:
-    """Steven, 2026-12-16 (deviation 352): the most players the window has, a 2v4 made with the
-    + buttons (its six rows, the note on its start locations), on 1920x1080 at 125%: the Game
-    tab whole, no scrollbar; Start and the buttons in view."""
+    """The most players the window has, a 2v4 made with the + buttons (its six rows, the note on
+    its start locations), on 1920x1080 at 125%: the Game tab whole, no scrollbar; Start and the
+    buttons in view."""
     from copilot import launcher
 
     for name in ("Flat64_2v2", "Slowdive_2v3", "Slowdive_2v4"):
@@ -468,9 +465,9 @@ def test_a_2v4_fits_1920x1080_at_125_percent_without_a_scrollbar(
         assert 0 < bottom(widget, root) <= root.winfo_height(), widget
 
 
-# ---------------------------------------------------------------- a settled window (2026-12-08)
+# ----------------------------------------------------------------------------- a settled window
 
-# Steven's last game's headline as the window said it (runs/20261208-204719)
+# a real game's headline as the window said it
 LONG_HEADLINE = (
     "没有结果，你用的是zerg，游戏时间 4:44；出错：ValueError: Value out of range: 4294967296"
 )
@@ -515,19 +512,19 @@ def settle(root: Any) -> tuple[bool, list[tuple[int, int, int, int]]]:
 def test_the_window_settles_whatever_its_size(
     root: Any, maps_dir: Path, tmp_path: Path, scaling: Any
 ) -> None:
-    """Steven, 2026-12-08: "当我选了特定的一个组合时，这个窗口不停在抖动"; "抖到后面，整个程序
-    就出错了，没有响应了". Chinese at 200%, race pictures, Zerg's pool12 picked after a game
-    (the long result line), then Terran: the build gives way and the start row says so over
-    several lines. The window at its own size went round between widths 27 pixels apart for
-    ever, and root.update() never returned: the wrapped labels (that status line, the
-    headline, the notes) asked for the width they wrapped at plus their margins, so the
-    window's width depended on itself. Now what the window asks for is the same whatever
-    size it has (it asked for 1640 pixels at its own size, 1836 at its own size again after
-    being dragged wider), and at its own size, dragged narrower than its content or wider,
-    it settles where it is (no size change or move for QUIET_S, within MOST_S)."""  # noqa: RUF002 (his words, with their full-width commas)
+    """The window shook without end for one set of choices, then stopped responding: Chinese at
+    200%, race pictures, Zerg's pool12 picked after a game (the long result line), then Terran:
+    the build gives way and the start row says so over several lines. The window at its own size
+    went round between widths 27 pixels apart for ever, and root.update() never returned: the
+    wrapped labels (that status line, the headline, the notes) asked for the width they wrapped
+    at plus their margins, so the window's width depended on itself. Now what the window asks
+    for is the same whatever size it has (it asked for 1640 pixels at its own size, 1836 at its
+    own size again after being dragged wider), and at its own size, dragged narrower than its
+    content or wider, it settles where it is (no size change or move for QUIET_S, within
+    MOST_S)."""
     from copilot.launcher import save_last
 
-    scaling(8 / 3)  # his laptop's 200%
+    scaling(8 / 3)  # a laptop's 200%
     folder = tmp_path / "images"
     folder.mkdir()
     for race in ("terran", "protoss", "zerg"):
@@ -540,7 +537,7 @@ def test_the_window_settles_whatever_its_size(
         maps_dir,
         tmp_path,
         cfg=config({"game": {"language": "zh"}}),
-        screen=lambda _root: (0, 0, 2880, 1720),  # his laptop's free area
+        screen=lambda _root: (0, 0, 2880, 1720),  # a laptop's free area
     )
     on_screen(root)
     window.headline.set(LONG_HEADLINE)

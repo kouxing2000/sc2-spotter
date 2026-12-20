@@ -1,9 +1,8 @@
-"""scenarios/trials.py, the rig of every on/off scenario (the code audit, 2026-11-26), without a
-game: a stand-in bot steps it through the phases (setup, settle, run, gap), the switch, an early
-end, a trial given up, the report, the value rows and the exit code; quiet() turns all but the
-tested off. Together (test 8, 2026-11-27): several specs in one game, each with its own report,
-the switches back between them, what a part made killed after it, the cheats once, a part that
-raises, a game that ends early; check_together's reasons."""
+"""scenarios/trials.py, the rig of every on/off scenario, without a game: a stand-in bot steps it
+through the phases (setup, settle, run, gap), the switch, an early end, a trial given up, the
+report, the value rows and the exit code; quiet() turns all but the tested off. Together: several
+specs in one game, each with its own report, the switches back between them, what a part made killed
+after it, the cheats once, a part that raises, a game that ends early; check_together's reasons."""
 
 from __future__ import annotations
 

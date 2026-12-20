@@ -1,8 +1,7 @@
-"""Money the copilot holds (Steven, 2026-11-24: "如果前面想预留的钱, 结果被我不小心花掉了怎么办"):
-shown on screen while held, as short as possible, and a warning when you spent it and supply
-will block soon. No SC2: snapshots and the fake game. SC2 takes a building's money when the
-worker gets the order, so what is held is the saving up before it (Protoss) and the step it
-is paid in."""
+"""Money the copilot holds: shown on screen while held, as short as possible, and a warning when you
+spent it and supply will block soon. No SC2: snapshots and the fake game. SC2 takes a building's
+money when the worker gets the order, so what is held is the saving up before it (Protoss) and the
+step it is paid in."""
 
 from __future__ import annotations
 
@@ -107,11 +106,10 @@ def test_terran_looks_for_the_spot_only_when_the_money_is_near() -> None:
 
 
 def test_the_opening_supply_building_gets_its_minerals_first_for_every_race() -> None:
-    """P10, shared since 2026-11-26 (Steven: "我们很多逻辑不是只在同一个种族上起作用"): in the
-    opening, 2 supply left, the depot (the pylon) paid within max_hold_s: every mineral held,
-    nothing for an SCV (a probe). Before, Terran never saved, and the SCVs spent each 50 first.
-    Zerg's overlord has its own hold (zerg_macro.LarvaOverlords: Z3, Z21; tests/
-    test_race_zerg_larva.py, the 13 overlord saved for from 9 s away)."""
+    """Shared by every race: in the opening, 2 supply left, the depot (the pylon) paid within
+    max_hold_s: every mineral held, nothing for an SCV (a probe). Before, Terran never saved, and
+    the SCVs spent each 50 first. Zerg's overlord has its own hold (zerg_macro.LarvaOverlords;
+    tests/ test_race_zerg_larva.py, the 13 overlord saved for from 9 s away)."""
     supply = terran_supply()
     own = [cc(), *miners(12)]
     far = snap(own, minerals=40)  # 5.6 s away: as short as possible, no hold yet

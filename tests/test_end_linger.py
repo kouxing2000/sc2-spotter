@@ -1,14 +1,12 @@
 """The end of a game (copilot/runner.py Session._end): the replay is saved the moment SC2's result
-comes, then a game you play stays open game.end_linger_s (60 s), its summary printed first, then
-the game is left and SC2 quit (Steven 2026-12-13, deviation 255; 2026-12-17, deviation 364: "游戏
-结束是不是可以停在得分画面啊不要急于结束啊", after his 3v3 runs/20261217-210744 lost its replay:
-he clicked the score screen in the old 5 s wait, which came before the replay). He may leave the
-game in SC2 during the wait (score screen) or close SC2: either ends the wait at once (leaving
-since 2026-12-18, deviation 370: an API game has no score screen, SC2's window went black; SC2 is
-checked every 0.5 s, game.end_close_on_leave; deviation 371: after the real click SC2 answers
-the ping but never the observation, so a check unanswered in game.end_check_within_s means he
-left). No SC2: SC2Process, the game's creation and burnysc2's game loop are faked; the wait is
-compat.linger."""
+comes, then a game you play stays open game.end_linger_s (60 s) on the score screen, its summary
+printed first, then the game is left and SC2 quit (the replay used to come after a short wait,
+and a click on the score screen in that wait lost a 3v3's replay). You may leave the game in SC2
+during the wait (score screen) or close SC2: either ends the wait at once (leaving: an API game
+has no score screen, SC2's window goes black; SC2 is checked every 0.5 s,
+game.end_close_on_leave; after the real click SC2 answers the ping but never the observation, so
+a check unanswered in game.end_check_within_s means you left). No SC2: SC2Process, the game's
+creation and burnysc2's game loop are faked; the wait is compat.linger."""
 
 from __future__ import annotations
 
@@ -30,7 +28,7 @@ from copilot import compat, runner
 from copilot.bot import CopilotBot
 
 WINDOWED = {"display_mode": "windowed"}  # never the machine's own SC2 settings
-NOT_INITIALIZED = "['Game not initialized.']"  # SC2's answer once he left the game (his 3v3)
+NOT_INITIALIZED = "['Game not initialized.']"  # SC2's answer once you left the game (seen in a 3v3)
 QUERY_ENDED = "['Not supported if game has already ended']"  # the empty query, after the result
 CHECK = ["ping", "query", "observation", "game_info"]  # one check, in its order
 
@@ -61,7 +59,7 @@ class Answers:
     """SC2 answering the end's wait's checks (compat.check_game) on the game's connection: the
     status it says (`ended`: its end screen; `launched` from `left_after_s`), the empty query's
     known error, an error of `errors` for a request, the connection gone (`gone`), a request
-    slower by `slow` seconds, or a request `hang` never answered (from `hang_after_s`: his click
+    slower by `slow` seconds, or a request `hang` never answered (from `hang_after_s`: your click
     on the score screen). Every request into `asked` (request, seconds after the start);
     `out_max`: the most out at once."""
 
@@ -138,7 +136,7 @@ class FakeClient:
 
     async def leave(self) -> None:
         self.sc2.calls.append("leave")
-        if self.sc2.left_in_sc2:  # SC2 left the game on his click: the request fails
+        if self.sc2.left_in_sc2:  # SC2 left the game on your click: the request fails
             raise ProtocolError(NOT_INITIALIZED)
 
     async def quit(self) -> None:
@@ -147,7 +145,7 @@ class FakeClient:
             raise ClientConnectionResetError("Cannot write to closing transport")
 
     async def ping(self) -> Any:
-        """The end's wait asks SC2 whether he is still in the game (deviations 370, 371)."""
+        """The end's wait asks SC2 whether you are still in the game."""
         self.sc2.pings += 1
         return await self.sc2.answers.answer("ping")
 
@@ -158,8 +156,8 @@ class FakeClient:
 
 class FakeSC2:
     """One game that ends with SC2's result (Victory). `linger`: what happens in the wait
-    ("wait": the time runs out; "leave": he clicks the score screen unseen, then the time runs
-    out); None: compat.linger itself runs, on `popen` (he closes SC2 when it exits) and the
+    ("wait": the time runs out; "leave": you click the score screen unseen, then the time runs
+    out); None: compat.linger itself runs, on `popen` (you close SC2 when it exits) and the
     client's checks (`answers`: SC2's status, errors, a request never answered)."""
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch, linger: str | None = "wait") -> None:
@@ -325,7 +323,7 @@ def test_he_leaves_the_game_unwatched(
     capsys: pytest.CaptureFixture[str],
     private_game_lock: Path,
 ) -> None:
-    """game.end_close_on_leave false (deviation 364's behavior): he clicks the score screen,
+    """game.end_close_on_leave false (the behavior before it): you click the score screen,
     SC2 stays open (a black window) until the time is up, nothing asked; leaving then fails
     ("Game not initialized") and so may the quit, quietly."""
     sc2 = FakeSC2(monkeypatch, linger="leave")
@@ -347,7 +345,7 @@ def test_closing_sc2_ends_the_wait_and_the_run(
     capsys: pytest.CaptureFixture[str],
     private_game_lock: Path,
 ) -> None:
-    """He closes SC2 in the wait: it ends at once (compat.linger itself here, polling SC2's
+    """You close SC2 in the wait: it ends at once (compat.linger itself here, polling SC2's
     process), nothing more is sent to SC2, burnysc2's kill switch forgets the exited process (no
     `KILLED`); the summary as at the result, no error, the game lock released."""
     sc2 = FakeSC2(monkeypatch, linger=None)
@@ -371,8 +369,8 @@ def test_he_leaves_the_game_and_sc2_closes_at_once(
     capsys: pytest.CaptureFixture[str],
     private_game_lock: Path,
 ) -> None:
-    """SC2 says he left the game (launched: deviation 370's stand-in, the API's leave): the
-    wait ends at the next check's ping, no leave (he left), SC2 quit; the result and the replay
+    """SC2 says you left the game (launched: the stand-in for the API's leave): the wait ends
+    at the next check's ping, no leave (you left), SC2 quit; the result and the replay
     as at the end, no error, the lock released."""
     sc2 = FakeSC2(monkeypatch, linger=None)
     sc2.answers.status = Status.launched
@@ -396,7 +394,7 @@ def test_the_score_screen_sc2_never_answers_and_is_closed(
     capsys: pytest.CaptureFixture[str],
     private_game_lock: Path,
 ) -> None:
-    """His real click on the score screen (deviation 371; runs/endleave-check-20261218-212242):
+    """Your real click on the score screen (as a real game answered it):
     SC2 answers the ping `ended`, the query its known error, never the observation. The wait
     ends game.end_check_within_s into that check (0.2 s here), nothing more is sent (no leave,
     no quit, no game info), SC2 is terminated and forgotten (no `KILLED`); "you left the game";
@@ -475,7 +473,7 @@ def test_linger_waits_and_ends_when_sc2_closes() -> None:
 
 
 def test_linger_each_check_in_order_one_request_at_a_time() -> None:
-    """He stays on the end screen: every check is a ping, the empty query (its known error,
+    """You stay on the end screen: every check is a ping, the empty query (its known error,
     "Not supported if game has already ended": still in the game), the observation and the
     game info, one after another, never two out at once, the next check after the last one's
     answers; the time runs out (LINGER_TIME) with every check answered."""
@@ -502,7 +500,7 @@ def test_linger_a_slow_check_in_time_is_still_in_the_game() -> None:
 
 def test_linger_ends_within_two_seconds_of_the_score_screen() -> None:
     """The shipped intervals (SC2 polled every 0.25 s, checked every 0.5 s, 1.5 s to answer):
-    he clicks the score screen 0.3 s in and SC2 never answers the observation again; the wait
+    you click the score screen 0.3 s in and SC2 never answers the observation again; the wait
     ends unanswered at most 0.5 s + 1.5 s later, naming the observation and when its check
     began; nothing was sent after it."""
     answers = Answers(hang="observation", hang_after_s=0.3)
@@ -531,7 +529,7 @@ def test_linger_any_request_unanswered_counts_as_left() -> None:
 
 def test_linger_errors_other_than_the_querys_count_as_left() -> None:
     """An error answer counts as left (recorded with the request), but the query's known one
-    (matched loosely): the ping's "Game not initialized" (his 3v3), the observation's, a query
+    (matched loosely): the ping's "Game not initialized" (a 3v3's), the observation's, a query
     error of another kind; the query's own in other words is still in the game."""
     error = ProtocolError(NOT_INITIALIZED)
     for request in CHECK:
@@ -571,7 +569,7 @@ def test_linger_a_failed_request_counts_as_left_or_closed() -> None:
 
 
 def test_linger_closing_sc2_still_ends_it_and_the_cap_holds() -> None:
-    """Checked all along (he stays on the end screen): SC2 closed ends it at once; a check still
+    """Checked all along (you stay on the end screen): SC2 closed ends it at once; a check still
     out when the time runs out has the rest of its `within_s`: answered, the time is up
     (LINGER_TIME); never answered, unanswered at most `within_s` after its check began, no
     other request sent meanwhile."""

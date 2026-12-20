@@ -62,4 +62,4 @@ def test_draw_marks_every_leased_unit() -> None:
     texts = [args[0] for args, _ in screen]
     status = [t for t in texts if t.startswith("Spotter")]  # the coach's lines come after it
     assert status[-1].endswith("| leased 4") and all(t.isascii() for t in texts)
-    assert "SCOUT: not seen yet" in texts  # the scout's line (deviation 186)
+    assert "SCOUT: not seen yet" in texts  # the scout's line

@@ -1,6 +1,6 @@
-"""kite (copilot/micro/behaviors/kite.py; Steven, 2026-11-23): fire, step back while the weapon
-cools down, follow up when the enemy backs off. No SC2: units by hand with game-data numbers
-(stalker range 6 and speed 2.95 x 1.4, zergling 0.1 and 2.95 x 1.4)."""
+"""kite (copilot/micro/behaviors/kite.py): fire, step back while the weapon cools down, follow up
+when the enemy backs off. No SC2: units by hand with game-data numbers (stalker range 6 and speed
+2.95 x 1.4, zergling 0.1 and 2.95 x 1.4)."""
 
 from __future__ import annotations
 
@@ -129,10 +129,9 @@ def test_follow_up_when_they_back_off_on_a_leash() -> None:
 
 
 def test_an_enemy_out_of_our_vision_is_never_attacked() -> None:
-    """simtest 2026-11-24 (deviation 104): roaches shooting down from high ground are in the
-    observation, but their spot is not in our vision; SC2 turned kite's attacks on them into
-    attacks on a point and none echoed. Kite attacks only what it can see; the hurt ling it
-    cannot see is skipped for the one it can."""
+    """A simtest: roaches shooting down from high ground are in the observation, but their spot is
+    not in our vision; SC2 turned kite's attacks on them into attacks on a point and none echoed.
+    Kite attacks only what it can see; the hurt ling it cannot see is skipped for the one it can."""
     k = kite()
     me = stalker(1, (50.0, 50.0), cooldown=0.0)
     lings = [ling(10, (53.0, 50.0), hp=0.3), ling(11, (53.5, 51.0), hp=1.0)]
@@ -146,7 +145,7 @@ def test_an_enemy_out_of_our_vision_is_never_attacked() -> None:
 
 
 def test_an_invulnerable_enemy_is_never_attacked() -> None:
-    """Zerg 2v2 value run 2026-11-25: a ravager's kite attack on an enemy was refused,
+    """A Zerg 2v2 value run: a ravager's kite attack on an enemy was refused,
     CantTargetInvulnerableUnits. An enemy with a stasis or Nexus buff (UnitView.invulnerable)
     is skipped for the next one."""
     k = kite()

@@ -84,8 +84,8 @@ def test_the_owner_keeps_it_fresh(private_game_lock: Path) -> None:
 def test_a_heartbeat_survives_a_bad_read(
     private_game_lock: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Test audit (2026-11-25): read_lock gives {} on an OSError (an antivirus or an indexer
-    had the file open); the heartbeat used to stop for good on it. It tries again next beat."""
+    """read_lock gives {} on an OSError (an antivirus or an indexer had the file open); the
+    heartbeat used to stop for good on it. It tries again next beat."""
     record = gl.acquire(private_game_lock, label="me")
     bad = {"n": 1}
     real = gl.read_lock
@@ -169,7 +169,7 @@ def test_our_record_names_our_start_time(private_game_lock: Path) -> None:
 
 
 def test_a_slot_whose_owner_is_gone_is_taken_over_at_once(private_game_lock: Path) -> None:
-    """2026-11-25: a stray `copilot play` was stopped and its slots stayed for 30 minutes."""
+    """A stray `copilot play` was stopped and its slots used to stay for 30 minutes."""
     holder(private_game_lock, ended_pid())  # touched just now
     with gl.game_lock(label="me") as record:
         assert gl.read_lock(private_game_lock)["token"] == record["token"]

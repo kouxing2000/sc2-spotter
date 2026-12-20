@@ -1,5 +1,5 @@
-"""The gas_plan scenario's verdicts (scenarios/gas_plan.py, deviation 163): they follow the
-rule, so a run where the copilot rightly waits is not a failure. No SC2: results by hand."""
+"""The gas_plan scenario's verdicts (scenarios/gas_plan.py): they follow the rule, so a run where
+the copilot rightly waits is not a failure. No SC2: results by hand."""
 
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ def test_the_terran_part_reaches_0_or_stops_where_minerals_are_not_short() -> No
 
 
 def test_the_zerg_part_puts_your_early_take_off_back_at_once() -> None:
-    """Deviation 166: gas short long after you took two off: back to 3 in one change."""
+    """Gas short long after you took two off: back to 3 in one change."""
     r = Results(roach_at=100.0, up_at=[130.0], up_to=[3])
     assert your_take_off_back(r)
     assert not your_take_off_back(Results(roach_at=100.0, up_at=[130.0, 145.0], up_to=[2, 3]))
@@ -56,7 +56,7 @@ def test_the_zerg_part_puts_your_early_take_off_back_at_once() -> None:
 
 
 def test_the_zerg_pile_up_steps_follow_the_rule_not_the_clock() -> None:
-    """2026-11-25: 2 failures in 6 when the pile-up started late and the scenario's end cut
+    """2 failures in 6 runs when the pile-up started late and the scenario's end cut
     the third step (down_at 329.1, 344.8; ended 360). Steps of exactly one, at least two, and
     0 reached or the game ended before the next step was due (min_change_s on)."""
     from scenarios.gas_plan import fewer_one_at_a_time

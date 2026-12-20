@@ -1,12 +1,12 @@
 """S9 select: can the copilot put a production building into a control group and give the
-human's selection back? (Steven 2026-11-29: "能帮我把所有造出来的造兵建筑自动编队到 4 吗？",
-"你可以再切换回我的选中啊".)
+human's selection back? (Wanted: every production building put into control group 4 by
+itself, with the player's selection given back afterwards.)
 
 The UI actions select only army, idle workers, larva and warp gates, never a barracks. With
 `raw_affects_selection` on (it can only be set before join_game), a raw unit command selects
 the units it commands. The plan (one request, so one game loop):
 
-  Set 9 (save his selection), a raw command on the building that changes nothing,
+  Set 9 (save the player's selection), a raw command on the building that changes nothing,
   Append 4, Recall 9 (give it back)
 
 and, since the switch is global, every batch of the copilot's raw commands wrapped the same way.
@@ -18,10 +18,11 @@ control groups, barracks B1's orders and rally, the request's results and action
   1. candidates: which raw command selects B1 (training, with a rally) and changes nothing:
      STOP, STOP queued, HOLD, MOVE to itself, SMART on itself, RALLY to its own rally point,
      an autocast toggle it has not, and what an empty or a dead tag list does
-  2. a hidden group: is there a group 10 (not his)?
-  3. the sequence with the best candidate: his selection 3 marines, a building, nothing
-     (a selected marine killed), several buildings at once, and a "ledger" batch (moves)
-"""  # noqa: RUF002 (his words, with their full-width marks)
+  2. a hidden group: is there a group 10 (not the player's)?
+  3. the sequence with the best candidate: the player's selection 3 marines, a building,
+     nothing (a selected marine killed), several buildings at once, and a "ledger" batch
+     (moves)
+"""
 
 from __future__ import annotations
 
@@ -257,7 +258,7 @@ class S9Select(SpikeBot):
             Probe("hidden:set10", lambda: [ui_group(GROUP.Set, 10)]),
             Probe("hidden:select_b2", lambda: self.select(["B2"])),
             Probe("hidden:recall10", lambda: [ui_group(GROUP.Recall, 10)]),
-            # the sequence: his selection 3 marines
+            # the sequence: the player's selection 3 marines
             Probe(
                 "his:3marines",
                 lambda: [raw(AbilityId.STOP, self.t("M1", "M2", "M3"))],
@@ -269,7 +270,7 @@ class S9Select(SpikeBot):
                 want_selected=lambda: {"M1", "M2", "M3"},
                 want_group4=1,
             ),
-            # his selection a building
+            # the player's selection a building
             Probe("his:building", lambda: self.select(["G"]), want_selected=lambda: {"G"}),
             Probe(
                 "seq:building",
@@ -611,7 +612,7 @@ def main(argv: list[str] | None = None) -> int:
     --realtime`): Recall 9 on steps a game loop or two apart, as a double tap would be."""
     realtime = "--realtime" in (argv or [])
     bot = S9Select()
-    with feature_layer_interface(True):  # UI actions need it (spike 2026-11-22)
+    with feature_layer_interface(True):  # UI actions need it
         return run_spike(bot, realtime=realtime, game_slot=True, game_time_limit=120)
 
 

@@ -1,4 +1,4 @@
-"""The copilot's icon (copilot/app_icon.py, deviation 354): StarCraft II's made gold, with a
+"""The copilot's icon (copilot/app_icon.py): StarCraft II's made gold, with a
 green badge holding a white headset at the bottom right. Flat test pictures, never the game's."""
 
 from __future__ import annotations

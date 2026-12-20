@@ -1,8 +1,7 @@
-"""armed_first (deviation 312): a unit of ours hitting a harmless enemy switches to an armed one
-in range; the game's choice among armed ones is left alone. Steven, 2026-12-15, after his
-carrier game: "我觉得有时候好像我们的航母优先攻击那些没有杀伤力的建筑。比如说他们的炮台，应该更优先
-攻击吧，哪怕它们不能对空；当然，对空的更优先。", "照这个改", then "这种打击顺序有可能不光是
-航母，可能稍微 common 一点"."""  # noqa: RUF002 (his words, with their full-width punctuation)
+"""armed_first: a unit of ours hitting a harmless enemy switches to an armed one in range; the
+game's choice among armed ones is left alone. Carriers were seen attacking buildings that do no
+harm while a defense that can hurt was in range (anti-air even more so); the order applies to
+any unit, not only carriers."""
 
 from __future__ import annotations
 
@@ -75,7 +74,7 @@ def tags(f: ArmedFirst, snap: Snapshot) -> list[int]:
 
 
 def test_a_carrier_on_a_harmless_building_switches_to_the_spine_beside_it() -> None:
-    """Steven's case: carriers a-moved, the game had them on an evolution chamber, a spine
+    """The case seen in a game: carriers a-moved, the game had them on an evolution chamber, a spine
     crawler (it cannot shoot them) in range: they attack the spine, kept while in range."""
     f = armed()
     ours = [carrier(1, (50.0, 50.0), orders=on(20)), carrier(2, (50.0, 53.0), orders=on(20))]
@@ -211,7 +210,7 @@ def test_the_attack_target_is_the_first_attack_order() -> None:
 
 
 def test_the_grid_finds_what_a_scan_of_every_enemy_finds() -> None:
-    """The cost (deviation 312): enemies in a grid, each unit looks only at the cells near it;
+    """The cost: enemies in a grid, each unit looks only at the cells near it;
     the answers are those of measuring to every armed enemy."""
     rng = random.Random(312)
     f = armed()
@@ -264,7 +263,7 @@ def test_kite_shoots_an_armed_enemy_before_a_harmless_one_while_on() -> None:
 
 
 def test_it_keeps_the_unit_while_an_armed_enemy_is_within_keep_slack() -> None:
-    """Scenario armed_first, 2026-12-16 (deviation 342): a stalker sent at the spine let go when
+    """Scenario armed_first: a stalker sent at the spine let go when
     the spine was just past its range + range_slack, and its a-move went back to the chamber.
     Starting still needs range + range_slack; once it has the unit, range + keep_slack (3)
     keeps it and it walks the last bit; past that, done."""

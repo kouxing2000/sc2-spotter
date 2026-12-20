@@ -1,6 +1,6 @@
-"""unseen_fire (copilot/micro/behaviors/unseen_fire.py; Steven, 2026-11-25: "Yes, add it" to
-"Pull units back when unseen high ground shoots them?"). No SC2: units by hand with game-data
-numbers (marine range 5 and 45 life, roach range 4). Deviation 106."""
+"""unseen_fire (copilot/micro/behaviors/unseen_fire.py): pull units back when unseen high ground
+shoots them. No SC2: units by hand with game-data numbers (marine range 5 and 45 life, roach
+range 4)."""
 
 from __future__ import annotations
 
@@ -105,7 +105,7 @@ def test_what_we_can_see_explains_the_hit() -> None:
     assert f.find_triggers(snap) == []
     small = marine(1, (50.0, 50.0), hp=0.97)  # 1.35 lost: below min_damage
     assert shot(fire(), [me], [small], [UP], unseen=[900])[0] == []
-    # a stalker's shot lands after the stalker died (kite scenario 2026-11-25): it was seen
+    # a stalker's shot lands after the stalker died (kite scenario): it was seen
     # in vision a moment ago, in range; 1.5 s later the same hit is unexplained
     g = fire()
     stalker = unit(903, "STALKER", pos=(57.0, 50.0), radius=0.625, ground_range=6.0)

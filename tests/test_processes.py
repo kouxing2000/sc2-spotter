@@ -1,6 +1,6 @@
-"""Nothing the test tools start can hang them (code audit, 2026-11-26): scenarios/processes.py
-kills a command past its deadline with every process it started, and tests/conftest.py ends a
-pytest run whose test is stuck. Real processes, no SC2 (each a few seconds: slow)."""
+"""Nothing the test tools start can hang them: scenarios/processes.py kills a command past its
+deadline with every process it started, and tests/conftest.py ends a pytest run whose test is stuck.
+Real processes, no SC2 (each a few seconds: slow)."""
 
 from __future__ import annotations
 

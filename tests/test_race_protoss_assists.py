@@ -1,6 +1,6 @@
-"""The Protoss assists Steven approved 2026-11-24: auto_shield (Guardian Shield) and buildings
-without power (the coach's line and auto_supply's repower pylon). Battery Overcharge is parked:
-SC2 5.0.17 has no such nexus ability (docs/races/protoss.md P15)."""
+"""The Protoss assists: auto_shield (Guardian Shield) and buildings without power (the coach's
+line and auto_supply's repower pylon). Battery Overcharge is parked: SC2 5.0.17 has no such
+nexus ability."""
 
 from __future__ import annotations
 
@@ -328,9 +328,9 @@ def test_the_spot_reads_dark_buildings_from_the_bot_itself() -> None:
     assert bot.events[-1][1]["tier"] == "repower" and s.unpowered_now == {300}
 
 
-# ---------------------------------------------------------------- the first batch of casts
-# Steven, 2026-11-26: "交给会话做第一批吧". copilot/races/protoss_feedback.py, protoss_beam.py,
-# protoss_shade.py; auto_shield's in-range trigger.
+# ---------------------------------------------------------------- the first casts
+# copilot/races/protoss_feedback.py, protoss_beam.py, protoss_shade.py; auto_shield's in-range
+# trigger.
 
 
 def test_guardian_shield_before_the_first_hit_when_three_are_in_range() -> None:
@@ -513,7 +513,7 @@ def test_no_cancel_while_the_shade_is_at_its_adept_or_both_spots_are_lost() -> N
 
 
 # ---------------------------------------------------------------- the shared cast base
-# Refactor batch 2 (2026-11-27): the four casts on copilot/micro/cast.py's CastBehavior.
+# The four casts on copilot/micro/cast.py's CastBehavior.
 
 
 def test_the_four_casts_are_cast_behaviors_with_macro_leases() -> None:

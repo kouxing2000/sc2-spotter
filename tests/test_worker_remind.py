@@ -1,9 +1,9 @@
-"""The coach's worker_idle says what auto_worker would train (deviation 200). r3-terran-3rax in
-remind mode, 2026-12-01: no "补农民" from 2:05 to 3:44 while the natural was being built, 20 SCVs
-and 515 minerals banked; the coach's own target was 16 a finished townhall + 3 a finished
-refinery (19), auto_worker's counted the natural (35). The pipeline now gives the coach
-auto_worker's `target` and `worker_count`. The fake game, every race; an orbital or a planetary
-fortress trains as a command center, one upgrading is busy."""
+"""The coach's worker_idle says what auto_worker would train. A Terran 3rax simtest in remind mode:
+no "补农民" from 2:05 to 3:44 while the natural was being built, 20 SCVs and 515 minerals banked;
+the coach's own target was 16 a finished townhall + 3 a finished refinery (19), auto_worker's
+counted the natural (35). The pipeline now gives the coach auto_worker's `target` and
+`worker_count`. The fake game, every race; an orbital or a planetary fortress trains as a command
+center, one upgrading is busy."""
 
 from __future__ import annotations
 
@@ -125,9 +125,9 @@ def test_remind_is_quiet_where_auto_trains_nothing() -> None:
 
 
 def test_an_scv_inside_a_refinery_counts() -> None:
-    """18 seen and one inside the refinery (SC2's worker supply 19) is the 16 + 3 of a base
-    with a refinery: no line (the coach counted the 18 seen; auto_worker counts 19,
-    deviation 105). One short (18 there): the line."""
+    """18 seen and one inside the refinery (SC2's worker supply 19) is the 16 + 3 of a base with a
+    refinery: no line (the coach counted the 18 seen; auto_worker counts 19). One short (18 there):
+    the line."""
     for supply_workers, line in ((19, False), (18, True)):
         game = game_of("terran", "remind")
         game.add(hall("terran", assigned_harvesters=16), gas("terran"), *workers("terran", 18))

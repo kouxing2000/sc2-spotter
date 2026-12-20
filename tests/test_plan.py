@@ -1,6 +1,6 @@
-"""The build's plan (copilot/coach/plan.py; Steven, 2026-11-26: "我发现我们的 Copilot 不会根据
-我们的战术告诉我们什么时候该去进攻, 以及进攻部队大概怎么分"; deviation 178): the file format,
-when a phase begins, the words, the armies weighed, the screen. No SC2."""
+"""The build's plan (copilot/coach/plan.py: when to attack, by the build's tactics, and how to
+split the army): the file format, when a phase begins, the words, the armies weighed, the
+screen. No SC2."""
 
 from __future__ import annotations
 
@@ -83,7 +83,8 @@ def snap_at(t: float, own: list[UnitView], enemies: list[UnitView] = (), **kw: A
 
 
 def test_every_protoss_build_has_a_plan_that_says_defend_harass_or_attack() -> None:
-    """Steven: "是龟缩防守还是主动骚扰?": each phase answers it; the defaults and onebase too."""
+    """Each phase says whether to hold back and defend or go out and harass; the defaults and
+    onebase too."""
     builds = load_library().for_race("protoss")
     assert builds and all(b.plan for b in builds)
     for b in builds:
@@ -102,7 +103,7 @@ def test_every_protoss_build_has_a_plan_that_says_defend_harass_or_attack() -> N
         ({"when": {"STALKER": "done"}}, "needs how many"),
         ({"squads": [{"name": "a", "units": "rest", "target": "their_base"}]}, "target must be"),
         ({"squads": [{"name": "a b", "units": "rest", "target": "our_main"}]}, "one ASCII word"),
-        (  # no control group in a plan (2026-11-30): an old file's group is refused
+        (  # no control group in a plan: an old file's group is refused
             {"squads": [{"name": "a", "units": "rest", "target": "our_main", "group": 2}]},
             "unknown keys",
         ),
@@ -228,7 +229,7 @@ def test_home_attacked_while_the_army_is_out() -> None:
     )
 
 
-# Deviation 230: the plan weighs our army going out without queens or buildings, and a fight
+# The plan weighs our army going out without queens or buildings, and a fight
 # at our base with them, as auto_join does (copilot/micro/strength.py).
 ZERG = non_army_types("zerg")
 HOME_VALUES = {**VALUES, "QUEEN": 175.0, "SPINECRAWLER": 100.0, "HATCHERY": 300.0}
@@ -315,7 +316,7 @@ def test_the_plan_and_auto_join_weigh_a_fight_at_home_alike() -> None:
 
 
 def test_carriers_and_void_rays_count_by_threats_weapon_ranges() -> None:
-    """Deviation 300: the game data gives a carrier and a void ray no weapon (range 0, as
+    """The game data gives a carrier and a void ray no weapon (range 0, as
     UnitView has it); with threats.weapon_ranges (the pipeline's) they count for the plan, on
     both sides. A viking (an air weapon in the data, none against ground) still does not."""
     values = {"CARRIER": 600.0, "VOIDRAY": 400.0, "VIKINGFIGHTER": 225.0, "ROACH": 100.0}
@@ -329,7 +330,7 @@ def test_carriers_and_void_rays_count_by_threats_weapon_ranges() -> None:
     with_ranges.value_of = values.get
     plan = game_plan()
     plan.step(snap, with_ranges, {})
-    # ours all in the air: their roach cannot shoot it, their carrier can (deviation 305)
+    # ours all in the air: their roach cannot shoot it, their carrier can
     assert (plan.ours, plan.theirs) == (600.0 + 400.0, 600.0)
     bare = Strength()  # no ranges: as before (a test's, rules.py's before the pipeline sets it)
     bare.value_of = values.get
@@ -339,10 +340,9 @@ def test_carriers_and_void_rays_count_by_threats_weapon_ranges() -> None:
 
 
 def test_an_air_army_counts_only_what_can_shoot_it() -> None:
-    """Deviation 305 (Steven, 2026-12-15, "教练算兵力时，还不知道没有防空的地面兵打不到航母"):
-    ours all flying, theirs counts what can shoot air and support units, not zealots; seen but
+    """Ours all flying, theirs counts what can shoot air and support units, not zealots; seen but
     none of them can: ours are ahead ("可以提前打"). A ground unit of ours, or the switch off:
-    every unit, as before."""  # noqa: RUF002 (his words)
+    every unit, as before."""
     values = {"CARRIER": 600.0, "ZEALOT": 100.0, "STALKER": 175.0, "MEDIVAC": 200.0}
     s = Strength.of_config(CFG.behaviors.auto_join, CFG.threats)
     s.value_of = values.get

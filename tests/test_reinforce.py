@@ -1,6 +1,6 @@
-"""The Computer's reinforcements (copilot/reinforce.py; Steven, 2026-12-14: "给电脑补兵",
-deviation 264): the won fight, the ask, what is sent and where, the limits, the commands, the
-summary and the run index. No SC2 (`copilot scenario reinforce` plays it)."""
+"""The Computer's reinforcements (copilot/reinforce.py): the won fight, the ask, what is sent and
+where, the limits, the commands, the summary and the run index. No SC2 (`copilot scenario reinforce`
+plays it)."""
 
 from __future__ import annotations
 
@@ -66,7 +66,7 @@ def won(r: Reinforce, t: float = 100.0, n: int = 50) -> str | None:
 
 
 def test_its_words() -> None:
-    """English words only (Steven, 2026-12-14: typing Chinese in the game is awkward)."""
+    """English words only (typing Chinese in the game is awkward)."""
     assert parse_args([]) == ("now", None)
     assert parse_args(["120"]) == ("now", 120.0) and parse_args(["80%"]) == ("now", 80.0)
     assert parse_args(["auto"]) == ("auto", None) and parse_args(["off"]) == ("off", None)
@@ -87,8 +87,7 @@ def test_its_words() -> None:
 
 
 def test_its_settings() -> None:
-    """Steven's answers (2026-12-14): remind, 70%; `off` in YAML is False: the mode off. No
-    limits (2026-12-15, "没必要加任何限制for reinforce"; deviation 314)."""
+    """The defaults: remind, 70%; `off` in YAML is False: the mode off. No limits."""
     cfg = ReinforceConfig()
     assert (cfg.mode, cfg.percent, cfg.max_per_game, cfg.cooldown_s) == ("remind", 70, 0, 0)
     assert (cfg.percent_max, cfg.max_units) == (0, 0)  # 0: no cap
@@ -100,8 +99,8 @@ def test_its_settings() -> None:
 
 
 def test_how_much_is_chosen_before_the_game() -> None:
-    """The start window's reinforce_percent (Steven, 2026-12-14: "可以让用户选是 70%、100%
-    还是 120%"): one of 50-150, beside reinforce in the coach's block; --assist too."""
+    """The start window's reinforce_percent: one of 50-150, beside reinforce in the coach's
+    block; --assist too."""
     cfg = config()
     a = catalog(cfg).by_id()["reinforce_percent"]
     assert a.kind == CHOICE and a.values == REINFORCE_PERCENTS and a.default("zerg") == "70"
@@ -213,7 +212,7 @@ def test_the_percent_asked_is_clamped() -> None:
 
 
 def test_no_cap_on_the_percent_or_the_units_by_default() -> None:
-    """Deviation 314: `!reinforce 300` sends 300%, as many units as that takes."""
+    """`!reinforce 300` sends 300%, as many units as that takes."""
     r = make()
     r.request(snap(army(80), 60), "chat", percent=300)
     (spawn,) = r.drain()
@@ -294,9 +293,9 @@ def nearest_to(at: Point, units: list[UnitView]) -> float:
 
 
 def test_away_when_your_army_is_on_its_only_hall() -> None:
-    """Steven's 2v4 (deviation 369): his army on player 3's only hall, its main in a corner;
-    the spot behind it was 4.9 from his army (before: 9.8 here). Now rings farther out: at
-    least min_distance from every unit, and `nearest` is the spot's."""
+    """A 2v4: your army on player 3's only hall, its main in a corner; the spot behind it was 4.9
+    from your army (before: 9.8 here). Now rings farther out: at least min_distance from every unit,
+    and `nearest` is the spot's."""
     r = make()
     on_it = army(30, at=(95.0, 96.0))
     s = snap(on_it, 50, halls=(START,), terrain=Corner())
@@ -352,7 +351,7 @@ def test_the_closest_when_nowhere_is_far_enough() -> None:
 
 
 def test_no_limits_by_default() -> None:
-    """Deviation 314: one after another, as many as you ask."""
+    """One after another, as many as you ask."""
     r = make()
     for t in (100, 101, 102, 103, 104):
         assert r.request(snap(army(60), t), "chat").startswith("给电脑补了")

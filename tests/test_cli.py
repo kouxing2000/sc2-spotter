@@ -31,8 +31,8 @@ def test_fails_fast_without_sc2(
 
 
 # Every way a command can be wrong, in one table: a config error (exit 2) before preflight,
-# SC2 never started and no run folder (test audit, 2026-11-25). `zerg`: Zerg is made a race
-# without a PROFILE for that case (as it was before its session).
+# SC2 never started and no run folder. `zerg`: Zerg is made a race without a PROFILE for that
+# case (as it was before it had one).
 BAD_COMMANDS = [
     (["play", "--difficulty", "Impossible"], "Impossible", False),
     (["play", "--ai-build", "Cheese"], "unknown ai_build 'Cheese'", False),
@@ -45,7 +45,7 @@ BAD_COMMANDS = [
     (["play", "--race", "random"], "zerg is not supported yet", True),  # SC2 could give zerg
     (["autotest", "--race", "zerg"], "zerg is not supported yet", True),
     (["play", "--assist", "auto_gas=maybe"], "auto_gas takes off | remind | auto", False),
-    # auto_group's numbers (2026-11-29): 9 is the copilot's, and no two share a group
+    # auto_group's numbers: 9 is the copilot's, and no two share a group
     (["play", "--assist", "army_group=9"], "army_group takes 0-8", False),
     (["play", "--assist", "army_group=4"], "army_group and buildings_group would both", False),
     (["play", "--assist", "exclude_group=2"], "army_group and exclude_group would both", False),

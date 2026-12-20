@@ -4,7 +4,8 @@ The human presses Enter, types ``!test`` and presses Enter again. The spike logs
 ``self.state.chat`` message with its player id, plus any ``action_chat`` entry in the raw
 observation actions (the other place the game could report the human's own chat). The game
 ends at 1:00 by the time limit.
-Pass: ``!test`` read from ``self.state.chat``. Steps: docs/manual-test.md.
+Pass: ``!test`` read from ``self.state.chat``. Steps: docs/manual-testing.md, After an SC2
+patch or on a new machine.
 """
 
 from __future__ import annotations
@@ -63,7 +64,7 @@ class S5Chat(SpikeBot):
             self.banner(
                 [
                     f"S5: {EXPECTED} received. Game ends in {left:.0f}s.",
-                    # ASCII only: SC2 drops any debug text that contains Chinese (S4, 2026-11-22).
+                    # ASCII only: SC2 drops any debug text that contains Chinese (S4).
                     "Optional: Shift+Enter, type a short Chinese message, Enter.",
                 ],
                 color=(0, 255, 0),

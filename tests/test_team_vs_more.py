@@ -82,8 +82,8 @@ SLOWDIVE_STARTS = starts_by_id(eight_files()["Objects"])
 
 
 def test_a_2v3_script_moves_nobody() -> None:
-    """Deviation 359: the launch pins every start, so the script no longer moves us and the
-    teammate after MeleeInitUnits (deviation 330), nor carries the start locations."""
+    """The launch pins every start, so the script no longer moves us and the teammate after
+    MeleeInitUnits, nor carries the start locations."""
     script = team_script(MELEE_SCRIPT, ((1, 2), (3, 4, 5)), "2v3", True)
     assert not any(old in script for old in OLD_PLACEMENT)
     assert "    MeleeInitUnits();\r\n" in script and "Point(46.0, 174.0)" not in script
@@ -114,9 +114,9 @@ def test_make_a_2v3_map(tmp_path: Path) -> None:
 
 
 def test_a_2v3_map_made_before_is_refused(tmp_path: Path) -> None:
-    """A 2v3 or 2v4 map made before deviation 359 moves us and the teammate (its start
-    locations all on the far side); before deviation 350 player 2's campaign AI sent the
-    teammate's idle SCVs across the map. map_problem says to make it again."""
+    """A 2v3 or 2v4 map made by an older version moves us and the teammate (its start locations all
+    on the far side), or lets player 2's campaign AI send the teammate's idle SCVs across the map.
+    map_problem says to make it again."""
     made = tmp_path / "Teams" / "Pinned" / "Slowdive_2v4.SC2Map"
     script = team_script(MELEE_SCRIPT, ((1, 2), (3, 4, 5, 6)), "2v4", True)
     for old in (script + OLD_PLACEMENT[0], script.replace(WORKERS_SCRIPT, "")):
@@ -128,10 +128,10 @@ def test_a_2v3_map_made_before_is_refused(tmp_path: Path) -> None:
 
 
 def test_the_campaign_ai_leaves_the_teammates_workers_alone_on_a_2v4_map() -> None:
-    """Spike S10aa: player 2's campaign AI sent an idle SCV it had seen made to mine at its
-    start, across the map once place_funcs had moved player 2 (Steven's 2v4, 2026-12-16: up to
-    22 at a time). On a 2v3 or 2v4 map the army trigger takes every unit of player 2, workers
-    too; a 2v2 teammate map (player 2 not moved) keeps its workers out, as before."""
+    """Spike S10aa: player 2's campaign AI sent an idle SCV it had seen made to mine at its start,
+    across the map once place_funcs had moved player 2 (in a 2v4 game: up to 22 at a time). On a 2v3
+    or 2v4 map the army trigger takes every unit of player 2, workers too; a 2v2 teammate map
+    (player 2 not moved) keeps its workers out, as before."""
     four = team_script(MELEE_SCRIPT, ((1, 2), (3, 4, 5, 6)), "2v4", True)
     lines = four.split("\r\n")
     assert WORKERS_SCRIPT in lines and ARMY_SCRIPT in lines
@@ -212,9 +212,9 @@ def terran_economy(**kw: Any) -> P.Economy:
 
 
 def test_in_2v3_the_empty_starts_by_us_are_no_enemys() -> None:
-    """2v3 simtest with seed 12 (2026-12-15): the teammate never expanded, as the empty mains
-    by us counted as enemy starts. Since deviation 359 the bot keeps only the enemies' pinned
-    starts (keep_enemy_starts), so the bases by us are free."""
+    """2v3 simtest with seed 12: the teammate never expanded, as the empty mains by us counted as
+    enemy starts. Now the bot keeps only the enemies' pinned starts (keep_enemy_starts), so the
+    bases by us are free."""
     mains = [(163.5, 37.5), (184.5, 37.5), (202.5, 52.5), (201.5, 74.5)]
     far = (45.5, 195.5)
     bot = SimpleNamespace(
@@ -299,10 +299,10 @@ def test_a_defender_attacks_only_with_the_allys_winning_army() -> None:
 
 
 def test_a_defender_pushes_on_its_own_near_max() -> None:
-    """Deviation 351 (Steven, 2026-12-16: "跟我打+满人口自己推"): his 2v4 ended at 200/200
-    with 47 tanks, every one sieged at home. From push_supply of supply used it attacks on its
-    own, until its army out is below push_until; then home to rebuild. A threat at a base still
-    comes first, and a lost fight still sends it back (retreat)."""
+    """A defender also pushes on its own near max supply: a 2v4 game ended with it at 200/200 and 47
+    tanks, every one sieged at home. From push_supply of supply used it attacks on its own, until
+    its army out is below push_until; then home to rebuild. A threat at a base still comes first,
+    and a lost fight still sends it back (retreat)."""
     from copilot.teammate.army import pushing
 
     assert not pushing(False, 189, 150, 190, 60)  # not near max yet
@@ -339,11 +339,11 @@ def test_a_defender_pushes_on_its_own_near_max() -> None:
 
 
 def test_building_spots_that_keep_failing_are_left_out() -> None:
-    """Steven's 2v3 game (2026-12-16, runs/20261216-105245): from 9:20 on, the 24 nearest
-    depot spots all failed (CantBuildLocationInvalid) every 6 s, and the teammate sat at
-    181/181 supply with up to 20,000 minerals. A spot that failed SPOT_FAILS times is left
-    out, so the next ones are asked. When the main is full, the rings around its other bases
-    count too, minus their mining side. When every spot is left out, they all get asked again."""
+    """In a 2v3 game, from 9:20 on, the 24 nearest depot spots all failed (CantBuildLocationInvalid)
+    every 6 s, and the teammate sat at 181/181 supply with up to 20,000 minerals. A spot that failed
+    SPOT_FAILS times is left out, so the next ones are asked. When the main is full, the rings
+    around its other bases count too, minus their mining side. When every spot is left out, they all
+    get asked again."""
     from copilot.teammate.teammate import SPOT_FAILS, SPOTS_ASKED
 
     main, natural = (50.5, 50.5), (50.5, 85.5)
@@ -391,8 +391,8 @@ def test_building_spots_that_keep_failing_are_left_out() -> None:
 
 
 def test_the_enemy_main_is_across_the_map() -> None:
-    """The plan's enemy main is the enemy start nearest ours; a pinned game keeps only the
-    enemies' starts (deviation 359), so it is across the map, not an empty start next door."""
+    """The plan's enemy main is the enemy start nearest ours; a pinned game keeps only the enemies'
+    starts, so it is across the map, not an empty start next door."""
     far = [(46.5, 173.5), (84.5, 210.5), (63.5, 210.5), (45.5, 195.5)]
     bot: Any = StartBot((163.5, 37.5), [(184.5, 37.5), *far])
     teams.keep_enemy_starts(bot, far)

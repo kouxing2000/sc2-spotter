@@ -1,8 +1,8 @@
-"""Abandoned depots (Steven, 2026-12-15: "两个都修"; deviation 299): a Terran depot being built
-that no SCV builds (its SCV died or was pulled away) and whose progress has not risen for
-macro.auto_supply.abandoned_after_s is abandoned. Safe: the nearest mining SCV right-clicks it
-(SMART) and builds it on. Not safe (macro.placement's checks, or hit lately): it is not on the
-way, so a new depot is wanted. finish_abandoned false: as before. No SC2: snapshots."""
+"""Abandoned depots: a Terran depot being built that no SCV builds (its SCV died or was pulled
+away) and whose progress has not risen for macro.auto_supply.abandoned_after_s is abandoned.
+Safe: the nearest mining SCV right-clicks it (SMART) and builds it on. Not safe
+(macro.placement's checks, or hit lately): it is not on the way, so a new depot is wanted.
+finish_abandoned false: as before. No SC2: snapshots."""
 
 from __future__ import annotations
 

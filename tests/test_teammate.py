@@ -90,8 +90,8 @@ def test_a_refusal_pulls_the_estimate_under_the_price() -> None:
 
 
 def test_the_bank_markers_show_the_bank() -> None:
-    """S10m: the map sets two markers' life to player 2's minerals + 1 and gas + 1; then the
-    bank is what they show, and a refusal means someone else (Steven) spent it."""
+    """S10m: the map sets two markers' life to player 2's minerals + 1 and gas + 1; then the bank is
+    what they show, and a refusal means someone else (the human player) spent it."""
     bank = Bank()
     bank.see_fields({1: 1800})
     bank.see_fields({1: 1440})
@@ -109,8 +109,8 @@ def test_the_bank_markers_show_the_bank() -> None:
 
 
 def test_it_may_spend_stevens_money_over_borrow_above() -> None:
-    """Steven 2026-12-14: "超过 400 就允许他花"; only with the markers (an estimate too high
-    would take his money unseen)."""
+    """It may spend the human player's minerals over borrow_above (400); only with the markers (an
+    estimate too high would take the player's money unseen)."""
     assert allowance(650, 400, exact=True) == 250
     assert allowance(300, 400, exact=True) == 0
     assert allowance(650, 0, exact=True) == 0  # 0: never
@@ -122,8 +122,8 @@ def test_it_may_spend_stevens_money_over_borrow_above() -> None:
 
 
 def test_the_worker_target_counts_a_whole_base() -> None:
-    """A target of 16 + the assimilators it had stopped the opening at 16 supply (first game,
-    2026-12-13): the 17 assimilator waited for probes that waited for it."""
+    """A target of 16 + the assimilators it had stopped the opening at 16 supply: the 17 assimilator
+    waited for probes that waited for it."""
     cfg = TeammateConfig()
     e = economy()
     assert P.worker_target(e, cfg) == 22  # 16 on minerals, 2 x 3 on gas
@@ -133,8 +133,8 @@ def test_the_worker_target_counts_a_whole_base() -> None:
 
 
 def test_a_nexus_only_ordered_makes_no_probes_for_it() -> None:
-    """Steven's first game (2026-12-14): its nexus was refused four times, and each time the
-    target counted a second base and it trained probes for it."""
+    """In a game its nexus was refused four times, and each time the target counted a second base
+    and it trained probes for it."""
     cfg = TeammateConfig()
     ordered = economy(bases=2, bases_started=1)
     assert P.worker_target(ordered, cfg) == 22
@@ -182,8 +182,7 @@ def test_after_the_opening() -> None:
 
 
 def test_one_probe_a_gas_from_200_until_under_100() -> None:
-    """One rule at 400 switched back and forth as the bank went 360-430 (Steven's first game,
-    2026-12-14)."""
+    """One rule at 400 switched back and forth as the bank went 360-430."""
     saving = False
     seen = []
     for gas in (150, 199, 200, 150, 101, 100, 99, 150):
@@ -229,14 +228,15 @@ def test_the_teammate_script() -> None:
     after = ["    " + line for line in (*GAS_OFF, DESELECT_INIT, BANK_INIT)]
     assert lines[ai + 1 : ai + 1 + len(after)] == after
     assert "AISetGasPeonCountOverride(2, -1, 0);" in GAS_OFF
-    # Steven's money for the teammate: only while he has over 400 minerals, set by the bank
-    # trigger each loop it changes (S10n); never at init (the second alliance block clears it)
+    # the human player's money for the teammate: only while the player has over 400 minerals,
+    # set by the bank trigger each loop it changes (S10n); never at init (the second alliance
+    # block clears it)
     assert LEND_ABOVE == 400
     assert "    lend = PlayerGetPropertyInt(1, c_playerPropMinerals) > 400;" in lines
     assert "        PlayerSetAlliance(1, c_allianceIdSpend, 2, lend);" in lines
-    # and Steven's orders may not use the teammate's money (S10p): closed after the second
-    # alliance block (which gives it, S10j), opened for GATE_LOOPS loops by a STOP to the
-    # signal unit (S10w; a debug request before, which printed a CHEAT line in the chat)
+    # and the human player's orders may not use the teammate's money (S10p): closed after the
+    # second alliance block (which gives it, S10j), opened for GATE_LOOPS loops by a STOP to
+    # the signal unit (S10w; a debug request before, which printed a CHEAT line in the chat)
     no_spend = lines.index("    " + NO_SPEND)
     second = max(i for i, line in enumerate(lines) if "SetAllianceOneWay(2, 1," in line)
     assert no_spend > second and lines[no_spend + 1] == "    return true;"
@@ -339,7 +339,7 @@ def test_the_teammate_in_the_config() -> None:
     cfg = config(
         {"game": {"mode": "2v2", "allies": [{"race": "protoss", "controller": "teammate"}]}}
     )
-    assert cfg.game.has_teammate and cfg.teammate.mode == "coach"  # 陪练: Steven's default
+    assert cfg.game.has_teammate and cfg.teammate.mode == "coach"  # coach: the default
     assert not config({"game": {"mode": "2v2"}}).game.has_teammate
     with pytest.raises(ValidationError, match="protoss or terran"):
         config({"game": {"mode": "2v2", "allies": [{"race": "zerg", "controller": "teammate"}]}})
@@ -393,14 +393,14 @@ def test_the_teammate_ledger_commands_only_its_units() -> None:
     assert mate.owns(2) and not mate.owns(1)
     assert isinstance(mate.ledger, CommandLedger)
     assert mate._issue(2, Command(MOVE, (5.0, 5.0)), "test")
-    assert not mate._issue(1, Command(MOVE, (5.0, 5.0)), "test")  # Steven's: refused
+    assert not mate._issue(1, Command(MOVE, (5.0, 5.0)), "test")  # the human player's: refused
     assert mate.ledger.stats.refused == 1 and mate.stats["orders"] == 1
     assert mate.status_text().startswith("MATE: ")  # ASCII (S4)
 
 
 def test_the_copilot_does_not_see_the_teammates_commands() -> None:
-    """Player 2's commands show up in player 1's observation (shared control): the copilot's
-    intent detection and ledger would take them for Steven's."""
+    """Player 2's commands show up in player 1's observation (shared control): the copilot's intent
+    detection and ledger would take them for the human player's."""
     steven = ActionRawUnitCommand(1, 877, [10], False, Point2((59.5, 33.4)))
     mate = ActionRawUnitCommand(1, 877, [20, 21], False, Point2((40.0, 40.0)))
     bot = fake_bot([steven, mate])
@@ -444,8 +444,8 @@ def test_the_bank_markers_are_no_unit_of_its_own() -> None:
 
 
 def test_its_spending_orders_wait_for_the_gate() -> None:
-    """S10p: the map lets the copilot spend the teammate's money only a few loops after a
-    signal (Steven's orders may not use it); the orders go only while it is open."""
+    """S10p: the map lets the copilot spend the teammate's money only a few loops after a signal
+    (the human player's orders may not use it); the orders go only while it is open."""
     bot = FakeBot()
     mate = Teammate(config(), BurnySink(bot, ally=True))  # type: ignore[arg-type]
     tag = 7
@@ -488,14 +488,14 @@ def test_it_waits_after_a_refusal_and_counts_what_it_borrows() -> None:
     mate._refused(ObservedError(7, ability, "NotEnoughMinerals"))
     assert mate._waiting("PROBE", 13.9) and not mate._waiting("PROBE", 14.1)
     assert not mate._waiting("PYLON", 10.0)
-    # its own money covers 30 of a 50 order: 20 come from Steven's bank (S10k)
+    # its own money covers 30 of a 50 order: 20 come from the human player's bank (S10k)
     mate.own = (30, 0)
     mate._pay("PROBE", 50, 0)
     assert mate.stats["borrowed_minerals"] == 20 and mate.own == (-20, 0)
     mate._pay("ZEALOT", 100, 0)
     assert mate.stats["borrowed_minerals"] == 120
     assert [f["minerals"] for k, f in events if k == "teammate_borrowed"] == [20, 100]
-    # what it may take of Steven's: over borrow_above, with the markers only
+    # what it may take of the human player's: over borrow_above, with the markers only
     bot.minerals, bot.vespene = 650, 100  # type: ignore[attr-defined]
     assert mate.lent(bot) == (0, 0)
     mate.bank.see_bank(10, 0)
@@ -512,7 +512,7 @@ def test_it_waits_after_a_refusal_and_counts_what_it_borrows() -> None:
 
 def test_it_signals_the_gate_with_a_stop() -> None:
     """Spending orders wait: a STOP to the signal unit through its ledger (S10w), not the debug
-    request that printed "CHEAT us: SetUnitValueByTag Life ..." in Steven's chat."""
+    request that printed "CHEAT us: SetUnitValueByTag Life ..." in the player's chat."""
     import asyncio
 
     sent: list[Any] = []
@@ -540,8 +540,8 @@ def test_it_signals_the_gate_with_a_stop() -> None:
 
 
 def test_a_base_whose_spot_keeps_failing_is_left_out() -> None:
-    """Its nexus spot failed CantBuildTooCloseToResources all game and the money saved for it
-    held every building after it (autotest 2026-12-14): after BASE_FAILS it is left out."""
+    """Its nexus spot failed CantBuildTooCloseToResources all game and the money saved for it held
+    every building after it (an autotest): after BASE_FAILS it is left out."""
     from types import SimpleNamespace
 
     from copilot.teammate.teammate import BASE_FAILS
@@ -587,9 +587,9 @@ def test_at_its_supply_cap_with_no_pylon_coming_it_is_blocked() -> None:
 
 def test_a_tank_on_its_way_gets_its_move_once() -> None:
     """S10x: the game drops a move a unit already has, with no echo, and the orders of the
-    teammate's units are not in the observation. In Steven's 2v3 game (2026-12-16) its
-    tanks' moves were sent again every TANK_REORDER_S while they drove to their spots, and
-    each went missing. A tank gets the same move again only once it stops coming nearer."""
+    teammate's units are not in the observation. In a 2v3 game its tanks' moves were sent again
+    every TANK_REORDER_S while they drove to their spots, and each went missing. A tank gets the
+    same move again only once it stops coming nearer."""
     from s2clientprotocol import common_pb2
 
     from copilot.teammate.army import Plan
@@ -629,7 +629,7 @@ def test_a_tank_on_its_way_gets_its_move_once() -> None:
     assert step(2 * TANK_REORDER_S + 1.0, 30.5) == 0
 
 
-# ---------------------------------------------------------------- its workers (deviation 350)
+# ---------------------------------------------------------------- its workers
 
 
 def terran_data() -> Any:
@@ -713,10 +713,10 @@ class Base:
 
 
 def test_a_dry_base_sends_its_workers_on_to_the_next_one() -> None:
-    """Steven's 2v4 of 2026-12-16: the teammate's main ran dry at 18:20 and its SCVs stood idle
-    there (the field it chose was at the nearest town hall, which had none); then player 2's
-    campaign AI walked them across the map. The field is now at the nearest town hall that has
-    one: the natural, not the dry main."""
+    """In a 2v4 game the teammate's main ran dry at 18:20 and its SCVs stood idle there (the field
+    it chose was at the nearest town hall, which had none); then player 2's campaign AI walked them
+    across the map. The field is now at the nearest town hall that has one: the natural, not the dry
+    main."""
     b = Base()
     main = b.add(UnitTypeId.COMMANDCENTER, 202.5, 52.5)
     b.add(UnitTypeId.COMMANDCENTER, 201.5, 74.5)
@@ -731,9 +731,9 @@ def test_a_dry_base_sends_its_workers_on_to_the_next_one() -> None:
 
 
 def test_a_computer_allys_units_are_not_its_own() -> None:
-    """3v3 (deviation 357): player 3 is a Computer ally, an ally to us as player 2 is. Its units
-    are not the teammate's to command, its town halls not the teammate's to mine at; the
-    copilot still counts them among the allies (enemy starts, creep)."""
+    """3v3: player 3 is a Computer ally, an ally to us as player 2 is. Its units are not the
+    teammate's to command, its town halls not the teammate's to mine at; the copilot still counts
+    them among the allies (enemy starts, creep)."""
     bot = FakeBot()
     add(bot, 1, raw_pb2.Self)
     add(bot, 2, raw_pb2.Ally)  # the teammate's
@@ -754,9 +754,9 @@ def test_a_computer_allys_units_are_not_its_own() -> None:
 
 
 def test_an_idle_worker_by_its_refinery_is_idle() -> None:
-    """Its SCVs by the dry main stood still next to its refinery (S10aa's replay of Steven's
-    game): a worker still IDLE_PROBE_S by a town hall or a gas building is idle, and goes to the
-    nearest base with minerals."""
+    """Its SCVs by the dry main stood still next to its refinery (a game's replay, S10aa): a worker
+    still IDLE_PROBE_S by a town hall or a gas building is idle, and goes to the nearest base with
+    minerals."""
     from copilot.teammate.teammate import IDLE_PROBE_S
 
     b = Base()
@@ -857,11 +857,12 @@ def test_a_rally_on_a_field_mined_out_is_set_again() -> None:
     assert b.sent()[-1] == (main.tag, rally, natural.tag)
 
 
-# ---------------------------------------------------------------- its attacks (deviation 351)
+# ---------------------------------------------------------------- its attacks
 
 
 class Front(Base):
-    """A Terran teammate at (30, 30) with tanks and marines, Steven's army at an enemy base."""
+    """A Terran teammate at (30, 30) with tanks and marines, the human player's army at an enemy
+    base."""
 
     def __init__(self, tanks: int = 6) -> None:
         super().__init__()
@@ -879,7 +880,8 @@ class Front(Base):
         self.enemy: list[Unit] = []
 
     def steven_at_their_base(self) -> None:
-        """His 10 marines at an enemy hatchery with 2 zerglings: out and winning (a join)."""
+        """The human player's 10 marines at an enemy hatchery with 2 zerglings: out and winning (a
+        join)."""
         self.steven = [
             self.add(UnitTypeId.MARINE, 100.0 + i * 0.5, 100.0, alliance=raw_pb2.Self)
             for i in range(10)
@@ -910,11 +912,11 @@ class Front(Base):
 
 
 def test_with_a_join_its_tanks_go_out_but_the_home_ones() -> None:
-    """Steven's 2v4 of 2026-12-16 (runs/20261216-194747): 47 tanks trained, every one sieged at
-    home; only marines joined his attacks. Now while it joins, all tanks but terran.home_tanks
-    (the oldest) go out with the army, attack-moving to the target; when the join ends they come
-    back to their spots at the front. The home tanks are the ones nearest the front, and stay
-    the same ones (the game reuses tags: new tanks may have lower ones)."""
+    """In a 2v4 game 47 tanks trained, every one sieged at home; only marines joined the human
+    player's attacks. Now while it joins, all tanks but terran.home_tanks (the oldest) go out with
+    the army, attack-moving to the target; when the join ends they come back to their spots at the
+    front. The home tanks are the ones nearest the front, and stay the same ones (the game reuses
+    tags: new tanks may have lower ones)."""
     f = Front(tanks=6)
     assert f.mate.cfg.terran.home_tanks == 4
     f.look(0.0)  # at home: every tank to its spot at the front, no attack
@@ -932,7 +934,7 @@ def test_with_a_join_its_tanks_go_out_but_the_home_ones() -> None:
     assert field <= attacks and not attacks & f.mate.home_tank_tags
     assert {u.tag for u in f.marines} <= attacks
     assert f.mate.stats["tanks_out"] == 1 and f.mate.stats["tank_moves_out"] == 2
-    for u in f.steven:  # his army went home: the join ends, the tanks come back
+    for u in f.steven:  # the player's army went home: the join ends, the tanks come back
         f.bot.all_units.remove(u)
     sent = f.look(4.0)
     assert not f.mate.joined and not f.mate.out and f.mate.stats["tanks_home"] == 1

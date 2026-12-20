@@ -1,8 +1,7 @@
-"""The bases this map gives us (deviation 313; copilot/coach/map_bases.py). Steven, 2026-12-15,
-masscarrier on Simple64 (runs/20261215-204223): the coach said "下一步: 开三矿", "落后了: 开三矿",
-"先跳过开三矿", "开四矿", bank_minerals "开分矿" on two bases, and the plan "开三矿了……守三矿" at
-5:10 on two bases: "本来就只有两矿, 你怎么让我开三基地、四基地啊? 能把地图的情况考虑进去吗?".
-A map with more bases is as before. No SC2."""
+"""The bases this map gives us (copilot/coach/map_bases.py). A masscarrier game on Simple64,
+two bases each: the coach said "下一步: 开三矿", "落后了: 开三矿", "先跳过开三矿", "开四矿",
+bank_minerals "开分矿" on two bases, and the plan "开三矿了……守三矿" at 5:10 on two bases, though
+the map has no third or fourth base for us. A map with more bases is as before. No SC2."""
 
 from __future__ import annotations
 
@@ -32,7 +31,7 @@ from copilot.coach.messages import load_messages
 from copilot.coach.rules import Coach
 from copilot.snapshot import BaseInfo, Point, Snapshot
 
-# Simple64 as burnysc2 reads it (runs/20261215-204223's plan targets): a main and a natural a side
+# Simple64 as burnysc2 reads it (the masscarrier game's plan targets): a main and a natural a side
 MAIN, NATURAL, ENEMY_NATURAL, ENEMY_MAIN = (28.5, 60.5), (62.5, 64.5), (25.5, 23.5), (59.5, 27.5)
 SIMPLE64 = (MAIN, NATURAL, ENEMY_NATURAL, ENEMY_MAIN)
 # a map with five bases a side (masscarrier takes five): ours round (30, 30), theirs mirrored
@@ -198,7 +197,7 @@ def test_switched_off_as_before() -> None:
 
 
 def test_masscarrier_plan_follows_our_two_bases() -> None:
-    """Steven's 5:10 line, "开三矿了, 光子炮、护盾充能器和航母守三矿: 主力守三矿" on two bases: the
+    """Its 5:10 line, "开三矿了, 光子炮、护盾充能器和航母守三矿: 主力守三矿" on two bases: the
     phase is the one before it again (hold the natural), so it is passed; the attack goes to
     their natural (the map's third from our main is theirs)."""
     coach = coach_for("protoss", load_build(BUILD))
@@ -268,14 +267,14 @@ def test_bank_minerals_no_expand_with_every_base_of_the_map_held(race: str, tmp_
         coach.step(s, "auto", "auto")
         return [a.key for a in spend.expand(coach, s)] == ["expand"]
 
-    assert not expand(SIMPLE64, (MAIN, NATURAL), MAIN, ENEMY_MAIN)  # Steven's game
+    assert not expand(SIMPLE64, (MAIN, NATURAL), MAIN, ENEMY_MAIN)  # the masscarrier game
     assert expand(SIMPLE64, (MAIN,), MAIN, ENEMY_MAIN)  # the natural to take
     assert expand(FIVE, (START, NAT4), START, ENEMY_START)  # two more to take
 
 
 @pytest.mark.parametrize("race", ["terran", "protoss", "zerg"])
 def test_expand_soon_quiet_with_every_base_of_the_map_held(race: str) -> None:
-    """The main running low (runs/20261215-204223 at 7:49: "主矿快挖完了, 该开分矿了" with two
+    """The main running low (the masscarrier game at 7:49: "主矿快挖完了, 该开分矿了" with two
     nexuses on Simple64): nowhere to go."""
     spots = ((30.0, 30.0), (60.0, 60.0), (110.0, 110.0), (90.0, 90.0))  # fakes' FIELDS round
     many = (*spots, (30.0, 90.0), (90.0, 30.0))  # two more of ours to take

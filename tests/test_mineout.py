@@ -1,4 +1,4 @@
-"""The mineout scenarios' verdicts (scenarios/mineout.py, deviation 161) and the snapshot the
+"""The mineout scenarios' verdicts (scenarios/mineout.py) and the snapshot the
 pipeline keeps for them. No SC2: hand-made results."""
 
 from __future__ import annotations

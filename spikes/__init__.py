@@ -1,4 +1,4 @@
-"""Phase 0 spikes (docs/design.md section 12).
+"""Spikes: one-off checks of what the API can do.
 
 Each module is one script, run with `uv run copilot spike sN`.
 """

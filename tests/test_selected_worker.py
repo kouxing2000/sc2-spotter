@@ -1,11 +1,10 @@
-"""A worker he has selected is his (lease.leave_selected_workers, deviation 348).
+"""A worker the player has selected is the player's (lease.leave_selected_workers).
 
-In the 2v4 game runs/20261216-134841 the probe that had just placed his building went idle,
-still selected, and idle_worker sent it back to mining: a command to a unit he has selected
-resets its command card, so the build menu he had open closed. The rule lives in the lease
-manager (LeaseManager.leaves); the macro behaviors pick another worker; army units are not
-touched by it; the scout key still takes his selection. Steven, 2026-12-16:
-"一个农民我还没选好要造什么，我的 B 或者 V 都已经被 cancel 了，好像被操控了一样"."""  # noqa: RUF002 (his words)
+In a 2v4 game the probe that had just placed the player's building went idle, still selected, and
+idle_worker sent it back to mining: a command to a unit the player has selected resets its command
+card, so the build menu the player had open (B or V) closed before a building was chosen. The rule
+lives in the lease manager (LeaseManager.leaves); the macro behaviors pick another worker; army
+units are not touched by it; the scout key still takes the player's selection."""
 
 from __future__ import annotations
 
@@ -55,8 +54,8 @@ def cfg(macro: dict[str, Any] | None = None, leave: bool = True) -> Config:
 
 
 def idle_game(leave: bool = True) -> Game:
-    """idle_worker alone: a CC and two idle SCVs, SCV 1 selected (his: he just placed a
-    building with it and is choosing the next)."""
+    """idle_worker alone: a CC and two idle SCVs, SCV 1 selected (the player's: the player just
+    placed a building with it and is choosing the next)."""
     game = Game(cfg({"idle_worker": {"mode": "auto"}}, leave=leave))
     game.mineral_fields = MINERALS
     game.add(cc(), scv(1), scv(2, (33.0, 32.0)))
@@ -87,7 +86,7 @@ def test_a_selected_idle_scv_is_left_until_he_selects_something_else() -> None:
     assert 1 not in game.copilot.manager.leases
     (left,) = game.telemetry.of("selected_worker_left")
     assert (left["tag"], left["behavior"], left["unit_type"]) == (1, "idle_worker", "SCV")
-    game.selected = set()  # he clicks something else
+    game.selected = set()  # the player clicks something else
     _, sent = game.tick()
     assert [(t, c.ability_id) for t, c in sent] == [(1, GATHER)]  # at once: idle long enough
     (free,) = game.telemetry.of("selected_worker_free")
@@ -143,7 +142,7 @@ def builder_game() -> tuple[Game, int]:
 
 
 def group_order_on_the_three(game: Game, ability: int) -> None:
-    """He box-selects the three and gives them `ability` on GROUP_POINT."""
+    """The player box-selects the three and gives them `ability` on GROUP_POINT."""
     for tag in (1, 2, 3):
         game.own[tag] = replace(game.own[tag], orders=(OrderView(ability, None, GROUP_POINT),))
     game.human = [observed(game.loop, ability, [1, 2, 3], GROUP_POINT)]
@@ -151,10 +150,9 @@ def group_order_on_the_three(game: Game, ability: int) -> None:
 
 
 def test_his_group_amove_on_the_selected_builder_is_answered_once_he_lets_go() -> None:
-    """Steven's group-order rule ("No, keep helping": the build order sent again; tests/
-    test_macro.py; since deviation 355 for a group a-move on the ground only) waits while he
-    has the builder selected: sent once he selects something else, while the lease lasts
-    (auto_supply: 8 s)."""
+    """The group-order rule (the build order sent again; tests/test_macro.py; for a group a-move on
+    the ground only) waits while the player has the builder selected: sent once the player selects
+    something else, while the lease lasts (auto_supply: 8 s)."""
     game, builder = builder_game()
     group_order_on_the_three(game, AMOVE)
     for _ in range(4):
@@ -166,8 +164,8 @@ def test_his_group_amove_on_the_selected_builder_is_answered_once_he_lets_go() -
 
 
 def test_his_group_move_takes_the_selected_builder_back() -> None:
-    """A group move is his at once (Steven, 2026-12-17, "Right-click gives back"; deviation
-    355): the builder's lease ends, and nothing is sent to the three while he holds them."""
+    """A group move is the player's at once (a right-click gives the units back): the builder's
+    lease ends, and nothing is sent to the three while the player holds them."""
     game, builder = builder_game()
     group_order_on_the_three(game, MOVE)
     for _ in range(4):
@@ -211,8 +209,8 @@ def split_game(*types: str, leave: bool = True) -> Game:
 
 
 def test_a_selected_marine_is_still_split_a_selected_scv_is_not() -> None:
-    """Army units are not touched by the rule: micro acts on them selected or not. A worker he
-    has selected is left to him even here (no behavior leases it)."""
+    """Army units are not touched by the rule: micro acts on them selected or not. A worker the
+    player has selected is left to the player even here (no behavior leases it)."""
     game = split_game("MARINE", "SCV", "SCV")
     game.selected = {1, 2}
     _, sent = game.tick()
@@ -226,7 +224,7 @@ BANELING_PATH = ((52.8, 49.0), (52.5, 51.0), (52.3, 48.5), (52.0, 50.5))
 
 
 def split_then_select(leave: bool) -> tuple[Game, list[tuple[int, Command]]]:
-    """Three SCVs leased by baneling_split; then he selects SCV 2 and the baneling weaves
+    """Three SCVs leased by baneling_split; then the player selects SCV 2 and the baneling weaves
     in; then it is gone. The commands sent after the selection."""
     game = split_game("SCV", "SCV", "SCV", leave=leave)
     game.tick()
@@ -243,8 +241,8 @@ def split_then_select(leave: bool) -> tuple[Game, list[tuple[int, Command]]]:
 
 
 def test_a_leased_scv_he_selects_gets_nothing_more_and_no_restore() -> None:
-    """The lease is not ended (it runs out as before), but its behavior's step is not asked
-    while he holds the SCV, and its end sends no restore."""
+    """The lease is not ended (it runs out as before), but its behavior's step is not asked while
+    the player holds the SCV, and its end sends no restore."""
     game, later = split_then_select(leave=True)
     assert 2 not in tags(later)
     assert {t for t, c in later if c.ability_id == GATHER} == {1, 3}  # restored, not 2
@@ -257,7 +255,8 @@ def test_a_leased_scv_he_selects_gets_nothing_more_and_no_restore() -> None:
 
 
 def test_the_scout_key_still_takes_his_selected_worker() -> None:
-    """scout_run asks for the worker he selected (the key is his order): selected_ok."""
+    """scout_run asks for the worker the player selected (the key is the player's order):
+    selected_ok."""
     from copilot.micro.behaviors.scout_run import ScoutRun
 
     run_ = ScoutRun.__new__(ScoutRun)

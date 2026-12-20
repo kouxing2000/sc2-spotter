@@ -1,7 +1,7 @@
-"""The README's feature tables (copilot/feature_tables.py; Steven, 2026-12-01: "Readme 里面怎么
-没有一个我们支持的所有开关列表和功能列表？"): both READMEs carry what the generator makes from
-copilot.assists.catalog and docs/assists.yaml, so a new switch missing from the README, or one
-without a description, fails here and names itself. Regenerate with `uv run copilot docs`."""  # noqa: RUF002
+"""The README's feature tables (copilot/feature_tables.py): both READMEs carry what the generator
+makes from copilot.assists.catalog and docs/assists.yaml, so a new switch missing from the
+README, or one without a description, fails here and names itself. Regenerate with
+`uv run copilot docs`."""
 
 from __future__ import annotations
 

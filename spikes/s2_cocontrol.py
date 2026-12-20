@@ -5,7 +5,8 @@ and binds a control group.
 Phase B (0:45-1:45): every 3 s the bot moves one SCV (marked "BOT") back and forth.
 Pass: human control works, every bot move takes effect, and the bot's moves never change the
 human's selection or control groups. The selection check is automated (selected-tag set
-before vs after each bot move); the rest needs the human's eyes. Steps: docs/manual-test.md.
+before vs after each bot move); the rest needs the human's eyes.
+Steps: docs/manual-testing.md, After an SC2 patch or on a new machine.
 """
 
 from __future__ import annotations

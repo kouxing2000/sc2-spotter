@@ -139,10 +139,10 @@ def test_never_echoed_records_are_pruned_and_counted() -> None:
 
 
 def test_an_order_the_game_dropped_is_not_missing() -> None:
-    """simtest 2026-11-24 (deviation 166): SC2 takes an order (Success, no error) and does not
-    carry it out, so no echo comes: auto_worker's SCV in the same game loop as your orbital
-    upgrade (your order took the money), kite's attack on a drone that just died. Counted
-    as dropped, by reason and behavior; a move nobody explains is still missing."""
+    """A simtest: SC2 takes an order (Success, no error) and does not carry it out, so no echo
+    comes: auto_worker's SCV in the same game loop as your orbital upgrade (your order took the
+    money), kite's attack on a drone that just died. Counted as dropped, by reason and behavior; a
+    move nobody explains is still missing."""
     events: list[tuple[str, dict[str, object]]] = []
     sink = FakeSink()
     ledger = CommandLedger(sink, {1, 2, 3}.__contains__, 8, lambda k, **f: events.append((k, f)))
@@ -174,10 +174,10 @@ def test_a_spending_order_with_nothing_of_yours_then_is_still_missing() -> None:
 
 
 def test_an_attack_on_a_unit_out_of_our_vision_is_dropped_not_missing() -> None:
-    """simtest 2026-11-24 (deviation 104): a roach shooting down from high ground is in the
-    observation, but its spot is not in our vision; SC2 turns an attack on it into an attack on
-    a point and nothing echoes. Counted as dropped ("target_unseen"), not missing; the same
-    attack on a roach we can see that does not echo is still missing."""
+    """A simtest: a roach shooting down from high ground is in the observation, but its spot is not
+    in our vision; SC2 turns an attack on it into an attack on a point and nothing echoes. Counted
+    as dropped ("target_unseen"), not missing; the same attack on a roach we can see that does not
+    echo is still missing."""
     events: list[tuple[str, dict[str, object]]] = []
     ledger = CommandLedger(FakeSink(), {1, 2}.__contains__, 8, lambda k, **f: events.append((k, f)))
     roaches = {700: (42.0, 30.0), 701: (40.0, 30.0)}
@@ -194,7 +194,7 @@ def test_an_attack_on_a_unit_out_of_our_vision_is_dropped_not_missing() -> None:
 
 
 def test_a_missing_echo_says_what_the_target_was() -> None:
-    """Round 1 (2026-11-24): kite's attacks that never echoed. The event carries the target as
+    """Kite's attacks that never echoed. The event carries the target as
     the snapshot saw it (type, flying, hurt) and what the unit was doing then."""
     from fakes import snapshot, unit
 
@@ -216,9 +216,9 @@ def test_a_missing_echo_says_what_the_target_was() -> None:
 
 
 def test_drops_for_your_order_on_the_unit_and_a_queen_you_paid_for() -> None:
-    """Round 2 (2026-11-25): auto_join's attack on a zergling you morphed in the same game loop
-    (your order ran first), and a drone against your queen (TRAINQUEEN_QUEEN, which has no
-    "TRAIN_" in its name, was not a spending order)."""
+    """auto_join's attack on a zergling you morphed in the same game loop (your order ran first),
+    and a drone against your queen (TRAINQUEEN_QUEEN, which has no "TRAIN_" in its name, was not a
+    spending order)."""
     from copilot.lease.ledger import SPENDING
 
     assert AbilityId.TRAINQUEEN_QUEEN.value in SPENDING

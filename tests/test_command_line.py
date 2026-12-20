@@ -1,6 +1,6 @@
-"""The command line after its clean-up (code audit, 2026-11-26): shared options from parent
-parsers, one `func` per command, `resolve_build`, one EXIT_CONFIG_ERROR; and the runner's
-GameRequest and burnysc2's private parts in copilot/compat.py. Nothing here starts SC2."""
+"""The command line after its clean-up: shared options from parent parsers, one `func` per
+command, `resolve_build`, one EXIT_CONFIG_ERROR; and the runner's GameRequest and burnysc2's
+private parts in copilot/compat.py. Nothing here starts SC2."""
 
 from __future__ import annotations
 
@@ -25,29 +25,29 @@ REPO = Path(cli.__file__).resolve().parents[1]
 # Every command's options as they were before the parser was cleaned up (captured from it):
 # the same flags, none lost, none added by a shared parent where it was not before.
 OPTIONS = {
-    # --teammate: the 2v2 teammate (2026-12-13)
+    # --teammate: the 2v2 teammate
     "autotest": "--ai-build --ally --assist --build --config --difficulty --fast --games --lang "
     "--map --minutes --mode --race --seed --teammate --vs",
-    # --check, --timeline, --game: a build file checked, and played (deviation 372)
+    # --check, --timeline, --game: a build file checked, and played
     "builds": "--check --config --game --seed --timeline --vs targets",
-    "docs": "--check",  # the README's feature tables (2026-12-01)
+    "docs": "--check",  # the README's feature tables
     "gui": "--config --lang --shortcut",
     "images": "",
-    "images download": "--overwrite --yes",  # the official race emblems (2026-12-04)
+    "images download": "--overwrite --yes",  # the official race emblems
     "integrate": "--apply --base --changed --keep --only --suite branches",
     "keytest": "--config --seconds",
     "maps": "",
     "maps make-team": "--teammate map teams",
-    "maps survey": "--again maps",  # the ground for you alone (2026-12-15; deviation 315)
-    # --display: how SC2 opens, only where a person plays (2026-12-04); --screen: on which
-    # monitor, where --display is (2026-12-06)
+    "maps survey": "--again maps",  # the ground for you alone
+    # --display: how SC2 opens, only where a person plays; --screen: on which monitor, where
+    # --display is
     "play": "--ai-build --ally --assist --build --config --difficulty --display --lang --map "
     "--mode --race --screen --teammate --vs",
     "preflight": "",
-    "runs": "--dry-run --kind --last action",  # prune [--dry-run]: old replays (deviation 360)
+    "runs": "--dry-run --kind --last action",  # prune [--dry-run]: old replays
     "scenario": "--assist --compare --config --display --drill --effect --gap --lang --matchup "
     "--race --realtime --screen --trials --waves name",
-    "screens": "",  # the monitors and their --screen values (2026-12-06)
+    "screens": "",  # the monitors and their --screen values
     "simtest": "--ai-build --ally --assist --build --config --difficulty --lang --long --map "
     "--minutes --mode --profile --race --seed --strict --teammate --vs",
     "spike": "id",
@@ -106,7 +106,7 @@ def played(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> Any:
     monkeypatch.setattr(runner, "run_copilot_game", fake_game)
     assert cli.main(argv) == 0
     ((cfg, kw),) = seen
-    # !restart plays it again on the same SC2 (deviation 347)
+    # !restart plays it again on the same SC2
     assert kw == {"realtime": True, "interactive": True, "restartable": True}
     return cfg
 

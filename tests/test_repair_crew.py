@@ -1,6 +1,6 @@
-"""auto_repair's crew and the jump (Steven, 2026-12-13, "照建议改"; deviations 250-252).
+"""auto_repair's crew and the jump.
 
-His game (runs/20261210-134803): a Battlecruiser at 27% took 31 s to reach 74% with one SCV,
+In a game, a Battlecruiser at 27% took 31 s to reach 74% with one SCV,
 and miners were sent at Battlecruisers in the middle of their Tactical Jump (the game refused
 the repair 12 times, NotSupported). Now: SCVs by the health missing and the build time (one SCV
 repairs a whole unit in its build time: scenario terran_repair, a BC in 64.4 s, built in 64.3),
@@ -20,7 +20,7 @@ from copilot.lease.models import Command
 from copilot.macro.auto_repair import EFFECT_REPAIR_SCV, NO_REPAIR_ORDERS, AutoRepair
 from copilot.snapshot import OrderView, UnitView
 
-JUMP = AbilityId.EFFECT_TACTICALJUMP.value  # 2358, the order in Steven's game
+JUMP = AbilityId.EFFECT_TACTICALJUMP.value  # 2358, the order in that game
 FACTS = GameFacts(
     times={"BATTLECRUISER": 64.29, "SIEGETANK": 32.14, "SIEGETANKSIEGED": 3.07, "HELLION": 21.43},
     costs={"BATTLECRUISER": (400, 300), "SIEGETANK": (150, 125), "HELLION": (100, 0)},
@@ -90,7 +90,7 @@ def test_scvs_by_the_health_missing_and_the_build_time() -> None:
     def n(u: UnitView) -> int:
         return repair.crew_size(u, rich)
 
-    assert n(bc(hp=0.27)) == 4  # Steven's BC: 0.73 x 64.3 / 15 = 3.1
+    assert n(bc(hp=0.27)) == 4  # the game's BC: 0.73 x 64.3 / 15 = 3.1
     assert n(bc(hp=0.5)) == 3  # 2.1
     assert n(bc(hp=0.75)) == 2  # 1.07
     assert n(bc(hp=0.85)) == 1  # 0.64

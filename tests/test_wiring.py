@@ -1,7 +1,7 @@
-"""The pipeline's wiring (code audit, 2026-11-26): each behavior takes what it needs in
-`wire(services)`, the optional hooks are collected once (copilot/micro/hooks.py), and the ids,
-chat words and order come from copilot/control/names.py. Only the structure changed: the lists
-below are the hand-written ones from before, to show nothing moved."""
+"""The pipeline's wiring: each behavior takes what it needs in `wire(services)`, the optional hooks
+are collected once (copilot/micro/hooks.py), and the ids, chat words and order come from
+copilot/control/names.py. Only the structure changed: the lists below are the hand-written ones from
+before, to show nothing moved."""
 
 from __future__ import annotations
 
@@ -43,8 +43,8 @@ OLD_SHORT_NAMES = {
     "blink_back": "blink",
     "auto_join": "join",
     "kite": "kite",
-    "air_focus": "aa",  # 2026-12-15 (deviation 306)
-    "armed_first": "armed",  # 2026-12-15 (deviation 312)
+    "air_focus": "aa",
+    "armed_first": "armed",
     "unseen_fire": "unseen",
     "march": "march",
     "support_safety": "safety",
@@ -77,9 +77,9 @@ OLD_SHORT_NAMES = {
     "build_afford": "afford",
     "production_more": "more",
     "gas_more": "gasmore",
-    "build_skip": "skip",  # 2026-11-30
+    "build_skip": "skip",
     "upgrade_next": "upgrade",
-    "reinforce": "reinforce",  # the Computer's reinforcements, 2026-12-14 (deviation 264)
+    "reinforce": "reinforce",  # the Computer's reinforcements
 }
 
 
@@ -182,8 +182,8 @@ def test_every_race_is_wired_as_before(race: str) -> None:
     assert isinstance(gas, AutoGas)
     coach = game.copilot.coach
     assert supply.production == coach.production_rate and supply.burst == coach.idle_burst
-    # an abandoned depot is finished where the copilot's Danger finds it safe (deviation 299),
-    # and auto_step's own half-built buildings too (deviation 303)
+    # an abandoned depot is finished where the copilot's Danger finds it safe, and auto_step's
+    # own half-built buildings too
     assert supply.danger is not None and supply.danger() is game.copilot.danger
     step = b["auto_step"]
     assert isinstance(step, AutoStep)

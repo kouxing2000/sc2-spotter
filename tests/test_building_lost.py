@@ -1,8 +1,7 @@
-"""The coach's lost-building rule (Steven, 2026-12-15: "如果发现是一个关键建筑会影响我们出兵什么的,
-那我们需要 Copilot 提醒我们去把它 rebuild 出来呀"; copilot/coach/rules_lost.py, deviation 304):
-a key building lost, none of its kind left or being built, is said once, again every repeat_s
-while still missing, at most max_repeats more times; never a town hall, supply, gas, static
-defense or an add-on; every race. No SC2."""
+"""The coach's lost-building rule (copilot/coach/rules_lost.py): a key building lost, none of
+its kind left or being built, is said once, again every repeat_s while still missing, at most
+max_repeats more times; never a town hall, supply, gas, static defense or an add-on; every
+race. No SC2."""
 
 from __future__ import annotations
 
@@ -74,7 +73,7 @@ def test_the_last_barracks_lost_is_said_once_then_every_repeat_s_at_most_twice_m
     cfg = c.cfg.building_lost
     assert [t for t, _ in said] == [12.5, 12.5 + cfg.repeat_s, 12.5 + 2 * cfg.repeat_s]
     assert {text for _, text in said} == {"兵营没了，补一个"}  # production: no unit named
-    assert cfg.max_repeats == 2 and cfg.repeat_s == 45.0  # Steven's brief: 45 s, 2 more
+    assert cfg.max_repeats == 2 and cfg.repeat_s == 45.0  # the defaults: 45 s, 2 more
 
 
 def test_the_line_has_the_hotkeys_and_the_screen_says_rebuild(tmp_path: Path) -> None:

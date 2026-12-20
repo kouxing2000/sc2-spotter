@@ -1,7 +1,7 @@
-"""Team games for every race (2026-11-26; Zerg's Z33 first): the allies' helpers and the free
-bases are shared (copilot/teams.py), the snapshot carries the map's bases, the enemy townhalls
-and starts, and the coach's expand_soon says nothing in a team game where every base is taken.
-1v1 (no allies) is as before."""
+"""Team games for every race: the allies' helpers and the free bases are shared
+(copilot/teams.py), the snapshot carries the map's bases, the enemy townhalls and starts, and the
+coach's expand_soon says nothing in a team game where every base is taken. 1v1 (no allies) is as
+before."""
 
 from __future__ import annotations
 
@@ -147,7 +147,7 @@ def said(
     map_bases: bool = True,
 ) -> list[str]:
     c = coach(race)
-    off = c.cfg.map_bases.model_copy(update={"enabled": map_bases})  # deviation 313
+    off = c.cfg.map_bases.model_copy(update={"enabled": map_bases})
     c.cfg = c.cfg.model_copy(update={"map_bases": off})
     out: list[str] = []
     for t, contents in ((1.0, left(1500)), (2.0, left(500))):  # 12000, then 4000: 33%
@@ -164,8 +164,8 @@ def test_expand_soon_in_a_team_game_only_with_a_free_base(race: str) -> None:
     # 1v1 (no allies): the team rule does not apply, even with every base taken (an enemy at
     # the natural too; with coach.map_bases off: as before) ...
     assert said(race, [], enemy_at=(NATURAL,), map_bases=False) == line
-    # ... but the map's bases do (deviation 313): the enemy at the natural from the start, the
-    # map gives us the main only, and we hold it
+    # ... but the map's bases do: the enemy at the natural from the start, the map gives us the
+    # main only, and we hold it
     assert said(race, [], enemy_at=(NATURAL,)) == []
     assert said(race, []) == line  # the natural free: ours to take
     assert said(race, [ALLY_START], enemy_at=(NATURAL,)) == []  # the same, a team game
