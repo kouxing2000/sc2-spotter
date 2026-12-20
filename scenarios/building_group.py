@@ -340,7 +340,7 @@ class BuildingGroupScenario:
             f"[building_group] {check.stage}: selected {len(check.want)} "
             f"({'as meant' if check.act_ok else 'NOT as meant'}), {check.changed}/{check.steps} "
             f"steps changed, group 4 {check.group4} (want {check.want_group4}){waited}, "
-            f"{check.commands} copilot commands: {'PASS' if check.ok else 'FAIL'}",
+            f"{check.commands} spotter commands: {'PASS' if check.ok else 'FAIL'}",
             flush=True,
         )
         self.check = None

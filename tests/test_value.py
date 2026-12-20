@@ -108,7 +108,7 @@ def test_the_report_puts_the_copilots_jobs_on_next_to_off(
     assert data["missing"] == ["m-storm", "v-z-1v1-on-s1"]
     assert data["no_rows"] == ["m-storm"]
     out = capsys.readouterr().out
-    assert "supply blocked (s): copilot 1v1 better (on 15, off 110" in out
+    assert "supply blocked (s): spotter 1v1 better (on 15, off 110" in out
     assert ", saved 100;" in out
     assert set(data["macro"]) == {"terran 1v1", "all 1v1"}  # by mode
     lines = out.splitlines()

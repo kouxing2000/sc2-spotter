@@ -420,7 +420,7 @@ class LarvaOverlords(AutoSupply):
     def report(self) -> dict[str, Any]:
         """The post-game summary's line (copilot.pipeline: behaviors' `report`)."""
         return {
-            "line": f"overlords: {self.made} morphed by the copilot, {self.early} early "
+            "line": f"overlords: {self.made} morphed by the spotter, {self.early} early "
             f"(larva scarce); before the pool one waited {self.waited_s:.0f} s for the larva "
             "to need it (Z38)",
             "made": self.made,
@@ -550,7 +550,7 @@ class LarvaDrones(AutoWorker):
         """The post-game summary's line (copilot.pipeline: behaviors' `report`)."""
         return {
             "line": (
-                f"drones: {self.morphed} morphed by the copilot, {self.morphed_released} of them "
+                f"drones: {self.morphed} morphed by the spotter, {self.morphed_released} of them "
                 f"with your share of the larva (you had used none for "
                 f"{self.larva_cfg.share_release_s:.0f} s, Z36); waited {self.yielded_s:.0f} s "
                 "for the build's next step (Z39)"

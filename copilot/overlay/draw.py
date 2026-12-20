@@ -3,8 +3,8 @@ status line in the top-left corner.
 
 All text is ASCII: S4 showed that SC2 drops a whole debug string containing any non-ASCII
 character (docs/progress.md deviation 12). "AI-split" stands for the spec's "AI·散", and
-`Copilot ON | dodge:on split:on retreat:off ... | work:auto ... | leased 2` for
-`Copilot ON | 躲✓ 散✓ 撤✗ ... | 接管 2` ("--": a micro behavior this game did not build).
+`Spotter ON | dodge:on split:on retreat:off ... | work:auto ... | leased 2` for
+`Spotter ON | 躲✓ 散✓ 撤✗ ... | 接管 2` ("--": a micro behavior this game did not build).
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ def status_line(
         else:
             state = "on" if switches.get(behavior_id, False) else "off"
         parts.append(f"{SHORT_NAMES[behavior_id]}:{state}")
-    line = f"Copilot {'ON' if master else 'OFF'} | {' '.join(parts)}"
+    line = f"Spotter {'ON' if master else 'OFF'} | {' '.join(parts)}"
     if modes:
         # the shared ones first, then a race's own (by id: ASCII, S4)
         order = shared_first(modes, MACRO_IDS)

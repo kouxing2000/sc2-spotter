@@ -349,7 +349,7 @@ def test_voice_mute_and_status_and_unknown() -> None:
     game = fight(started=True)
     game.chat = ["!status"]
     game.tick()
-    assert game.speaker.lines[-1][0].startswith("副驾开")
+    assert game.speaker.lines[-1][0].startswith("陪练开")
     game.chat = ["!voice off"]
     game.tick()
     assert game.speaker.muted

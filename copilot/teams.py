@@ -216,9 +216,10 @@ def map_problem(
         source = map_name.removesuffix("_teammate").rsplit("_", 1)[0]
         flag = " --teammate" if is_teammate and mode not in TEAMMATE_MODES else ""
         return (
-            f"{map_name} was made by an older copilot: its script moves players or its start "
-            "locations were changed, which would fight the start locations each launch pins "
-            "(deviation 359), or a teammate map from before 2026-12-16; make it again with "
+            f"{map_name} was made by an older version of the spotter: its script moves "
+            "players or its start locations were changed, which would fight the start locations "
+            "each launch pins (deviation 359), or a teammate map from before 2026-12-16; make it "
+            "again with "
             f"`copilot maps make-team {source} {mode}{flag}`"
         )
     if is_teammate and not teammate:

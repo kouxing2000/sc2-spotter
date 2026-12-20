@@ -379,7 +379,7 @@ def run(cfg: Config, **_: object) -> int:
     exclude = 1 if groups.exclude_group is None else groups.exclude_group
     used = {groups.group, exclude, groups.temp_group, groups.buildings_group}
     other = next(g for g in OTHER_GROUPS if g not in used)
-    print(f"[group] groups: copilot {groups.group}, yours {exclude}, other {other}", flush=True)
+    print(f"[group] groups: spotter {groups.group}, yours {exclude}, other {other}", flush=True)
     scenario = GroupScenario(groups.group, exclude, other)
     # 120 s: 16 stages of 4.5-6 s each (the pause rule's waits, 2026-12-06) in the arena
     return run_scenario(cfg, "group", scenario, 120, arena=ArenaSetup(), show=show)

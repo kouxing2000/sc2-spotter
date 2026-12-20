@@ -60,7 +60,7 @@ def state(messages: Messages, s: Switch) -> str:
 
 
 def status_voice(messages: Messages, master: bool, switches: Iterable[Switch]) -> str:
-    """The quiet switches, then status_rest: "副驾开: 拉散关, 自动采气提醒; 其余都开着" (with
+    """The quiet switches, then status_rest: "陪练开: 拉散关, 自动采气提醒; 其余都开着" (with
     the messages' full-width punctuation); status_all when none is quiet."""
     quiet = [s for s in switches if s.quiet]
     if quiet:

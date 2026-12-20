@@ -1,6 +1,6 @@
 # Security
 
-SC2 Copilot runs on your own computer, only in local, offline games against StarCraft II's built-in AI. It opens no network service, does not connect to Battle.net, and keeps everything it records in the repository's `runs\` folder.
+SC2 Spotter runs on your own computer, only in local, offline games against StarCraft II's built-in AI. It opens no network service, does not connect to Battle.net, and keeps everything it records in the repository's `runs\` folder.
 
 ## Reporting a vulnerability
 

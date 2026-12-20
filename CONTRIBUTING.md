@@ -1,4 +1,4 @@
-# Contributing to SC2 Copilot
+# Contributing to SC2 Spotter
 
 Thanks for your interest. Bug reports, fixes, new builds and new assists are all welcome. Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md); what changed in each version is in the [changelog](CHANGELOG.md).
 
@@ -8,7 +8,7 @@ How the code fits together, and where to add a new assist, coach rule, scenario 
 
 ## Setup
 
-The copilot runs on Windows (see [docs/setup.md](docs/setup.md)).
+The spotter runs on Windows (see [docs/setup.md](docs/setup.md)).
 
 1. Install [uv](https://docs.astral.sh/uv/). It installs Python 3.12 itself.
 2. Clone the repository and install the dependencies, exactly as locked:
@@ -63,7 +63,7 @@ uv run copilot docs --check   # only says whether they are out of date
 These need StarCraft II, run unattended (except where noted), and write their evidence to `runs\` (not in git): `runs\autotest\...`, `runs\scenario-...` and so on.
 
 ```powershell
-uv run copilot autotest --race terran --vs zerg,terran,protoss --fast   # the copilot plays by itself; each summary is checked
+uv run copilot autotest --race terran --vs zerg,terran,protoss --fast   # the spotter plays by itself; each summary is checked
 uv run copilot autotest --race random --vs zerg --ai-build Rush --fast   # random race, the computer rushes
 uv run copilot scenario                         # list the scenarios: regression (in which suite), measurement, played by you
 uv run copilot scenario banelings --compare     # 10 Marines vs 4 Banelings, split on / off 5 times each (gate G1)
@@ -78,7 +78,7 @@ uv run copilot spike                            # spikes S1-S8 (below)
 ```
 
 - `copilot scenario <name>`: a small scene set up with debug commands, measured over a few trials. Some compare a behavior on and off (`--compare`).
-- `copilot autotest --fast`: a whole game where the copilot plays by itself, about 36 seconds.
+- `copilot autotest --fast`: a whole game where the spotter plays by itself, about 36 seconds.
 - A machine has two game slots for unattended tests, and a game a person plays takes the whole machine; exit code 4 means no slot is free: wait and try again. Games a person plays (`play`, sandbox, drill) have no time limit and are not tests. The other exit codes: [docs/usage.md](docs/usage.md#exit-codes).
 
 ### Every test takes at most 4 minutes
@@ -88,12 +88,12 @@ uv run copilot spike                            # spikes S1-S8 (below)
 
 ### The simulated player, `copilot simtest`
 
-It does only what is not the copilot's job. A player driven by a seed follows the build: makes buildings, expands, takes gas, researches, trains units in buildings, then keeps making the army composition, gathers the army at the natural and fights enemies at its door.
+It does only what is not the spotter's job. A player driven by a seed follows the build: makes buildings, expands, takes gas, researches, trains units in buildings, then keeps making the army composition, gathers the army at the natural and fights enemies at its door.
 
-- Assists set to auto are left to the copilot; remind ones it does a little after the coach says so; off ones it does itself.
-- It plays like a person: a reaction time after it sees something, a cap on actions per minute, one thing at a time. `--profile sloppy` also makes mistakes on purpose (skips a build step, spends the money the copilot holds, pulls workers off gas, grabs units the copilot is using, ignores reminders).
+- Assists set to auto are left to the spotter; remind ones it does a little after the coach says so; off ones it does itself.
+- It plays like a person: a reaction time after it sees something, a cap on actions per minute, one thing at a time. `--profile sloppy` also makes mistakes on purpose (skips a build step, spends the money the spotter holds, pulls workers off gas, grabs units the spotter is using, ignores reminders).
 - It runs in fast mode, 8 game minutes by default (about 1.5 minutes of wall-clock time). The settings are in [`config/simtest.yaml`](config/simtest.yaml).
-- It sets marks like `!bug` by itself (`auto`, with the detector's name): supply blocked too long, money banked while production idles, commands refused or not echoed, the copilot and the player fighting over a unit, stale coach hints, one base over-saturated while another has room, waiting on gas with gas buildings empty, a reminder that should have come and did not. The post-game summary lists their game times, and `runs\index.jsonl` has `auto_marks`.
+- It sets marks like `!bug` by itself (`auto`, with the detector's name): supply blocked too long, money banked while production idles, commands refused or not echoed, the spotter and the player fighting over a unit, stale coach hints, one base over-saturated while another has room, waiting on gas with gas buildings empty, a reminder that should have come and did not. The post-game summary lists their game times, and `runs\index.jsonl` has `auto_marks`.
 - A run with no errors passes; marks are problems found, not failures. With `--strict`, any mark is a failure (every simtest in the suites uses it).
 
 ### Test suites, `copilot suite`
@@ -114,7 +114,7 @@ uv run copilot suite lean --changed a03e504^!   # one commit's changes (or A..B,
 
 - Two items run side by side (two game slots); when both slots are taken (exit code 4), it waits and tries again. Each try gets at most `limits.max_wall_s` plus 60 seconds (for starting and stopping), after which it is stopped together with the SC2 it started and the item counts as TIMEOUT.
 - Each item's output is in `runs\suite-<name>-<time>\<item>.log`. At the end it prints a table and writes `summary.json`; the table's last line is the seconds from start to end, and "wall s in all" above it adds up each game's time (with two at once, about twice as much).
-- Exit code `0` when every item passed, `1` otherwise. Each item's game summary is read too: a copilot command the game refused that is not in [`config/refusals.yaml`](config/refusals.yaml) (the refusals to expect, each with its reason) makes the item REFUSED.
+- Exit code `0` when every item passed, `1` otherwise. Each item's game summary is read too: a command of the spotter's that the game refused and that is not in [`config/refusals.yaml`](config/refusals.yaml) (the refusals to expect, each with its reason) makes the item REFUSED.
 - `--changed [REF]` maps each changed file with [`config/changed.yaml`](config/changed.yaml): docs and unit tests run no game ("nothing to run", exit code 0); a behavior's, cast's or macro module's files, its scenario, its config section (`behaviors.kite:` in `config/default.yaml`, a field of its model in `copilot/config.py`) run the lean items whose `covers:` name it, plus a small smoke set (`logcheck`, the nightly `auto-terran` autotest, `sim-t-tvz211`); the shared core (the ledger and leases, the intent detector, the snapshot, `bot.py`, the runner, `compat.py`, the config loader, `strength.py`, the coach's core, the scenario harness, `pyproject.toml` and `uv.lock`, the builds) and any file no rule matches run the full lean. A file whose code or data did not change (comments, docstrings) runs nothing. A group (several items in one game) runs whole when one of its items is picked: a part's result can depend on the parts before it in that game (`--only` plays just the parts named). It prints each file's mapping, the items and why, and the estimated time (from the last suite runs' wall times) before it runs; `--dry-run` only prints. REF defaults to local `master` (merges land there before they are pushed, so `origin/master` would usually mean the full lean); on master itself only uncommitted changes count, so give the commits (`HEAD~1`, `A..B`, `C^!`). [`tests/test_changed.py`](tests/test_changed.py) fails when a tracked file or a config key matches no rule.
 - Each item has `covers:`: the ids of the behaviors or assists it tests (the same as in the start window), sub-features with their own switch (like `auto_gas.plan`), or the kind of test (`simtest`, `takeback`, ...). [`tests/test_suite_covers.py`](tests/test_suite_covers.py) checks that every id in the code is in some item of lean; a new behavior with no item makes that test fail and name it. Ones deliberately left out of lean are in that test's `NOT_IN_LEAN`, each with a reason. [`tests/test_suite.py`](tests/test_suite.py) also checks that every scenario in `scenarios/__init__.py` is in lean or nightly, or is a measurement (`INVESTIGATE`, and in investigate), or is played by a person (`YOU`).
 
@@ -163,8 +163,8 @@ A build is one YAML file in `builds/<race>/` (`terran`, `protoss`, `zerg`): the 
    uv run copilot builds --check mybuild --game      # --vs RACE: another opponent; --seed N
    ```
 
-   After the check above passes, it plays one unattended game (windowed, under 4 minutes of wall time): the simulated player of `copilot simtest`, careful profile (no mistakes on purpose, a person's reaction time and APM; a step it cannot do 60 s after it is due it gives up), follows the build with the copilot beside it, in fast mode, against a VeryEasy Computer of the build's first `vs` race on Simple128. It stops when every step is done, when the player has been through the list and nothing more got done for 20 game seconds, or before the 4 minutes are up. The verdict:
-   - `PASS: 23/23 steps done`: the coach counted every step done (as in a game: started counts). Steps the copilot's auto_supply took over, and steps for a base the map does not have, count and are named.
+   After the check above passes, it plays one unattended game (windowed, under 4 minutes of wall time): the simulated player of `copilot simtest`, careful profile (no mistakes on purpose, a person's reaction time and APM; a step it cannot do 60 s after it is due it gives up), follows the build with the spotter beside it, in fast mode, against a VeryEasy Computer of the build's first `vs` race on Simple128. It stops when every step is done, when the player has been through the list and nothing more got done for 20 game seconds, or before the 4 minutes are up. The verdict:
+   - `PASS: 23/23 steps done`: the coach counted every step done (as in a game: started counts). Steps the spotter's auto_supply took over, and steps for a base the map does not have, count and are named.
    - `FAIL`: the first step not done and why: the player gave it up (and its reason: not affordable, nothing to make it at...), it was due and still open at the end, or it never came due (or came due in the last 20 s) because the game check ran out of time or the game ended (your plan's attack can beat the VeryEasy computer). That last kind says "out of time: not proven wrong": a long build, not a wrong one; look at the steps it reached.
    - Then every step: planned supply or time against when it was started, and a line for steps started much later than planned (over 8 supply or 30 s): not a failure, but worth a look at the timings.
    - The details are in `runs\buildgame-<key>-<time>\buildgame.json`; the game's summary says Defeat because the check leaves the game when it is done.

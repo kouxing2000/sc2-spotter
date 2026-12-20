@@ -166,7 +166,7 @@ class CopilotBot(BotAI):
         matchup's build for it (copilot.races.assigned). on_start calls it before anything."""
         race = self.race.name.lower() if self.race is not None else ""
         if race not in self._ready:
-            raise RuntimeError(f"game.race random: SC2 gave the copilot race {self.race!r}")
+            raise RuntimeError(f"game.race random: SC2 gave the spotter race {self.race!r}")
         self.cfg, copilot = self._ready.pop(race)
         self._ready.clear()  # the other races' copilots are not needed
         self._use(copilot)

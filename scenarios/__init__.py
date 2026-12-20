@@ -254,7 +254,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "restart": (
         "scenarios.restart",
         "!restart typed twice (API, then the fallback), a third game: folders, replays, the "
-        "copilot running after each, restart times (--matchup 1v2|1v3|2v3; deviation 347)",
+        "spotter running after each, restart times (--matchup 1v2|1v3|2v3; deviation 347)",
     ),
     #
     # ---- Protoss scenarios: the Protoss session adds its entries below this line ----
@@ -268,7 +268,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     ),
     "protoss_build": (
         "scenarios.protoss_build",
-        "Protoss load test: a synthetic human plays the PvZ build, the copilot does the macro",
+        "Protoss load test: a synthetic human plays the PvZ build, the spotter does the macro",
     ),
     "protoss_pylons": (
         "scenarios.protoss_pylons",
@@ -321,7 +321,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     ),
     "zerg_build": (
         "scenarios.zerg_build",
-        "plays Zerg, fast: a synthetic human plays the hgp build while the copilot macros",
+        "plays Zerg, fast: a synthetic human plays the hgp build while the spotter macros",
     ),
     "zerg_queens": (
         "scenarios.zerg_queens",
@@ -337,7 +337,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     ),
     "zerg_tell": (
         "scenarios.zerg_tell",
-        "plays Zerg, fast: 补女王 first, your turn, then the copilot; a refusal; your own queen",
+        "plays Zerg, fast: 补女王 first, your turn, then the spotter; a refusal; your own queen",
     ),
     "zerg_morphs": (
         "scenarios.zerg_morphs",

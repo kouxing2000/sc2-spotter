@@ -167,7 +167,7 @@ def verdict(steps: tuple[BuildStep, ...], seen: Seen) -> tuple[bool, list[str]]:
     missing = [s for s in steps if s.index not in seen.done]
     lines: list[str] = []
     others = [
-        (len(seen.copilot & seen.done), "left to the copilot's auto_supply"),
+        (len(seen.copilot & seen.done), "left to the spotter's auto_supply"),
         (len(seen.off_map), "for a base this map does not have: counted as done, not played"),
     ]
     notes = "; ".join(f"{n} {what}" for n, what in others if n)
@@ -236,7 +236,7 @@ def row(step: BuildStep, seen: Seen) -> str:
     if i in seen.off_map:
         started, note = "-", "not on this map"
     elif i in seen.copilot and i in seen.done:
-        started, note = "-", "the copilot's"
+        started, note = "-", "the spotter's"
     elif i in seen.started and i in seen.done:
         t, supply = seen.started[i]
         started = f"{clock(t)} @{supply}"

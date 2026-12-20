@@ -214,7 +214,7 @@ def test_the_result_and_summary_of_a_game(tmp_path: Path) -> None:
     path = write_summary(run_dir, race="zerg", race_requested="random")
     outcome = outcome_of(0, run_dir)
     assert outcome.headline == "Victory as zerg (random), game time 5:00"
-    assert outcome.summary_path == path and "Copilot post-game summary" in outcome.details
+    assert outcome.summary_path == path and "SC2 Spotter post-game summary" in outcome.details
     # the SC2 window closed mid-game (seen 2026-11-23 from the window): said plainly
     write_summary(run_dir, result=None, error="ClientConnectionResetError: Cannot write to x")
     assert outcome_of(1, run_dir).headline == (
@@ -259,17 +259,22 @@ def test_the_shortcut_runs_the_window_without_a_console(
     uvw = touch(tmp_path / "bin" / "uvw.exe")
     monkeypatch.setattr(gui, "uvw_path", lambda: uvw)
     seen: list[dict[str, Any]] = []
+    said = f"{tmp_path / 'x.lnk'}\n"
 
     def run(command: list[str], **kw: Any) -> Any:
         seen.append({"command": command, **kw})
-        return subprocess.CompletedProcess(command, 0, stdout=f"{tmp_path / 'x.lnk'}\n")
+        return subprocess.CompletedProcess(command, 0, stdout=said)
 
     own = own_pictures(tmp_path)  # never Steven's images/ or runs/
-    assert gui.make_shortcut(tmp_path, run=run, **own) == tmp_path / "x.lnk"
+    assert gui.make_shortcut(tmp_path, run=run, **own) == gui.MadeShortcut(tmp_path / "x.lnk")
     env = seen[0]["env"]
     assert env["LNK_TARGET"] == str(uvw) and env["LNK_DIR"] == str(tmp_path)
     assert env["LNK_ARGS"] == f'run --directory "{REPO_ROOT}" pythonw -m copilot.main gui'
-    assert env["LNK_WORKDIR"] == str(REPO_ROOT) and env["LNK_NAME"] == "SC2 Copilot.lnk"
+    assert env["LNK_WORKDIR"] == str(REPO_ROOT) and env["LNK_NAME"] == "SC2 Spotter.lnk"
+    assert env["LNK_OLD"] == "SC2 Copilot.lnk"  # the name before the rename (2026-12-20)
+    said = f"replaced: {tmp_path / 'SC2 Copilot.lnk'}\n{tmp_path / 'x.lnk'}\n"
+    made = gui.make_shortcut(tmp_path, run=run, **own)
+    assert made == gui.MadeShortcut(tmp_path / "x.lnk", (tmp_path / "SC2 Copilot.lnk",))
     monkeypatch.setattr(gui, "uvw_path", lambda: None)
     with pytest.raises(FileNotFoundError, match=r"uvw\.exe"):
         gui.make_shortcut(tmp_path, run=run, **own)
@@ -335,34 +340,50 @@ def test_a_real_shortcut_in_a_folder(tmp_path: Path, monkeypatch: pytest.MonkeyP
     own = own_pictures(tmp_path)
     own["images_dir"].mkdir()
     (own["images_dir"] / "icon.png").write_bytes(a_picture(90, 60).png())
-    link = gui.make_shortcut(tmp_path, **own)
-    assert link == tmp_path / "SC2 Copilot.lnk" and link.is_file()
-    read = subprocess.run(
-        [
-            "powershell.exe",
-            "-NoProfile",
-            "-Command",
-            f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut('{link}'); "
-            "$s.TargetPath; $s.Arguments; $s.IconLocation",
-        ],
+    ours = f'run --directory "{REPO_ROOT}" pythonw -m copilot.main gui'
+    # before the rename (2026-12-20): this checkout's "SC2 Copilot.lnk", and in another folder
+    # one that runs another checkout
+    old, theirs = tmp_path / "SC2 Copilot.lnk", tmp_path / "other" / "SC2 Copilot.lnk"
+    theirs.parent.mkdir()
+    powershell(
+        f"$w = New-Object -ComObject WScript.Shell; foreach ($x in @(@('{old}', '{ours}'), "
+        f"@('{theirs}', 'run --directory \"C:\\elsewhere\" pythonw -m copilot.main gui'))) "
+        "{ $s = $w.CreateShortcut($x[0]); $s.TargetPath = 'uvw.exe'; $s.Arguments = $x[1]; "
+        "$s.Save() }"
+    )
+    assert old.is_file() and theirs.is_file()
+    made = gui.make_shortcut(tmp_path, **own)
+    link = made.path
+    assert link == tmp_path / "SC2 Spotter.lnk" and link.is_file()
+    assert made.replaced == (old,) and not old.exists()  # the new one replaces it
+    read = powershell(
+        f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut('{link}'); "
+        "$s.TargetPath; $s.Arguments; $s.IconLocation"
+    )
+    assert read == [str(uvw), ours, f"{own['ico']},0"]
+    assert own["ico"].is_file()
+    made = gui.make_shortcut(theirs.parent, **own)
+    assert made.replaced == () and theirs.is_file()  # another checkout's: left alone
+
+
+def powershell(command: str) -> list[str]:
+    """`command`'s output lines (a real PowerShell)."""
+    return subprocess.run(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
         capture_output=True,
         text=True,
         check=True,
     ).stdout.splitlines()
-    assert read == [
-        str(uvw),
-        f'run --directory "{REPO_ROOT}" pythonw -m copilot.main gui',
-        f"{own['ico']},0",
-    ]
-    assert own["ico"].is_file()
 
 
 # ---------------------------------------------------------------- the CLI
 
 
-def test_copilot_gui_opens_the_window(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_copilot_gui_opens_the_window(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """The config's window, or --lang's language; a bad config: a message box, no window;
-    --shortcut makes the desktop shortcut."""
+    --shortcut makes the desktop shortcut and says which old-named one it replaced."""
     seen: list[Any] = []
 
     def run_gui(cfg: Any, config: Path | None = None, language: str | None = None) -> int:
@@ -379,8 +400,11 @@ def test_copilot_gui_opens_the_window(monkeypatch: pytest.MonkeyPatch, tmp_path:
     bad.write_text("game: { race: orc }\n", encoding="utf-8")
     assert cli.main(["gui", "--config", str(bad)]) == cli.EXIT_CONFIG_ERROR
     assert "unknown race 'orc'" in errors[0] and len(seen) == 2  # a message box, no window
-    monkeypatch.setattr(gui, "make_shortcut", lambda: tmp_path / "SC2 Copilot.lnk")
+    old, new = tmp_path / "SC2 Copilot.lnk", tmp_path / "SC2 Spotter.lnk"
+    monkeypatch.setattr(gui, "make_shortcut", lambda: gui.MadeShortcut(new, (old,)))
     assert cli.main(["gui", "--shortcut"]) == 0 and len(seen) == 2
+    out = capsys.readouterr().out
+    assert f"removed {old}" in out and f"made {new}" in out and "SC2 Spotter window" in out
 
 
 def test_colors_mix() -> None:
@@ -484,7 +508,7 @@ def test_start_runs_the_game_and_shows_its_result(
             codes=[None, 0],
             lines=[
                 [f"{RUN_FOLDER_LINE}{run_dir}", "[copilot] random race: SC2 gave you zerg"],
-                ["after the game", "Copilot post-game summary", "  no leases this game"],
+                ["after the game", "SC2 Spotter post-game summary", "  no leases this game"],
             ],
         )
         runs.append(run)
@@ -517,7 +541,7 @@ def test_start_runs_the_game_and_shows_its_result(
     assert window.headline.get() == "Defeat as zerg (random), game time 5:00"
     text = window.log_text()
     assert "SC2 gave you zerg" in text and "after the game" in text
-    assert text.count("Copilot post-game summary") == 1  # printed by the game: not added again
+    assert text.count("SC2 Spotter post-game summary") == 1  # printed by the game: not added again
     assert not window.start_button.instate(["disabled"])
     assert window.difficulty.instate(["readonly"]) and not window.difficulty.instate(["disabled"])
     window.open_summary()
@@ -934,7 +958,7 @@ def test_the_copilots_teammate_in_a_team_game(
     window.cards["ally"][2].click()  # a greyed chip does nothing
     assert ally.race.get() == "random"
     assert not ally.difficulty.winfo_manager() and not ally.ai_build.winfo_manager()
-    assert ally.note.winfo_manager() == "grid"  # "the copilot plays it: race only"
+    assert ally.note.winfo_manager() == "grid"  # "the spotter plays it: race only"
     argv = window.argv()
     assert argv[:6] == ["play", "--mode", "2v2", "--race", "terran", "--teammate"]
     assert argv[argv.index("--map") + 1] == "Flat64_2v2_teammate"
@@ -1265,6 +1289,7 @@ def test_the_window_in_chinese(root: Any, maps_dir: Path, tmp_path: Path) -> Non
     2026-12-03; on the Assists tab since deviation 352); the game is played in Chinese."""
     window = make_window(root, maps_dir, tmp_path, cfg=config())
     root.update_idletasks()
+    assert root.title() == "星际陪练"  # the product's Chinese name (2026-12-20)
     texts = label_texts(root)
     words = {"开始游戏", "教练的开局", "我方", "敌方（电脑）", "你", "对手 1", "难度", "打法"}
     assert words | {"1v1 的地图", "+ 添加", "命令 ▸", "复制", "语言"} <= set(texts)
@@ -1294,9 +1319,11 @@ def test_the_language_switch_builds_the_window_again(
     save_last(played, tmp_path / "last.json")
     window = make_window(root, maps_dir, tmp_path, cfg=config())
     assert window.language == "en" and "START GAME" in label_texts(root)
+    assert root.title() == "SC2 Spotter"
     window.race.set("zerg")  # chosen, not played
     chinese = switched(window, "zh")
     assert window.replaced_by is chinese and chinese.language == "zh"
+    assert root.title() == "星际陪练"
     assert "开始游戏" in label_texts(root) and "START GAME" not in label_texts(root)
     assert chinese.choices().race == "zerg" and chinese.choices().vs == "terran"
     saved = load_last(tmp_path / "last.json")

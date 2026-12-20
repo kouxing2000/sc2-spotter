@@ -553,7 +553,7 @@ def run(cfg: Config, **_: object) -> int:
             f"  {x['mode']}: {x['kind']} {x['building']} at {x['spot']} (own {x['own']}), killed "
             f"at {x['killed_at']} ({x['progress_killed']} built), now {x['progress_end']}; SCVs "
             f"on it {x['scvs_on_it']} (first order {x['first_order_s']} s: {x['orders_seen']}), "
-            f"copilot sent {x['sent']}, finished {x['finished_s']} s, steps made {x['made']}, "
+            f"spotter sent {x['sent']}, finished {x['finished_s']} s, steps made {x['made']}, "
             f"helped lines {x['helped_lines']} {x['notes'] or ''}"
         )
         if x["human_order"]:

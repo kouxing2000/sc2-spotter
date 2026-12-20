@@ -372,8 +372,8 @@ def test_the_game_checks_verdict() -> None:
     )
     passed, lines = verdict(steps, seen)
     assert passed
-    assert lines[0] == "PASS: 13/13 steps done (2 left to the copilot's auto_supply)"
-    assert "   1      @14  SUPPLYDEPOT" in lines[3] and "the copilot's" in lines[3]
+    assert lines[0] == "PASS: 13/13 steps done (2 left to the spotter's auto_supply)"
+    assert "   1      @14  SUPPLYDEPOT" in lines[3] and "the spotter's" in lines[3]
     assert "BARRACKS" in lines[4] and "0:20 @16" in lines[4] and lines[4].endswith("+0 supply")
     # a step given up, and the steps after it never due
     seen.done = set(range(6))

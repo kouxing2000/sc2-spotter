@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: The copilot did something wrong, crashed, or would not start a game
+about: The spotter did something wrong, crashed, or would not start a game
 title: ""
 labels: bug
 assignees: ""
@@ -48,7 +48,7 @@ If the error came before the game had a folder, attach `runs\crash-<time>.log` i
 - Windows version (`winver`):
 - StarCraft II version (the `game binary` line of `uv run copilot preflight`, for example `Base98745`):
 - Game language (`localeidassets` in `Documents\StarCraft II\Variables.txt`, for example enUS):
-- Copilot version or commit (`git rev-parse --short HEAD`):
+- SC2 Spotter version or commit (`git rev-parse --short HEAD`):
 - Output of `uv run copilot preflight`:
 
 ```text

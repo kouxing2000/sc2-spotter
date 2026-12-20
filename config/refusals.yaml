@@ -5,7 +5,7 @@
 allowed:
   - behavior: blink_back
     result: Cooldown
-    why: blink on cooldown; the copilot does not read ability cooldowns (it tries, the game says no)
+    why: blink on cooldown; the spotter does not read ability cooldowns (it tries, the game says no)
   - behavior: auto_creep
     result: CantFindPlacementLocation
     why: the tumor's spot was taken or lost creep by the time the queen got there (Zerg session)
@@ -18,7 +18,7 @@ allowed:
   - behavior: auto_queens
     result: NotEnoughMinerals
     only: [scenario-gas_plan]
-    why: gas_plan's scripted player spends every mineral in the same step as the copilot's queen
+    why: gas_plan's scripted player spends every mineral in the same step as the spotter's queen
   - behavior: effect_dodge
     result: Error
     why: putting a worker's "return cargo" back after a dodge, the cargo already gone

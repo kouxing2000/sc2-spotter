@@ -81,7 +81,7 @@ def test_the_preflight_line(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
     moved = check(as_installed(Abilities={"SMART": 9999}, Buffs={"NULL": 9998}))
     assert moved.ok and moved.level == "warn"
     assert "stableid-98745.json" in moved.detail  # the repo's copy for the build
-    assert "1 abilities, 1 buffs moved; none the copilot uses" in moved.detail
+    assert "1 abilities, 1 buffs moved; none the spotter uses" in moved.detail
     broken = check(as_installed(Abilities={"ATTACK_ATTACK": 9999}))
     assert not broken.ok and "AbilityId.ATTACK_ATTACK: 23 in burnysc2, 9999 in the game" in (
         broken.detail

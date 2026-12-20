@@ -113,7 +113,7 @@ MACRO = (
     Metric("workers_480", "workers at 8:00", "higher", 0.5, per_time=False),
     Metric("gas_wait_s", "waiting on gas (s)", "lower", 2.0),
     Metric("refusals", "commands refused", "lower", 0.5),
-    Metric("copilot_commands", "the copilot's commands", "", 0.0),
+    Metric("copilot_commands", "the spotter's commands", "", 0.0),
     Metric("player_actions", "the player's commands (off - on: saved)", "lower", 5.0),
 )
 BY_KEY = {m.key: m for m in MACRO}
@@ -473,10 +473,10 @@ def _num(value: float | None) -> str:
 
 def text(report: Report, folder: str = "") -> str:
     games, table = report.games, macro_table(report.games)
-    lines = [f"The copilot's value: on vs off, the same seeded player and seeds ({folder})", ""]
+    lines = [f"The spotter's value: on vs off, the same seeded player and seeds ({folder})", ""]
     lines.append("macro, per race and mode (means; seconds and counts per 10 game minutes)")
     modes = sorted({g.mode for g in games})
-    head = "".join(f" {mode + ': on':>10} {'off':>7} {'copilot':>7}" for mode in modes)
+    head = "".join(f" {mode + ': on':>10} {'off':>7} {'spotter':>7}" for mode in modes)
     for race in ("terran", "protoss", "zerg"):
         groups = [f"{race} {mode}" for mode in modes]
         if not any(group in table for group in groups):
@@ -513,7 +513,7 @@ def text(report: Report, folder: str = "") -> str:
                 f"{mode} {word} (on {_num(row['on'])}, off {_num(row['off'])}{extra}; "
                 f"races: {count or '-'})"
             )
-        lines.append(f"  {m.label}: copilot " + "; ".join(parts))
+        lines.append(f"  {m.label}: spotter " + "; ".join(parts))
     lines += ["", "micro (the behavior on vs off, the same trials)"]
     if not report.micro:
         lines.append("  (no micro items in this run)")

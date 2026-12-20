@@ -46,7 +46,7 @@ game), so those steps go by supply:
 
 A practice build ("兵种专练") gets to one unit fast and keeps it: its army mix is built around
 the unit and its plan uses it (the ravagers poke their natural with biles; the lurkers burrow out
-of range, leapfrog, two go into their mineral line). The file says what the copilot does for the
+of range, leapfrog, two go into their mineral line). The file says what the spotter does for the
 unit: auto_bile throws only at what cannot move (`!bile off` to throw every bile yourself),
 auto_deploy burrows a lurker that stops near enemies (`!lurker off`). A unit a step made still
 counts for that step once it has morphed on (`MORPHED_INTO` in copilot/coach/build_tracker.py: a
@@ -61,7 +61,7 @@ source in a comment); the new builds have their own.
 
 `copilot play --race zerg` picks one by the opponent's race (`default_builds` in
 `config/races/zerg.yaml`); `--build KEY` or `!build KEY` in game picks another.
-While auto_supply is on auto the copilot makes the overlords, so the overlord steps are skipped.
+While auto_supply is on auto the spotter makes the overlords, so the overlord steps are skipped.
 A step for several units ("Roach x4") is one step: the tracker marks it done at the first one.
 
 ## The plan: what the army is for

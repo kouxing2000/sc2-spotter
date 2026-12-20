@@ -4,14 +4,14 @@
 
 完整的安装步骤，每台机器做一次。简要版见 README 的[快速开始](../README.zh.md#快速开始)。
 
-副驾在 Windows 上运行，在 Windows 10 上测试过。Mac 版的 StarCraft II 5.0.17 开不了 bot API，副驾在 macOS 上跑不起来；Intel 处理器的 Mac 可以用 Boot Camp 装 Windows 来跑。
+陪练在 Windows 上运行，在 Windows 10 上测试过。Mac 版的 StarCraft II 5.0.17 开不了 bot API，陪练在 macOS 上跑不起来；Intel 处理器的 Mac 可以用 Boot Camp 装 Windows 来跑。
 
 ## 1. StarCraft II
 
 用 Battle.net 安装 StarCraft II（免费版就行），装在默认位置 `C:\Program Files (x86)\StarCraft II`。从 Battle.net 启动一次，进到主菜单再退出。
 
 - 装在别处时，设环境变量 `SC2PATH` 指向那个目录。
-- 副驾绕过 Battle.net 启动游戏，游戏按 `Documents\StarCraft II\Variables.txt` 里的语言（`localeidassets`、`localeiddata`）运行。那个语言的游戏数据还没下载时，第一次启动会先弹出“Preparing game data”下载（英文约 3.6 GB），下完 bot API 才开。SC2 打补丁以后也可能再来一次。
+- 陪练绕过 Battle.net 启动游戏，游戏按 `Documents\StarCraft II\Variables.txt` 里的语言（`localeidassets`、`localeiddata`）运行。那个语言的游戏数据还没下载时，第一次启动会先弹出“Preparing game data”下载（英文约 3.6 GB），下完 bot API 才开。SC2 打补丁以后也可能再来一次。
 
 ## 2. 地图
 
@@ -51,8 +51,8 @@ uv run copilot preflight
 
 倒数第二行 `ids:` 是 burnysc2 的 id 和游戏自己的 `stableid.json` 比的结果：
 
-- `[warn]`：有 id 变了，但副驾没用到；
-- `[FAIL]`：副驾用到的 id 变了（这时不开局）；
+- `[warn]`：有 id 变了，但陪练没用到；
+- `[FAIL]`：陪练用到的 id 变了（这时不开局）；
 - `[skip]`：还没有这个文件（游戏启动一次就有）。
 
 ## 6. 语音
@@ -70,9 +70,9 @@ uv run copilot preflight
 uv run copilot gui --shortcut
 ```
 
-桌面上会多一个 “SC2 Copilot” 快捷方式（图标是副驾的：星际争霸 II 的图标改成金色，右下角一个绿底耳机圆章；或者你自己的 [`images\icon.png`](../images/README.md)）。双击它打开开局窗口，不会出现黑色的命令行窗口；可以拖到任务栏或开始菜单固定。它运行的是 `uvw.exe run --directory <仓库> pythonw -m copilot.main gui`（uv 自带的无窗口版本）；仓库换了位置就再运行一次上面那条。
+桌面上会多一个 “SC2 Spotter” 快捷方式（图标是陪练的：星际争霸 II 的图标改成金色，右下角一个绿底耳机圆章；或者你自己的 [`images\icon.png`](../images/README.md)）。双击它打开开局窗口，不会出现黑色的命令行窗口；可以拖到任务栏或开始菜单固定。它运行的是 `uvw.exe run --directory <仓库> pythonw -m copilot.main gui`（uv 自带的无窗口版本）；仓库换了位置就再运行一次上面那条。2026-12-20 以前这个快捷方式叫 “SC2 Copilot”：桌面上有打开这个仓库窗口的旧快捷方式，这条命令会把它删掉，只留新的。
 
-快捷方式不能直接用 PNG，这条命令会把图标（`icon.png`，或者副驾的）写成 `runs\copilot-icon.ico`。换了 `icon.png` 就再运行一次。Windows 资源管理器会缓存快捷方式的图标：桌面上还是旧图的话，运行 `ie4uinit.exe -show`，或者注销再登录。
+快捷方式不能直接用 PNG，这条命令会把图标（`icon.png`，或者陪练的）写成 `runs\copilot-icon.ico`。换了 `icon.png` 就再运行一次。Windows 资源管理器会缓存快捷方式的图标：桌面上还是旧图的话，运行 `ie4uinit.exe -show`，或者注销再登录。
 
 窗口怎么用：[usage.zh.md](usage.zh.md#开局窗口)。
 
@@ -83,7 +83,7 @@ burnysc2 只在两层里找地图：`Maps\<名字>.SC2Map` 和 `Maps\<文件夹>
 1. 把 `.SC2Map` 文件放进 `C:\Program Files (x86)\StarCraft II\Maps\` 下的一个文件夹（这个目录对 `Users` 组可写，不用管理员）。
 2. 重新打开开局窗口，新地图就在列表里；命令行用 `--map 文件名`（不带 `.SC2Map`）。
 
-**天梯地图包**：Blizzard 2017–2019 年的天梯图，每个包 8–34 MB（`Ladder2017Season1.zip` 到 `Ladder2019Season3.zip`，列在 [Blizzard/s2client-proto](https://github.com/Blizzard/s2client-proto#map-packs) 的 “Map packs” 下），地址是 `https://blzdistsc2-a.akamaihd.net/MapPacks/<文件>`。用同一个密码解压进 `Maps\`，检查地图正好在 `Maps` 下一层文件夹里（多套了一层就把里面的文件夹挪上来）。副驾是按 1v1 写的，地图选两人图。
+**天梯地图包**：Blizzard 2017–2019 年的天梯图，每个包 8–34 MB（`Ladder2017Season1.zip` 到 `Ladder2019Season3.zip`，列在 [Blizzard/s2client-proto](https://github.com/Blizzard/s2client-proto#map-packs) 的 “Map packs” 下），地址是 `https://blzdistsc2-a.akamaihd.net/MapPacks/<文件>`。用同一个密码解压进 `Maps\`，检查地图正好在 `Maps` 下一层文件夹里（多套了一层就把里面的文件夹挪上来）。陪练是按 1v1 写的，地图选两人图。
 
 ## 2v2 的队伍图
 
@@ -91,10 +91,10 @@ burnysc2 只在两层里找地图：`Maps\<名字>.SC2Map` 和 `Maps\<文件夹>
 uv run copilot maps make-team Flat64 2v2
 ```
 
-复制 Flat64，在它的地图脚本里把 1、2 号玩家设成盟友（共享视野）、3、4 号设成盟友、两队互为敌人，写到 `Maps\Teams\Pinned\Flat64_2v2.SC2Map`（原图不动）。每局用它的一份副本开局，副本里写好了每家随机抽的出生点，所以队伍图放在 `Pinned` 里，burnysc2 不去那里找。2026-12-17 以前做的队伍图直接放在 `Maps\Teams`：它们的脚本会挪玩家，这个版本的副驾不读（以前的副驾还在用）。
+复制 Flat64，在它的地图脚本里把 1、2 号玩家设成盟友（共享视野）、3、4 号设成盟友、两队互为敌人，写到 `Maps\Teams\Pinned\Flat64_2v2.SC2Map`（原图不动）。每局用它的一份副本开局，副本里写好了每家随机抽的出生点，所以队伍图放在 `Pinned` 里，burnysc2 不去那里找。2026-12-17 以前做的队伍图直接放在 `Maps\Teams`：它们的脚本会挪玩家，这个版本的陪练不读（以前的陪练还在用）。
 
-- 副驾可以在上面打 2v2（`--mode 2v2`，见 [usage.zh.md](usage.zh.md#2v2)）；开局窗口里用 + 加到 2v2 就是它。
+- 陪练可以在上面打 2v2（`--mode 2v2`，见 [usage.zh.md](usage.zh.md#2v2)）；开局窗口里用 + 加到 2v2 就是它。
 - spike S8 也用它：`uv run python -m spikes.s8_teams --map Flat64_2v2`。
-- 加 `--teammate` 生成队友版 `Maps\Teams\Pinned\Flat64_2v2_teammate.SC2Map`，给副驾的 2v2 队友用（play、simtest、autotest 的 `--teammate`，见 [usage.zh.md](usage.zh.md#2v2)）。它的脚本还把 2 号的控制和花钱单向交给 1 号、让 2 号能花 1 号的钱（队友只花超过 `teammate.borrow_above` 的）、不让 2 号自己的电脑 AI 打也不让它派探机采气、让你选不上 2 号的单位，并把 2 号的钱告诉副驾（两个看不见的 2 号标记单位）。更新里改了这些时（最近一次 2026-12-14）要重新生成队友图。电脑盟友在这张图上不会打，队友也只在这种图上打。
+- 加 `--teammate` 生成队友版 `Maps\Teams\Pinned\Flat64_2v2_teammate.SC2Map`，给陪练的 2v2 队友用（play、simtest、autotest 的 `--teammate`，见 [usage.zh.md](usage.zh.md#2v2)）。它的脚本还把 2 号的控制和花钱单向交给 1 号、让 2 号能花 1 号的钱（队友只花超过 `teammate.borrow_above` 的）、不让 2 号自己的电脑 AI 打也不让它派探机采气、让你选不上 2 号的单位，并把 2 号的钱告诉陪练（两个看不见的 2 号标记单位）。更新里改了这些时（最近一次 2026-12-14）要重新生成队友图。电脑盟友在这张图上不会打，队友也只在这种图上打。
 - 3v3、4v4 要 6 个、8 个出生点的图，Melee 包里没有。
 - `uv run copilot maps make-team Flat64 1v3`（或 `1v2`）：你是 1 号，一个人对其他人，他们互为盟友。2026-12-15 在这台电脑上给 Flat64 和有 2v2 版本的 8 张四人图都做了。

@@ -6,7 +6,7 @@ copilot gui [--lang zh|en] [--config F] [--shortcut]  the start window (copilot/
                                        opponent, difficulty, AI style, map, build, assists,
                                        language; remembers the last choices, then plays;
                                        a 中文 / English switch; --shortcut:
-                                       put an "SC2 Copilot" shortcut on the desktop (no console)
+                                       put an "SC2 Spotter" shortcut on the desktop (no console)
 copilot play [--race terran|protoss|zerg|random] [--vs zerg] [--difficulty Medium]
              [--ai-build RandomBuild] [--map Simple64] [--config F]
              [--build KEY|FILE|none]   the coach's build (default: the matchup's)
@@ -98,7 +98,7 @@ COMPARE_TRIALS = 5  # section 10: "各跑 5 次" (all trials in one game: about 
 MODES = ("1v1", "1v2", "1v3", "2v2", "2v3", "2v4", "3v3", "4v4")
 MODE_HELP = (
     "1v1 (default); 2v2, 1v2, 1v3, 2v3, 2v4: a team map (Maps/Teams/Pinned/*_2v2, *_1v3...; "
-    "1v2 and 1v3: you alone against two or three Computers; 2v3 and 2v4: you and the copilot's "
+    "1v2 and 1v3: you alone against two or three Computers; 2v3 and 2v4: you and the spotter's "
     "teammate, Terran unless --ally protoss, against three or four); 3v3 and 4v4: no maps yet"
 )
 VS_HELP = (
@@ -110,7 +110,7 @@ ALLY_HELP = (
     "2v3, 2v4: the teammate's race, terran (default) or protoss"
 )
 TEAMMATE_HELP = (
-    "2v2 (implied): the ally is the copilot's teammate, Protoss, on the teammate map "
+    "2v2 (implied): the ally is the spotter's teammate, Protoss, on the teammate map "
     "(Maps/Teams/Pinned/*_2v2_teammate: copilot maps make-team MAP 2v2 --teammate); 2v3 and 2v4 "
     "always have it"
 )
@@ -129,7 +129,7 @@ ASSIST_HELP = (
     "start an assist with this value, e.g. auto_gas=off, auto_join=off, coach=off (repeatable or "
     "a comma list; macro: off|remind|auto, others: on|off; the chat word works as the name); "
     "auto_group's groups: army_group=3, exclude_group=1|none, buildings_group=4 (0-8, all "
-    "different: 9 is the copilot's)"
+    "different: 9 is the spotter's)"
 )
 DISPLAY_HELP = (
     "how StarCraft II opens: sc2 (as its own setting, displaymode in Documents\\StarCraft II\\"
@@ -384,11 +384,13 @@ def _cmd_gui(args: argparse.Namespace) -> int:
 
     if args.shortcut:
         try:
-            path = gui.make_shortcut()
+            made = gui.make_shortcut()
         except (OSError, subprocess.CalledProcessError) as e:
             print(f"could not make the shortcut: {e}", file=sys.stderr)
             return 1
-        print(f"made {path}: double-click it (or pin it) to open the SC2 Copilot window")
+        for old in made.replaced:
+            print(f"removed {old}: the old name of this shortcut")
+        print(f"made {made.path}: double-click it (or pin it) to open the SC2 Spotter window")
         return 0
     try:
         cfg = _load_unchecked(args)
@@ -621,7 +623,7 @@ def _cmd_maps(args: argparse.Namespace) -> int:
     mode = "" if args.teams == "2v2" else f"--mode {args.teams} "  # --teammate alone: 2v2
     if args.teammate or args.teams in TEAMMATE_MODES:
         print(
-            f"  player 2 is the copilot's teammate; play it with {mode}--teammate --map {made.stem}"
+            f"  player 2 is the spotter's teammate; play it with {mode}--teammate --map {made.stem}"
         )
     else:
         print(f"  {sides(TEAMS[args.teams])}; play it with {mode}--map {made.stem}")
@@ -820,7 +822,7 @@ def build_parser() -> argparse.ArgumentParser:
     one parent parser each (code audit, 2026-11-26: --config was defined 8 times)."""
     config, lineup, assist = _config_options(), _lineup_options(), _assist_options()
     lang, display = _language_options(), _display_options()
-    parser = argparse.ArgumentParser(prog="copilot", description="SC2 Copilot")
+    parser = argparse.ArgumentParser(prog="copilot", description="SC2 Spotter")
     sub = parser.add_subparsers(dest="command", required=True)
     preflight_cmd = sub.add_parser(
         "preflight", help="check that StarCraft II and the Simple64 map are in place"
@@ -833,7 +835,7 @@ def build_parser() -> argparse.ArgumentParser:
     keytest = sub.add_parser(
         "keytest",
         parents=[config],
-        help="show what the copilot sees when you press a mouse button or key",
+        help="show what the spotter sees when you press a mouse button or key",
     )
     keytest.add_argument("--seconds", type=float, default=30.0, help="how long to listen")
     keytest.set_defaults(func=_cmd_keytest)
@@ -844,7 +846,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="the start window: choose race, opponent, map and build, then play (remembered)",
     )
     window.add_argument(
-        "--shortcut", action="store_true", help="make an 'SC2 Copilot' shortcut on the desktop"
+        "--shortcut", action="store_true", help="make an 'SC2 Spotter' shortcut on the desktop"
     )
     window.set_defaults(func=_cmd_gui)
     images = sub.add_parser("images", help="pictures for the start window (images/README.md)")
@@ -864,7 +866,7 @@ def build_parser() -> argparse.ArgumentParser:
     play = sub.add_parser(
         "play",
         parents=[*game, display],
-        help="play a realtime game vs the computer with the copilot",
+        help="play a realtime game vs the computer with the spotter",
     )
     play.add_argument(
         "--race", help="your race: terran, protoss, zerg, random (default: game.race, terran)"
@@ -877,9 +879,9 @@ def build_parser() -> argparse.ArgumentParser:
     auto = sub.add_parser(
         "autotest",
         parents=game,
-        help="unattended games with the copilot alone, each summary checked",
+        help="unattended games with the spotter alone, each summary checked",
     )
-    auto.add_argument("--race", help="the copilot's race, or random (default: game.race)")
+    auto.add_argument("--race", help="the spotter's race, or random (default: game.race)")
     auto.add_argument(
         "--vs", help="1v1: computer race, or a list run back to back (zerg,terran); " + VS_HELP
     )
@@ -896,9 +898,9 @@ def build_parser() -> argparse.ArgumentParser:
     sim = sub.add_parser(
         "simtest",
         parents=game,
-        help="a simulated player does what is not the copilot's job (fast, unattended)",
+        help="a simulated player does what is not the spotter's job (fast, unattended)",
     )
-    sim.add_argument("--race", help="the copilot's race (default: game.race)")
+    sim.add_argument("--race", help="the spotter's race (default: game.race)")
     sim.add_argument("--build", help="build key or file the player and coach follow")
     sim.add_argument("--vs", help=VS_HELP)
     sim.add_argument("--seed", type=int, help="the player's choices and SC2's (simtest.yaml seed)")
@@ -1064,7 +1066,7 @@ def build_parser() -> argparse.ArgumentParser:
     make_team.add_argument(
         "--teammate",
         action="store_true",
-        help="2v2: player 2 is the copilot's teammate (Maps/Teams/Pinned/MAP_2v2_teammate; 2v3 and "
+        help="2v2: player 2 is the spotter's teammate (Maps/Teams/Pinned/MAP_2v2_teammate; 2v3 and "
         "2v4 maps always are)",
     )
     make_team.set_defaults(func=_cmd_maps)

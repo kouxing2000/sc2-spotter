@@ -140,9 +140,9 @@ def test_status_and_help_in_each_language() -> None:
         Switch("auto_gas", "macro", "remind", "gas"),
     ]
     zh, en = load_messages(), load_messages(language="en")
-    assert status_voice(zh, True, switches) == "副驾开：拉散关，自动采气提醒；其余都开着"
+    assert status_voice(zh, True, switches) == "陪练开：拉散关，自动采气提醒；其余都开着"
     assert status_voice(en, True, switches) == (
-        "Copilot on: Split off, Auto gas remind; everything else is on"
+        "Spotter on: Split off, Auto gas remind; everything else is on"
     )
     assert status_chat(en, True, switches)[1] == "Micro: Split off, Dodge spells on"
     assert help_chat(en, switches)[0] == "Micro on|off: !split Split, !dodge Dodge spells"
@@ -154,8 +154,8 @@ def test_status_and_help_in_each_language() -> None:
         Switch("auto_gas", "macro", "remind", "gas"),
         Switch("plan", COACH, "on", "plan"),
     ]
-    assert status_voice(zh, False, kinds) == "副驾关：拉散关，自动采气提醒；其余都开着"
-    assert status_voice(zh, True, kinds[2:]) == "副驾开：全都开着"
+    assert status_voice(zh, False, kinds) == "陪练关：拉散关，自动采气提醒；其余都开着"
+    assert status_voice(zh, True, kinds[2:]) == "陪练开：全都开着"
     assert status_chat(zh, True, kinds)[1:] == [
         "微操：拉散关",
         "运营和技能：自动采气提醒",

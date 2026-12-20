@@ -344,7 +344,7 @@ def ids_check(path: Path, build: int | None = None) -> Check:
         return Check(
             "ids",
             False,
-            f"{head}: {len(bad)} the copilot uses changed: {shown}",
+            f"{head}: {len(bad)} the spotter uses changed: {shown}",
             "use the game's id for these (an overlay in copilot/ids.py), not burnysc2's enum",
         )
     changes = [
@@ -353,7 +353,7 @@ def ids_check(path: Path, build: int | None = None) -> Check:
         if ids.summary(diffs, what)
     ]
     if changes:
-        moved = f"{head}: {'; '.join(changes)}; none the copilot uses"
+        moved = f"{head}: {'; '.join(changes)}; none the spotter uses"
         return Check("ids", True, moved, "", "warn")
     return Check("ids", True, f"{head}: the same", "", level)
 

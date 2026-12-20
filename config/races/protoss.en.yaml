@@ -19,7 +19,7 @@ reminders:
   shade_danger: "The shade is heading into danger"            # auto_shade on remind: the shade leads into a lost fight
   prismatic_ready: "Prismatic Alignment"          # auto_prismatic on remind: void rays on armored targets, the cast ready
   prismatic_on: "Void Rays aligned"               # auto_prismatic on auto: it just cast (at most every notice_cooldown_s)
-  unpowered_auto: "Buildings lost power: the copilot places a Pylon"  # the coach; auto_supply on auto places the pylon
+  unpowered_auto: "Buildings lost power: the spotter places a Pylon"  # the coach; auto_supply on auto places the pylon
   unpowered: "Buildings lost power: build a Pylon"    # the coach; auto_supply not on auto
   supply_soon: "Supply block soon: build a Pylon"
   supply_blocked: "Supply blocked! Build a Pylon"

@@ -12,7 +12,7 @@
 # its supplies.
 # What to practise (ours): bile what cannot move first (a bunker, a cannon, a spine, a sieged
 # tank, a building going up), then units standing still; step back after each bile; dodge theirs.
-# The copilot's auto_bile throws biles only at what cannot move (copilot/races/zerg_casts.py,
+# The spotter's auto_bile throws biles only at what cannot move (copilot/races/zerg_casts.py,
 # Z41): units that move are yours. `!bile off` to throw every bile yourself.
 # Left out: jeepers' roaches between the ravagers (all six roaches come first, the army mix makes
 # the rest); Lambo's evos and spores. A roach that became a ravager still counts for the roach

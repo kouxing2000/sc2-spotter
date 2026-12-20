@@ -229,7 +229,7 @@ class Catalog:
                 if a.kind == NUMBER:
                     raise ValueError(
                         f"--assist {name}={value}: {a.id} takes {a.takes()} (a control group; "
-                        f"the one left out is the copilot's, auto_group.temp_group)"
+                        f"the one left out is the spotter's, auto_group.temp_group)"
                     )
                 raise ValueError(f"--assist {name}={value}: {a.id} takes {' | '.join(a.values)}")
             out[a.id] = v

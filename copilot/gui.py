@@ -80,7 +80,7 @@ list shows each build's name and description in it, and the game's coach speaks 
 the play command). The switch remembers the language at once (runs/start-last.json, with the
 last game's choices untouched) and builds the window again with what was chosen in it.
 
-No console: the "SC2 Copilot" shortcut (`copilot gui --shortcut` makes it on the desktop) runs
+No console: the "SC2 Spotter" shortcut (`copilot gui --shortcut` makes it on the desktop) runs
 `uvw.exe run --directory <repo> pythonw -m copilot.main gui`. uvw and pythonw open no console
 window; the game process gets a hidden one, which the voice's PowerShell inherits. The window's
 icon and the shortcut's: images/icon.png when there is one (the shortcut's made into
@@ -227,7 +227,9 @@ ERROR_LOG = REPO_ROOT / "runs" / "start-gui-error.log"  # the window's own error
 POLL_MS = 300
 LOG_LINES = 2000  # the window keeps this many lines of the game's output
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-SHORTCUT_NAME = "SC2 Copilot.lnk"
+SHORTCUT_NAME = "SC2 Spotter.lnk"
+# the shortcut's name before the rename (2026-12-20): `--shortcut` replaces one of this checkout's
+OLD_SHORTCUT_NAMES = ("SC2 Copilot.lnk",)
 SHORTCUT_ICO = REPO_ROOT / "runs" / "copilot-icon.ico"  # the shortcut's, from images/icon.png
 ANSI = re.compile(r"\x1b\[[0-9;]*m")  # loguru's colors
 # burnysc2's loguru prefix ("2026-11-23 20:28:29.677 -08:00 | INFO     | sc2.main:_play:225 - "),
@@ -254,7 +256,7 @@ def tidy(line: str) -> str:
     return f"{m.group(1)} {m.group(3).split('.')[0]}{level}: {line[m.end() :]}"
 
 
-TITLE = "SC2 Copilot"
+TITLE = "SC2 Spotter"  # a message box before the window's language is known
 WRAP_START = 400  # pixels: a wrapped label's wraplength until it is laid out (wrap_to)
 # a wrapped label's text is this much narrower than the label (ttk's label margins: 4 pixels
 # at 100% and 200%), and never narrower than WRAP_LEAST
@@ -592,7 +594,7 @@ class PlayerRow:
     """One player's row in a side card (deviation 352): its name, its race chips, and a
     computer's difficulty (with its meter) and style (copilot.launcher.Slot); `remove`: the x
     of a row added with + (`tip`: what it does, or why it cannot); `note`: the teammate's "the
-    copilot plays it" in the computer's place (the ally's row)."""
+    spotter plays it" in the computer's place (the ally's row)."""
 
     key: str  # its race chips' key in LauncherWindow.cards
     name: Any  # the name's cell (the ally's: its label or the 2v2 switch)
@@ -790,7 +792,7 @@ class LauncherWindow:
         # the allies of a 4v4 (no row: not offered yet), kept as they were remembered
         self.kept_allies = first.allies
 
-        root.title(TITLE)
+        root.title(t("gui_title"))
         apply_theme(root)
         u = self.unit = points(root)
         # Tk drops an image nobody refers to: every PhotoImage shown is kept on self
@@ -818,7 +820,7 @@ class LauncherWindow:
         outer.rowconfigure(5, weight=1, minsize=int(LOG_MIN_POINTS * u))
         pad = int(10 * u)
 
-        header = Header(outer, u, t("gui_header"), self.logo)
+        header = Header(outer, u, t("gui_title"), t("gui_header"), self.logo)
         header.canvas.grid(row=0, column=0, sticky="ew")
 
         # two tabs: the game (the players, the coach's opening, the map) and the assists, each a
@@ -2200,7 +2202,8 @@ class LauncherWindow:
         if self.running is not None:
             from tkinter import messagebox
 
-            if not messagebox.askokcancel(TITLE, self.words("gui_close_running"), parent=self.root):
+            t = self.words
+            if not messagebox.askokcancel(t("gui_title"), t("gui_close_running"), parent=self.root):
                 return
         self.root.destroy()
 
@@ -2363,7 +2366,7 @@ class LauncherWindow:
             )
         reason = t(FAILURE_WORDS.get(error.kind, "gui_official_other"), error=error.detail)
         text = t("gui_official_failed", reason=reason)
-        if messagebox.askyesno(TITLE, text, parent=self.root, icon="warning"):
+        if messagebox.askyesno(t("gui_title"), text, parent=self.root, icon="warning"):
             webbrowser.open_new_tab(OFFICIAL_PAGE)  # the user's own browser
 
     # ------------------------------------------------------------ the language
@@ -2617,15 +2620,36 @@ def run_gui(cfg: Config, config: Path | None = None, language: str | None = None
 SHORTCUT_PS = r"""
 $dir = if ($env:LNK_DIR) { $env:LNK_DIR } else { [Environment]::GetFolderPath('Desktop') }
 $path = Join-Path $dir $env:LNK_NAME
-$s = (New-Object -ComObject WScript.Shell).CreateShortcut($path)
+$shell = New-Object -ComObject WScript.Shell
+$s = $shell.CreateShortcut($path)
 $s.TargetPath = $env:LNK_TARGET
 $s.Arguments = $env:LNK_ARGS
 $s.WorkingDirectory = $env:LNK_WORKDIR
 $s.IconLocation = $env:LNK_ICON
-$s.Description = 'SC2 Copilot: choose a game against the computer and play'
+$s.Description = 'SC2 Spotter: choose a game against the computer and play'
 $s.Save()
+foreach ($name in ($env:LNK_OLD -split '\|')) {
+    if (-not $name) { continue }
+    $old = Join-Path $dir $name
+    if (-not (Test-Path -LiteralPath $old -PathType Leaf)) { continue }
+    $o = $shell.CreateShortcut($old)
+    if ($o.Arguments -eq $env:LNK_ARGS) {
+        Remove-Item -LiteralPath $old
+        Write-Output "replaced: $old"
+    }
+}
 Write-Output $path
 """
+REPLACED = "replaced: "  # SHORTCUT_PS's line for an old shortcut it removed
+
+
+@dataclass(frozen=True)
+class MadeShortcut:
+    """What `copilot gui --shortcut` made: the new shortcut, and the old-named ones of this
+    checkout it removed (OLD_SHORTCUT_NAMES)."""
+
+    path: Path
+    replaced: tuple[Path, ...] = ()
 
 
 def uvw_path() -> Path | None:
@@ -2667,6 +2691,7 @@ def shortcut_settings(
         "LNK_ARGS": f'run --directory "{repo}" pythonw -m copilot.main gui',
         "LNK_WORKDIR": str(repo),
         "LNK_ICON": shortcut_icon(uvw, images_dir, cache_dir, ico),
+        "LNK_OLD": "|".join(OLD_SHORTCUT_NAMES),
     }
 
 
@@ -2677,10 +2702,12 @@ def make_shortcut(
     images_dir: Path = IMAGES_DIR,
     cache_dir: Path = CACHE_DIR,
     ico: Path = SHORTCUT_ICO,
-) -> Path:
-    """`SC2 Copilot.lnk` on the desktop (or in `folder`); returns its path. Its icon is
-    images/icon.png when there is one, else the copilot's drawn from StarCraft II's (either
-    written to `ico`), else StarCraft II's own."""
+) -> MadeShortcut:
+    """`SC2 Spotter.lnk` on the desktop (or in `folder`). Its icon is images/icon.png when there
+    is one, else the copilot's drawn from StarCraft II's (either written to `ico`), else
+    StarCraft II's own. An old-named shortcut in the same folder (`SC2 Copilot.lnk`, from before
+    the rename) that runs this checkout's window, as this function made it, is removed: the new
+    one replaces it. One with other arguments (another checkout, made by hand) is left alone."""
     uvw = uvw_path()
     if uvw is None:
         raise FileNotFoundError("uvw.exe not found in ~/.local/bin or on PATH (it comes with uv)")
@@ -2696,4 +2723,6 @@ def make_shortcut(
         check=True,
         creationflags=NO_WINDOW,
     )
-    return Path(done.stdout.strip().splitlines()[-1])
+    lines = done.stdout.strip().splitlines()
+    replaced = tuple(Path(x[len(REPLACED) :]) for x in lines[:-1] if x.startswith(REPLACED))
+    return MadeShortcut(Path(lines[-1]), replaced)

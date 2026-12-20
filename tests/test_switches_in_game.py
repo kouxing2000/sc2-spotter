@@ -231,7 +231,7 @@ def test_status_says_what_is_not_on_and_lists_all_in_the_chat(race: str) -> None
     game.copilot.drain_chat()
     game.chat = ["!status"]
     game.tick()
-    assert said(game)[-1] == "副驾开：自动补步骤关；其余都开着"  # auto_step is off by default
+    assert said(game)[-1] == "陪练开：自动补步骤关；其余都开着"  # auto_step is off by default
     chat = game.copilot.drain_chat()
     assert chat[0] == said(game)[-1] and chat.count(chat[0]) == 1  # said, not chatted twice
     switches, msg = game.copilot.switch_list(), game.copilot.messages  # the race's names
@@ -246,7 +246,7 @@ def test_status_says_what_is_not_on_and_lists_all_in_the_chat(race: str) -> None
     game.tick()
     game.chat = ["!status"]
     game.tick()
-    assert said(game)[-1] == "副驾开：拉散关，自动采气提醒，自动补步骤关，作战计划关；其余都开着"
+    assert said(game)[-1] == "陪练开：拉散关，自动采气提醒，自动补步骤关，作战计划关；其余都开着"
     chat = game.copilot.drain_chat()
     assert any("拉散关" in line for line in chat) and any("作战计划关" in line for line in chat)
     assert not any(line.lstrip().startswith("!") for line in chat)  # never read back as commands

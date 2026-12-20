@@ -1,26 +1,26 @@
-# SC2 Copilot
+# 星际陪练（SC2 Spotter）
 
 [English](README.md) | **中文**
 
 [![CI](https://github.com/kouxing2000/sc2_assist/actions/workflows/ci.yml/badge.svg)](https://github.com/kouxing2000/sc2_assist/actions/workflows/ci.yml)
 
-对电脑打星际争霸 II 时的副驾驶：和你一起操作你这一方，兵需要时短暂接管一下，替你做日常的运营，并用语音带你走一套 build order。
+对电脑打星际争霸 II 时的陪练：和你一起操作你这一方，兵需要时短暂接管一下，替你做日常的运营，并用语音带你走一套 build order。
 
-![微操：副驾把机枪兵拉出灵能风暴，再对着毒爆虫散开](docs/media/micro.gif)
+![微操：陪练把机枪兵拉出灵能风暴，再对着毒爆虫散开](docs/media/micro.gif)
 
-> 本项目和暴雪娱乐没有关系，也没有得到暴雪的认可或支持；StarCraft 是暴雪娱乐的商标。副驾只在本地、对电脑的离线局里运行，所有状态和指令都走暴雪官方的 bot API：不读游戏内存，不模拟键盘鼠标，不连 Battle.net，不能用在天梯上。
+> 本项目和暴雪娱乐没有关系，也没有得到暴雪的认可或支持；StarCraft 是暴雪娱乐的商标。陪练只在本地、对电脑的离线局里运行，所有状态和指令都走暴雪官方的 bot API：不读游戏内存，不模拟键盘鼠标，不连 Battle.net，不能用在天梯上。
 
 ## 功能
 
 对所有功能都成立的几条：
 
-- **你说了算。** 副驾只短暂接管一个兵，你一给这个兵下命令，它就还给你（之后几秒内不再碰它）。
-- **看得见它在做什么。** 副驾接管的兵都带一个彩色圆圈和标签（`AI-dodge`、`AI-split`……）。
-- **下面每个开关**都可以开局前设（开局窗口的“辅助”页，或 `--assist`），游戏里用它的聊天命令改。`!on` / `!off` 或鼠标前侧键开关整个副驾。
-- **`!bug`**：副驾做错时在聊天框里打一下，标记这一刻，事后在录像和日志里找。
+- **你说了算。** 陪练只短暂接管一个兵，你一给这个兵下命令，它就还给你（之后几秒内不再碰它）。
+- **看得见它在做什么。** 陪练接管的兵都带一个彩色圆圈和标签（`AI-dodge`、`AI-split`……）。
+- **下面每个开关**都可以开局前设（开局窗口的“辅助”页，或 `--assist`），游戏里用它的聊天命令改。`!on` / `!off` 或鼠标前侧键开关整个陪练。
+- **`!bug`**：陪练做错时在聊天框里打一下，标记这一刻，事后在录像和日志里找。
 - **每局结束后**有摘要：每个行为接管了几次、被你抢回了几次、卡人口的时间、build 走到了哪一步。
 - **中文或英文**：开局窗口、教练的语音和聊天。
-- 人族、神族、虫族都能玩；1v1；最多 3v3 的组队局（2v2、2v3、2v4、3v3），盟友可以是电脑，也可以是副驾自己操作的队友，在你旁边带一支军队；或者一个人打两个、三个电脑（1v2、1v3）。组队局每局随机定出生点：我方在地图一边，敌人都在另一边。
+- 人族、神族、虫族都能玩；1v1；最多 3v3 的组队局（2v2、2v3、2v4、3v3），盟友可以是电脑，也可以是陪练自己操作的队友，在你旁边带一支军队；或者一个人打两个、三个电脑（1v2、1v3）。组队局每局随机定出生点：我方在地图一边，敌人都在另一边。
 
 ### 微操
 
@@ -49,7 +49,7 @@
 
 ### 运营自动化
 
-每项是 `off`（关）、`remind`（教练提醒，你自己做）或 `auto`（副驾替你做）。
+每项是 `off`（关）、`remind`（教练提醒，你自己做）或 `auto`（陪练替你做）。
 
 <!-- assists:macro:start -->
 
@@ -63,7 +63,7 @@
 | 自动采气 (`auto_gas`) | 气矿造好就派农民去采，按 build 要的气加人或减人。 | `!gas` | `auto` |
 | 自动取消 (`auto_cancel`) | 快被打爆、又来不及造好的建筑或茧，取消掉把钱拿回来。 | `!cancel` | `auto` |
 | 自动收放 (`auto_deploy`) | 坦克、寡妇雷、潜伏者这类停下来就架起来，要走时先收起来（解放者归你自己）。 | `!deploy` | `auto` |
-| 自动补步骤 (`auto_step`) | build 的这一步落下了，副驾替你做。 | `!step` | `off` |
+| 自动补步骤 (`auto_step`) | build 的这一步落下了，陪练替你做。 | `!step` | `off` |
 
 **人族**
 
@@ -116,7 +116,7 @@
 | 再造气矿 (`gas_more`) | 气不够、气矿都满了：“再造一个气矿”。 | `!gasmore` | `on` |
 | 跳过落后的步骤 (`build_skip`) | 落后很久、你已经往后做了的步骤，说一次就跳过（关掉：build 一直等这一步）。 | `!skip` | `on` |
 | 升级提醒 (`upgrade_next`) | 升级建筑空着时说该升什么，缺建筑时说先造什么。 | `!upgrade` | `on` |
-| 补兵 (`reinforce`) | 给电脑补兵，大仗打赢了还能再打一波：打赢一大仗后，“提醒”会问你（敲 !reinforce），“自动”直接补。默认补到你兵力的 70%（算上看到的电脑兵；下面的 reinforce_percent 改默认，!reinforce 90 是这一次补 90%），兵种照它这局出过的，出在它离你部队最远的基地后面；次数和间隔都不限。只在你自己玩的局里有，组队局也行（按我方全部的兵算，还在的电脑每个一样多）；赛后摘要和 copilot runs 会标出这局。 | `!reinforce` | `remind` |
+| 补兵 (`reinforce`) | 给电脑补兵，大仗打赢了还能再打一波：打赢一大仗后，“提醒”会问你（敲 !reinforce），“自动”直接补。默认补到你兵力的 70%（算上看到的电脑兵；下面的 reinforce_percent 改默认，!reinforce 90 是这一次补 90%），兵种照它这局出过的，出在它离你部队最远的基地后面；次数和间隔都不限。只在你自己玩的局里有，组队局也行（按我方全部的兵算，还在的电脑每个一样多）；赛后摘要和 `copilot runs` 会标出这局。 | `!reinforce` | `remind` |
 | 补兵多少 (`reinforce_percent`) | 每次给电脑补多少，按你兵力的百分之几：50、70（默认）、100、120 或 150。不到 100 下一仗你应该还是打得过；超过 100 就是硬仗了。游戏里 !reinforce N 是这一次补 N%。可选 `50`、`70`、`100`、`120`、`150`。 | 只能开局前设 | `70` |
 | 发到聊天的话 (`chat`) | 教练说的话哪些也发到聊天里：steps（默认：build 的步骤、钱够了、落后了、先跳过、先造……，和作战计划的进攻、防守），all（每句都发），off（都不发；build 的下一步照样发一次，coach.chat_next）。别的只念不发；!status、!help 照样回到聊天里。可选 `steps`、`all`、`off`。 | 只能开局前设 | `steps` |
 
@@ -124,7 +124,7 @@
 
 ### 编队
 
-队号 0–8；9 归副驾（它临时把你的选中存在那里）。
+队号 0–8；9 归陪练（它临时把你的选中存在那里）。
 
 <!-- assists:groups:start -->
 
@@ -133,7 +133,7 @@
 | 自动编队 (`auto_group`) | 新造的部队自动编进一个队，你手编的队里的兵不放进去。你选着农民（建造菜单不会被关掉）或不止一种兵（Tab 切到的组不会跳回去）时不动，其余时候等你操作的空当再编。 | `!group` | `on` |
 | 造兵建筑编队 (`auto_group_buildings`) | 造好的生产建筑（兵营、传送门、孵化场……）自动编进一个队，和部队编队一样挑时候。 | 只能开局前设 | `off` |
 | 新兵进的队 (`army_group`) | 新兵进的队。可选 `0-8`。 | 只能开局前设 | `2` |
-| 你手编的队 (`exclude_group`) | 你手编的队：副驾不动它，它里面的兵不放进新兵的队。可选 `0-8`、`none`。 | 只能开局前设 | `1` |
+| 你手编的队 (`exclude_group`) | 你手编的队：陪练不动它，它里面的兵不放进新兵的队。可选 `0-8`、`none`。 | 只能开局前设 | `1` |
 | 造兵建筑进的队 (`buildings_group`) | 造兵建筑进的队，“造兵建筑编队”开着时用。可选 `0-8`。 | 只能开局前设 | `4` |
 
 <!-- assists:groups:end -->
@@ -142,7 +142,7 @@
 
 ## 快速开始
 
-需要 Windows（在 Windows 10 上开发和测试）、StarCraft II（免费版就行）和 Git。Mac 版的 StarCraft II 没有 bot API，副驾在 Mac 上跑不起来。
+需要 Windows（在 Windows 10 上开发和测试）、StarCraft II（免费版就行）和 Git。Mac 版的 StarCraft II 没有 bot API，陪练在 Mac 上跑不起来。
 
 1. 用 Battle.net 安装 StarCraft II，装在默认位置。启动一次，进到主菜单再退出。
 2. 下载 Blizzard 的 [Melee 地图包](https://blzdistsc2-a.akamaihd.net/MapPacks/Melee.zip)，解压后要能看到 `C:\Program Files (x86)\StarCraft II\Maps\Melee\Simple64.SC2Map`。解压密码是 `iagreetotheeula`，输入它即表示同意 Blizzard 的 [AI and Machine Learning License](https://blzdistsc2-a.akamaihd.net/AI_AND_MACHINE_LEARNING_LICENSE.html)。
@@ -159,25 +159,25 @@
    cd sc2_assist
    uv sync
    uv run copilot preflight        # 最后一行应是 result: READY
-   uv run copilot gui --shortcut   # 桌面上多一个 “SC2 Copilot”
+   uv run copilot gui --shortcut   # 桌面上多一个 “SC2 Spotter”
    ```
 
-5. 双击桌面上的 **SC2 Copilot**。第一次打开时，窗口用 Windows 的显示语言（中文 Windows 显示中文，其他显示英文），标签页右边的 中文 | English 可以切换。选你的种族、电脑和地图（**+ 添加** 加一个盟友或对手），按 **开始游戏**。
+5. 双击桌面上的 **SC2 Spotter**。第一次打开时，窗口用 Windows 的显示语言（中文 Windows 显示中文，其他显示英文），标签页右边的 中文 | English 可以切换。选你的种族、电脑和地图（**+ 添加** 加一个盟友或对手），按 **开始游戏**。
 
-![中文的开局窗口：2v2，你和我们的队友（副驾来打）对两个电脑](docs/media/start-window-zh.png)
+![中文的开局窗口：2v2，你和我们的队友（陪练来打）对两个电脑](docs/media/start-window-zh.png)
 
 中文语音：在 Windows 的语言设置里添加“中文（简体）”，勾选“文本到语音转换”。装在别的位置、语音、更多地图、2v2 地图：[docs/setup.zh.md](docs/setup.zh.md)。
 
-副驾不带暴雪的官方种族图标。想在种族按钮上用它们，点 **辅助** 页 **种族图案** 下面的 **从暴雪官网下载官方种族图标**（或者运行 `uv run copilot images download`）：从暴雪官网下载到你的电脑上，只供你自己用（[docs/usage.zh.md](docs/usage.zh.md#开局窗口)）。
+陪练不带暴雪的官方种族图标。想在种族按钮上用它们，点 **辅助** 页 **种族图案** 下面的 **从暴雪官网下载官方种族图标**（或者运行 `uv run copilot images download`）：从暴雪官网下载到你的电脑上，只供你自己用（[docs/usage.zh.md](docs/usage.zh.md#开局窗口)）。
 
 ## 游戏里
 
-- **鼠标侧键**：前侧键（mouse5）开关整个副驾，后侧键（mouse4）静音。在 [`config/default.yaml`](config/default.yaml) 的 `hotkeys:` 里改。
+- **鼠标侧键**：前侧键（mouse5）开关整个陪练，后侧键（mouse4）静音。在 [`config/default.yaml`](config/default.yaml) 的 `hotkeys:` 里改。
 - **聊天命令**：在游戏聊天框里输入。每个开关的命令在上面的表里（`!gas remind`、`!kite off`）；最常用的是：
 
 | 命令 | 作用 |
 | --- | --- |
-| `!on` / `!off` | 打开 / 关掉整个副驾 |
+| `!on` / `!off` | 打开 / 关掉整个陪练 |
 | `!status` | 说出关着的和只提醒的开关；每个开关的状态发到聊天框 |
 | `!help` | 所有命令，发到聊天框 |
 | `!bug 备注` | 标记这一刻，备注可以不写 |
@@ -201,7 +201,7 @@ uv run copilot runs                                         # 最近 20 局
 
 ## 报告问题
 
-1. 副驾做错时，在聊天框里打 `!bug` 加一句备注。
+1. 陪练做错时，在聊天框里打 `!bug` 加一句备注。
 2. 打完后在开局窗口点“打开对局文件夹”（或打开 `runs\<时间>\`），把 `copilot.log` 和 `summary.json` 附到[问题报告](.github/ISSUE_TEMPLATE/bug_report.md)里。
 
 ## 开发

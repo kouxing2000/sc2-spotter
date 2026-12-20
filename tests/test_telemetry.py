@@ -15,13 +15,13 @@ def test_jsonl_writer_runs_in_its_own_thread_and_writes_utf8(tmp_path: Path) -> 
     log = JsonlTelemetry(path)
     assert any(t.name == "telemetry-writer" for t in threading.enumerate())
     # Section 10's lease record has its own "event" field (acquire|release).
-    log.emit("lease", loop=1, tag=2, event="acquire", note="副驾")
+    log.emit("lease", loop=1, tag=2, event="acquire", note="陪练")
     log.emit("perf", loop=100)
     log.close()
     lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     assert [r["kind"] for r in lines] == ["lease", "perf"]
     assert lines[0]["event"] == "acquire"
-    assert lines[0]["note"] == "副驾" and "wall" in lines[0]
+    assert lines[0]["note"] == "陪练" and "wall" in lines[0]
     log.close()  # closing twice is fine
 
 

@@ -43,7 +43,7 @@ __all__ = [
 
 def _module(name: str) -> ModuleType:
     if name not in RACE_NAMES:
-        raise RaceNotSupported(f"race {name!r}: the copilot plays one of {', '.join(RACE_NAMES)}")
+        raise RaceNotSupported(f"race {name!r}: the spotter plays one of {', '.join(RACE_NAMES)}")
     return importlib.import_module(f"copilot.races.{name}")
 
 

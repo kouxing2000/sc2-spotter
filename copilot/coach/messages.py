@@ -31,12 +31,12 @@ def race_file(race: str, language: str = DEFAULT_LANGUAGE) -> Path:
 
 @dataclass(frozen=True)
 class Messages:
-    copilot_on: str = "副驾开启"
-    copilot_off: str = "副驾关闭"
+    copilot_on: str = "陪练开启"
+    copilot_off: str = "陪练关闭"
     voice_on: str = "语音开启"
     behavior_on: str = "{name}开"
     behavior_off: str = "{name}关"
-    status: str = "副驾{state}：{behaviors}"
+    status: str = "陪练{state}：{behaviors}"
     unknown_command: str = "命令没听懂"
     on: str = "开"
     off: str = "关"

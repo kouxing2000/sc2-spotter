@@ -3,7 +3,7 @@
 # a standard early pool into queens and roaches, kept on one base. Idea: 16 pool and 17 gas so
 # lings and two queens are out before two attackers can be; a roach warren at 20 and a second gas
 # for roaches, the third queen for creep and transfuse; then +1 missile attacks, Lair and roach
-# speed. No hatchery step at all: larva comes from the injects (the copilot's auto_inject), and
+# speed. No hatchery step at all: larva comes from the injects (the spotter's auto_inject), and
 # about 22 drones (16 on minerals, 6 on two gases) fill one base. A macro hatchery in the main
 # would help larva, but a HATCHERY step is "expand" to the simulated player and the coach ("开分
 # 矿"), so it is left to you. `copilot play --race zerg --build onebase`, or `!build onebase`.

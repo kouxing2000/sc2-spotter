@@ -233,10 +233,12 @@ class Header:
 
     LOGO_POINTS = 40
 
-    def __init__(self, parent: Any, unit: float, subtitle: str, logo: Any = None) -> None:
+    def __init__(
+        self, parent: Any, unit: float, title: str, subtitle: str, logo: Any = None
+    ) -> None:
         import tkinter as tk
 
-        self.unit, self.subtitle, self.logo = unit, subtitle, logo
+        self.unit, self.title, self.subtitle, self.logo = unit, title, subtitle, logo
         self.canvas = tk.Canvas(parent, height=int(50 * unit), highlightthickness=0, bg=BG)
         self.canvas.bind("<Configure>", lambda e: self.draw(e.width))
 
@@ -257,7 +259,12 @@ class Header:
             c.create_image(left, height / 2 - u, image=self.logo, anchor="w")
             left += self.logo.width() + 10 * u
         c.create_text(
-            left, 20 * u, text="SC2 COPILOT", anchor="w", fill="#ffffff", font=(FONT, 19, "bold")
+            left,
+            20 * u,
+            text=self.title.upper(),
+            anchor="w",
+            fill="#ffffff",
+            font=(FONT, 19, "bold"),
         )
         c.create_text(
             left + u, 37 * u, text=self.subtitle, anchor="w", fill="#a9c7e4", font=(FONT, 10)

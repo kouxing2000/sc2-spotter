@@ -126,7 +126,7 @@ class ZergMoneyScenario:
         r.hold_ok = r.save_seen is not None and longest <= limit
         r.overlord_ok = r.overlord_s is not None and r.overlord_s <= OVERLORD_BY_S
         if r.spent_at_s is None:
-            r.notes.append(f"the copilot never held {SPEND_AT}+ for the overlord")
+            r.notes.append(f"the spotter never held {SPEND_AT}+ for the overlord")
         self.finished = True
         bot.telemetry.emit("zerg_money_results", **asdict(r))
 

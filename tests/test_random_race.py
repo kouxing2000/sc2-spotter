@@ -129,7 +129,7 @@ def test_the_bot_takes_the_race_sc2_gave(race: Race, capsys: pytest.CaptureFixtu
 def test_the_bot_refuses_a_race_it_cannot_play() -> None:
     bot = CopilotBot(RANDOM_CFG)
     bot.race = Race.Random
-    with pytest.raises(RuntimeError, match="SC2 gave the copilot race"):
+    with pytest.raises(RuntimeError, match="SC2 gave the spotter race"):
         bot.take_assigned_race()
 
 

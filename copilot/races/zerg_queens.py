@@ -337,9 +337,9 @@ class AutoQueens(MacroBase):
         return {
             "line": (
                 f"queens {r.total} at the end (inject {inject}, creep {creep}), most {r.peak}, "
-                f"target {self.last_target}; {trained} trained by the copilot, {refused} "
+                f"target {self.last_target}; {trained} trained by the spotter, {refused} "
                 f"refused by the game; cost {self.cost} ({self.cost_from}); told you first "
-                f"{t.told} times: you made it {t.player}, the copilot after your turn {t.copilot}"
+                f"{t.told} times: you made it {t.player}, the spotter after your turn {t.copilot}"
                 f"; {r.fetched} fetched to a base without one, {len(r.uncovered)} bases without"
                 f" one at the end; waited {self.yielded_s:.1f} s for the build's step, made"
                 f" {self.for_build} of its queens"

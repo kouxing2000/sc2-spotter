@@ -40,7 +40,7 @@ description:
 # ones on the way; an upgrade once it is being researched. Its makers and requirements (a
 # barracks before a factory, a tech lab before stim) must be made in an earlier step or be
 # there at the start: `copilot builds --check` says which. While auto_supply is on auto the
-# copilot builds the supply depots (pylons, overlords) and their steps are skipped.
+# spotter builds the supply depots (pylons, overlords) and their steps are skipped.
 steps:
   - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
   - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }

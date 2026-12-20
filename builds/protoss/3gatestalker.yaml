@@ -9,7 +9,7 @@
 # (9-10 by 4:20: the army mix asks for them); twilight at ~5:05 for blink, a fourth gate, the
 # third nexus and a shield battery at ~6:40, charge at ~7:00. The source lists blink at 5:08,
 # 2 s after the twilight council was started: it can only start once that finishes, so the step
-# is at the next one (~5:40). Left out: two pylons at ~2:15 (the copilot places pylons) and two
+# is at the next one (~5:40). Left out: two pylons at ~2:15 (the spotter places pylons) and two
 # adepts at ~6:40. Afterwards (not listed): robotics facility ~7:15, warp prism, 8+ gates,
 # chargelots. `copilot play --build 3gatestalker`. Format: see stargate.yaml.
 name:

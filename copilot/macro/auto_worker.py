@@ -316,7 +316,7 @@ class AutoWorker(MacroBase):
     def report(self) -> dict[str, Any]:
         """The post-game summary's line (copilot.pipeline: behaviors' `report`)."""
         return {
-            "line": f"workers: {self.trained} trained by the copilot; waited "
+            "line": f"workers: {self.trained} trained by the spotter; waited "
             f"{self.yielded_s:.0f} s for the build's next step",
             "trained": self.trained,
             "yielded_s": round(self.yielded_s, 1),

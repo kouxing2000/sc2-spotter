@@ -3,7 +3,7 @@
 # Made from 3rax.yaml (the example) without its command center: the reactor barracks and two tech
 # lab barracks behind a bunker, stim and combat shield early (two opponents can attack at once),
 # +1, then a factory and a starport for medivacs. Two gases are what one base has (one gas until
-# stim was tried and did worse: 2v2 simtest, 2026-11-25, docs/progress.md). The copilot's
+# stim was tried and did worse: 2v2 simtest, 2026-11-25, docs/progress.md). The spotter's
 # auto_supply builds the depots after the opening (its steps are skipped on auto).
 name:
   zh: "人族 2v2：一基地三兵营生化（不开分矿）"

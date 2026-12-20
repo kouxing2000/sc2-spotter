@@ -271,7 +271,7 @@ def format_marks(marks: list[dict[str, Any]]) -> list[str]:
 
 def format_summary(summary: dict[str, Any]) -> str:
     """Plain-ASCII terminal text (the Windows console is cp1252)."""
-    lines = ["Copilot post-game summary"]
+    lines = ["SC2 Spotter post-game summary"]
     behaviors = summary.get("behaviors", {})
     if not behaviors:
         lines.append("  no leases this game")

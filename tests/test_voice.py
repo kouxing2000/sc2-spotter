@@ -98,11 +98,11 @@ def test_higher_priority_interrupts_lower_does_not() -> None:
 def test_urgent_interrupts_everything_and_ignores_the_gap() -> None:
     voice, procs, clock = make_voice(min_gap_s=2.5)
     voice.say("blocked", priority=99, rule="supply_blocked")
-    assert voice.say("copilot off", urgent=True)
-    assert procs[0].terminated and spoken(procs) == ["blocked", "copilot off"]
+    assert voice.say("spotter off", urgent=True)
+    assert procs[0].terminated and spoken(procs) == ["blocked", "spotter off"]
     finish(procs)
     clock.now += 0.1
-    assert voice.say("copilot on", urgent=True) and len(procs) == 3
+    assert voice.say("spotter on", urgent=True) and len(procs) == 3
     assert URGENT > 99
 
 

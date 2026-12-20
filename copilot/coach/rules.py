@@ -523,7 +523,7 @@ class Coach:
 
     def _helped(self, snap: Snapshot) -> list[Reminder]:
         """auto_step made a build step (Steven, 2026-11-27): "帮你造了先知" once the step is done
-        (the order was taken), with "Copilot made: Oracle" on screen; an order whose step is
+        (the order was taken), with "Spotter made: Oracle" on screen; an order whose step is
         not done within HELP_SETTLE_S (refused) is forgotten."""
         out: list[Reminder] = []
         tracker = self.tracker
@@ -542,7 +542,7 @@ class Coach:
                     text = self.messages.reminder("build_helped").format(name=step.say)
                     # no steps=: the voice drops a build line whose steps are done (still_true)
                     out.append(Reminder("auto_step", text, TELL_PRIORITY))
-                    self.show(f"Copilot made: {step.label}", snap.time)
+                    self.show(f"Spotter made: {step.label}", snap.time)
                     self.helped_lines += 1
                 elif snap.time - at < HELP_SETTLE_S:
                     keep.append((index, item, at))

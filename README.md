@@ -1,26 +1,26 @@
-# SC2 Copilot
+# SC2 Spotter
 
 **English** | [中文](README.zh.md)
 
 [![CI](https://github.com/kouxing2000/sc2_assist/actions/workflows/ci.yml/badge.svg)](https://github.com/kouxing2000/sc2_assist/actions/workflows/ci.yml)
 
-A StarCraft II copilot for games against the computer: it plays your side with you, steps in for a moment when a unit needs it, takes care of routine macro, and coaches you through a build order by voice.
+An assistant for StarCraft II games against the computer: it plays your side with you, steps in for a moment when a unit needs it (like a spotter at the gym, who lets you lift on your own and takes the bar only when you are about to drop it), takes care of routine macro, and coaches you through a build order by voice.
 
-![Micro: the copilot moves marines out of a Psionic Storm, then splits them against banelings](docs/media/micro.gif)
+![Micro: the spotter moves marines out of a Psionic Storm, then splits them against banelings](docs/media/micro.gif)
 
-> Not affiliated with or endorsed by Blizzard Entertainment; StarCraft is a trademark of Blizzard Entertainment, Inc. The copilot runs only in local, offline games against the built-in AI, through Blizzard's official bot API: no memory reading, no simulated input, no Battle.net, no ladder.
+> Not affiliated with or endorsed by Blizzard Entertainment; StarCraft is a trademark of Blizzard Entertainment, Inc. The spotter runs only in local, offline games against the built-in AI, through Blizzard's official bot API: no memory reading, no simulated input, no Battle.net, no ladder.
 
 ## Features
 
 What holds for every feature:
 
-- **You stay in control.** The copilot takes a unit only for a moment, and the moment you give that unit an order it is yours again (and left alone for a few seconds).
+- **You stay in control.** The spotter takes a unit only for a moment, and the moment you give that unit an order it is yours again (and left alone for a few seconds).
 - **You see what it does.** Every unit it holds gets a colored circle and a label (`AI-dodge`, `AI-split`, ...).
-- **Every switch** below can be set before the game (the start window's Assists tab, or `--assist`) and changed in the game with its chat command. `!on` / `!off` or the mouse's front side button turns the whole copilot on and off.
-- **`!bug`** in the chat marks a moment the copilot got wrong, to find later in the replay and the log.
+- **Every switch** below can be set before the game (the start window's Assists tab, or `--assist`) and changed in the game with its chat command. `!on` / `!off` or the mouse's front side button turns the spotter on and off.
+- **`!bug`** in the chat marks a moment the spotter got wrong, to find later in the replay and the log.
 - **After each game**, a summary: how often each behavior stepped in and how often you took units back, supply-blocked time, how far the build got.
 - **Chinese or English**: the start window, the coach's voice and its chat lines.
-- Terran, Protoss and Zerg; 1v1; team games up to 3v3 (2v2, 2v3, 2v4, 3v3), with computer allies or the copilot's own teammate, which plays a second army beside you; and you alone against two or three computers (1v2, 1v3). Each team game draws its start locations: your side together, every enemy across the map.
+- Terran, Protoss and Zerg; 1v1; team games up to 3v3 (2v2, 2v3, 2v4, 3v3), with computer allies or the spotter's own teammate, which plays a second army beside you; and you alone against two or three computers (1v2, 1v3). Each team game draws its start locations: your side together, every enemy across the map.
 
 ### Micro
 
@@ -49,7 +49,7 @@ Each is `on` or `off`.
 
 ### Macro automation
 
-Each is `off`, `remind` (the coach tells you, you do it) or `auto` (the copilot does it).
+Each is `off`, `remind` (the coach tells you, you do it) or `auto` (the spotter does it).
 
 <!-- assists:macro:start -->
 
@@ -116,7 +116,7 @@ The coach follows a build order for your matchup (`uv run copilot builds` lists 
 | More gas (`gas_more`) | Gas short and every gas building full: "build another gas". | `!gasmore` | `on` |
 | Skip steps left behind (`build_skip`) | Skips a step far behind that you have moved past (off: the build waits for it). | `!skip` | `on` |
 | Upgrade reminders (`upgrade_next`) | An upgrade building is idle: says what to research next, or what to build first. | `!upgrade` | `on` |
-| Reinforcements (`reinforce`) | Reinforcements for the Computer, so a won fight is not the end: after a big fight you won, remind asks (type !reinforce), auto sends them. They come to 70% of your army by default (its army seen counted; reinforce_percent below, or !reinforce 90 for 90% once), of the units it showed this game, behind its base away from your army; as often as you like. Only in a game you play, team games too (your side's army, an equal part to each Computer still in); the summary and copilot runs mark the game. | `!reinforce` | `remind` |
+| Reinforcements (`reinforce`) | Reinforcements for the Computer, so a won fight is not the end: after a big fight you won, remind asks (type !reinforce), auto sends them. They come to 70% of your army by default (its army seen counted; reinforce_percent below, or !reinforce 90 for 90% once), of the units it showed this game, behind its base away from your army; as often as you like. Only in a game you play, team games too (your side's army, an equal part to each Computer still in); the summary and `copilot runs` mark the game. | `!reinforce` | `remind` |
 | Reinforcements, % of your army (`reinforce_percent`) | How much the Computer gets each time, as a percent of your army: 50, 70 (the default), 100, 120 or 150. Under 100 you should still win the next fight; over 100 it is a real fight. !reinforce N asks another N for once. One of `50`, `70`, `100`, `120`, `150`. | before the game | `70` |
 | Coach lines in the chat (`chat`) | Which of the coach's spoken lines also go to the team chat: steps (the default: the build's steps, money ready, behind, skipped, build first, and the battle plan's calls), all, or off (none; the build's next step still goes once, coach.chat_next). The rest are spoken only; !status and !help always answer in the chat. One of `steps`, `all`, `off`. | before the game | `steps` |
 
@@ -124,7 +124,7 @@ The coach follows a build order for your matchup (`uv run copilot builds` lists 
 
 ### Control groups
 
-Groups 0–8; 9 is the copilot's (it keeps your selection there for a moment).
+Groups 0–8; 9 is the spotter's (it keeps your selection there for a moment).
 
 <!-- assists:groups:start -->
 
@@ -133,7 +133,7 @@ Groups 0–8; 9 is the copilot's (it keeps your selection there for a moment).
 | Auto grouping (`auto_group`) | New army units join a control group, and units of your own group are kept out of it. It waits while you have a worker selected (your build menu stays open) or more than one unit type (your Tab subgroup stays), and for a pause in your clicks. | `!group` | `on` |
 | Group production buildings (`auto_group_buildings`) | Finished production buildings (Barracks, Gateways, Hatcheries...) join a control group, at the same moments as the army. | before the game | `off` |
 | New army's group (`army_group`) | The group new army units join. One of `0-8`. | before the game | `2` |
-| Your own group (`exclude_group`) | Your own group: the copilot never changes it and keeps its units out of the army's group. One of `0-8`, `none`. | before the game | `1` |
+| Your own group (`exclude_group`) | Your own group: the spotter never changes it and keeps its units out of the army's group. One of `0-8`, `none`. | before the game | `1` |
 | Production buildings' group (`buildings_group`) | The group production buildings join, with production buildings grouping on. One of `0-8`. | before the game | `4` |
 
 <!-- assists:groups:end -->
@@ -142,7 +142,7 @@ How each feature behaves in detail: [docs/features.md](docs/features.md).
 
 ## Quick start
 
-You need Windows (developed and tested on Windows 10), StarCraft II (the free version is enough) and Git. The Mac version of StarCraft II has no bot API, so the copilot does not run on a Mac.
+You need Windows (developed and tested on Windows 10), StarCraft II (the free version is enough) and Git. The Mac version of StarCraft II has no bot API, so the spotter does not run on a Mac.
 
 1. Install StarCraft II with Battle.net, in its default folder. Start it once, wait for the main menu, and quit.
 2. Download Blizzard's [Melee map pack](https://blzdistsc2-a.akamaihd.net/MapPacks/Melee.zip) and unzip it so that `C:\Program Files (x86)\StarCraft II\Maps\Melee\Simple64.SC2Map` exists. The password is `iagreetotheeula`; entering it accepts Blizzard's [AI and Machine Learning License](https://blzdistsc2-a.akamaihd.net/AI_AND_MACHINE_LEARNING_LICENSE.html).
@@ -152,32 +152,32 @@ You need Windows (developed and tested on Windows 10), StarCraft II (the free ve
    powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
    ```
 
-4. Get the copilot and check the setup:
+4. Get the spotter and check the setup:
 
    ```powershell
    git clone https://github.com/kouxing2000/sc2_assist.git
    cd sc2_assist
    uv sync
    uv run copilot preflight        # the last line should be: result: READY
-   uv run copilot gui --shortcut   # puts "SC2 Copilot" on the desktop
+   uv run copilot gui --shortcut   # puts "SC2 Spotter" on the desktop
    ```
 
-5. Double-click **SC2 Copilot** on the desktop. The window opens in your Windows display language (Chinese on a Chinese Windows, English otherwise); switch with 中文 | English, right of the tabs. Pick your race, the computer and a map (**+ Add** adds an ally or another opponent), and press **START GAME**.
+5. Double-click **SC2 Spotter** on the desktop. The window opens in your Windows display language (Chinese on a Chinese Windows, English otherwise); switch with 中文 | English, right of the tabs. Pick your race, the computer and a map (**+ Add** adds an ally or another opponent), and press **START GAME**.
 
-![The start window in English: a 2v2, you and our teammate (the copilot plays it) against two computers](docs/media/start-window-en.png)
+![The start window in English: a 2v2, you and our teammate (the spotter plays it) against two computers](docs/media/start-window-en.png)
 
 For the Chinese voice, add "Chinese (Simplified)" with text-to-speech in Windows' language settings. Other install folders, voices, more maps and 2v2 maps: [docs/setup.md](docs/setup.md).
 
-Blizzard's official race emblems do not come with the copilot. To show them on the race buttons, click **Download the official emblems from Blizzard's site** under **RACE EMBLEMS** on the **Assists** tab (or run `uv run copilot images download`): they are downloaded from Blizzard's site to your computer, for your own use ([docs/usage.md](docs/usage.md#the-start-window)).
+Blizzard's official race emblems do not come with the spotter. To show them on the race buttons, click **Download the official emblems from Blizzard's site** under **RACE EMBLEMS** on the **Assists** tab (or run `uv run copilot images download`): they are downloaded from Blizzard's site to your computer, for your own use ([docs/usage.md](docs/usage.md#the-start-window)).
 
 ## In the game
 
-- **Mouse side buttons**: the front one (mouse5) turns the copilot on and off, the back one (mouse4) mutes it. Change them under `hotkeys:` in [`config/default.yaml`](config/default.yaml).
+- **Mouse side buttons**: the front one (mouse5) turns the spotter on and off, the back one (mouse4) mutes it. Change them under `hotkeys:` in [`config/default.yaml`](config/default.yaml).
 - **Chat commands**: type them in the game's chat box. Each switch's command is in the tables above (`!gas remind`, `!kite off`); these are the most used:
 
 | Command | What it does |
 | --- | --- |
-| `!on` / `!off` | the whole copilot on / off |
+| `!on` / `!off` | the spotter on / off |
 | `!status` | says which switches are off or only remind; every switch goes to the chat |
 | `!help` | every command, in the chat |
 | `!bug note` | marks this moment, with an optional note |
@@ -201,7 +201,7 @@ Every argument, what each game records and the exit codes: [docs/usage.md](docs/
 
 ## Reporting a problem
 
-1. When the copilot does something wrong, type `!bug` and a short note in the chat.
+1. When the spotter does something wrong, type `!bug` and a short note in the chat.
 2. After the game, click "Open run folder" in the start window (or open `runs\<time>\`), and attach `copilot.log` and `summary.json` to a [bug report](.github/ISSUE_TEMPLATE/bug_report.md).
 
 ## Development

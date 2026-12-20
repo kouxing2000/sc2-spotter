@@ -387,7 +387,7 @@ realtime:
         covers: [autotest, realtime]
 
 value:
-  about: "the copilot's value on its own jobs (Steven, 2026-11-25: \"我们的关键点是要测我们的 Copilot 呀\"): one seeded player vs Medium, 1v1 and 2v2, copilot on and off (--assist all=off), and the micro behaviors on and off; python -m scenarios.value FOLDER. Not in lean: nightly or on demand"
+  about: "the spotter's value on its own jobs (Steven, 2026-11-25: \"我们的关键点是要测我们的 Copilot 呀\"): one seeded player vs Medium, 1v1 and 2v2, the spotter on and off (--assist all=off), and the micro behaviors on and off; python -m scenarios.value FOLDER. Not in lean: nightly or on demand"
   strict: false
   streams:
     - - mt-kite:  # Terran in the arena, about 105 s (kite alone about 85 s)

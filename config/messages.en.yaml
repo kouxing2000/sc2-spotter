@@ -1,11 +1,11 @@
 # Voice lines (docs/design.md section 8) in English (game.language en): the same keys and
 # {placeholders} as messages.zh.yaml (tests/test_languages.py); the code fills them in.
-copilot_on: "Copilot on"
-copilot_off: "Copilot off"
+copilot_on: "Spotter on"
+copilot_off: "Spotter off"
 voice_on: "Voice on"
 behavior_on: "{name} on"
 behavior_off: "{name} off"
-status: "Copilot {state}: {behaviors}"
+status: "Spotter {state}: {behaviors}"
 unknown_command: "Command not understood"
 "on": "on"     # quoted: bare on/off are booleans in YAML 1.1
 "off": "off"
@@ -187,7 +187,7 @@ reminders:
   # !restart (deviation 347): said, then the game starts again on the same StarCraft II
   restart: "Restarting"
   restart_not_here: "This game can't be restarted"
-  menu_restart: "The copilot can't follow the menu's Restart; next time type restart in the chat"
+  menu_restart: "The spotter can't follow the menu's Restart; next time type restart in the chat"
   # the Computer's reinforcements (copilot/reinforce.py, deviation 264)
   reinforce_ask: "Fight won! Give the Computer reinforcements for one more round? Type !reinforce"
   reinforce_sent: "The Computer got {value} worth of army, {percent} percent of yours, at {where}"

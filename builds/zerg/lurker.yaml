@@ -13,7 +13,7 @@
 # right after the hydras, five lurkers).
 # What to practise (ours): burrow before their army is in range, never in range of their
 # detection (an observer, a scan, an oracle's revelation, a cannon, a turret, a spore); two burrow
-# while two walk on (leapfrog); a lurker or two burrowed behind their mineral line. The copilot's
+# while two walk on (leapfrog); a lurker or two burrowed behind their mineral line. The spotter's
 # auto_deploy burrows a lurker that stops near enemies (Z42); `!lurker off` to burrow them yourself.
 # Left out: IMBALISK's spores and the 13 queens (auto_queens keeps a queen per hatchery and the
 # creep queens), the overseer (the changeling scout below); six hydras, not eight, and four

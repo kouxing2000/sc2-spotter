@@ -7,7 +7,7 @@
 # counts: 第二个); name and description are given in both languages: { zh: ..., en: ... }.
 # A step is done when you have as many of the item as the steps up to it ask for (on top of what
 # the game starts with), counting ones on the way. Upgrades: done once research starts.
-# While auto_supply is on auto, the copilot builds the depots: depot steps are skipped.
+# While auto_supply is on auto, the spotter builds the depots: depot steps are skipped.
 name:
   zh: "人族 2-1-1 标准开局（示例）"
   en: "Terran 2-1-1 standard opener (example)"

@@ -7,7 +7,7 @@
 # counts: 第二个); name and description are given in both languages: { zh: ..., en: ... }.
 # A step is done when you have as many of the item as the steps up to it ask for (on top of what
 # the game starts with), counting ones on the way (a drone walking to build, an egg). Upgrades:
-# done once research starts. While auto_supply is on auto the copilot makes the overlords: the
+# done once research starts. While auto_supply is on auto the spotter makes the overlords: the
 # overlord steps are skipped. A drone that becomes a building takes 1 supply off, so "16 hatch,
 # 18 gas, 17 pool" reads as usual.
 name:

@@ -16,11 +16,11 @@ def test_status_line_micro_part() -> None:
     switches = {"effect_dodge": True, "baneling_split": True, "low_hp_retreat": False}
     line = status_line(True, switches, {"baneling_split", "low_hp_retreat"}, 2)
     words = line.split()
-    assert line.startswith("Copilot ON | ") and line.endswith(" | leased 2") and line.isascii()
+    assert line.startswith("Spotter ON | ") and line.endswith(" | leased 2") and line.isascii()
     assert {"split:on", "retreat:off", "dodge:--"} <= set(words)
     assert sum(w.endswith(":--") for w in words) == len(BEHAVIOR_IDS) - 2
     off = status_line(False, {"baneling_split": False}, {"baneling_split"}, 0)
-    assert off.startswith("Copilot OFF | ") and "split:off" in off.split()
+    assert off.startswith("Spotter OFF | ") and "split:off" in off.split()
 
 
 def test_status_line_macro_modes_and_flags() -> None:
@@ -60,6 +60,6 @@ def test_draw_marks_every_leased_unit() -> None:
     assert all(args[0] == "AI-split" and args[2] == split.color for args, _ in labels)
     assert all(args[1].z == 12.0 for args, _ in labels)  # label above the unit
     texts = [args[0] for args, _ in screen]
-    status = [t for t in texts if t.startswith("Copilot")]  # the coach's lines come after it
+    status = [t for t in texts if t.startswith("Spotter")]  # the coach's lines come after it
     assert status[-1].endswith("| leased 4") and all(t.isascii() for t in texts)
     assert "SCOUT: not seen yet" in texts  # the scout's line (deviation 186)

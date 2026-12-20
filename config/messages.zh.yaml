@@ -1,10 +1,10 @@
 # Voice lines (docs/design.md section 8). Mandarin; {name} and {state} are filled in by the code.
-copilot_on: 副驾开启
-copilot_off: 副驾关闭
+copilot_on: 陪练开启
+copilot_off: 陪练关闭
 voice_on: 语音开启
 behavior_on: "{name}开"
 behavior_off: "{name}关"
-status: "副驾{state}：{behaviors}"
+status: "陪练{state}：{behaviors}"
 unknown_command: 命令没听懂
 "on": 开     # quoted: bare on/off are booleans in YAML 1.1
 "off": 关
@@ -189,7 +189,7 @@ reminders:
   # Restart cut the copilot off (it cannot follow it), said as SC2 closes
   restart: 重新开始
   restart_not_here: 这局不能重开
-  menu_restart: 菜单里的重新开始副驾跟不上，下次在聊天里打 restart
+  menu_restart: 菜单里的重新开始陪练跟不上，下次在聊天里打 restart
   # the Computer's reinforcements (copilot/reinforce.py; Steven 2026-12-14: "给对手加一点兵，
   # 让他们能跟我们再来作战一次"; deviation 264)
   reinforce_ask: 打赢了！要给电脑补兵再打一波吗？敲 !reinforce

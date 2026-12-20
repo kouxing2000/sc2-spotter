@@ -23,7 +23,7 @@ At most max_tries orders a step (one the game refused: once more), RETRY_S apart
 lease and the
 CommandLedger (rule 4): a unit the human ordered within min_human_quiet_ms is left alone (the
 lease manager), and the human takes a lease back as usual. The coach says "帮你造了先知" once the
-step is done after its order (Coach.helpers), and "Copilot made: Oracle" on screen.
+step is done after its order (Coach.helpers), and "Spotter made: Oracle" on screen.
 remind: nothing of its own; the coach's build lines are the reminders.
 
 Its own half-built buildings (Steven, 2026-12-15, asked whether a half-built barracks whose SCV
