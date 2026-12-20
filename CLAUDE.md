@@ -37,4 +37,4 @@ The checks in CONTRIBUTING.md, all passing: `ruff check .`, `ruff format --check
 
 - A change users can see gets a line in [CHANGELOG.md](CHANGELOG.md), in the top (unreleased) version's section.
 - The commit message and the pull request say what changed and why, which checks ran (with their numbers) and which game tests.
-- The history before v0.1.0 (a development log and the original specification, in Chinese) is in git: `git show dev-history:docs/progress.md`, `git show dev-history:docs/design.md`. Code comments that cite "deviation N" refer to that log.
+- The history before v0.1.0 (a development log and the original specification, in Chinese) is in git: `git show dev-history:docs/progress.md`, `git show dev-history:docs/design.md`. Commit messages from before v0.1.0 that cite "deviation N" refer to that log.
