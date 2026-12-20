@@ -11,7 +11,7 @@ two very easy Zergs, the teammate Terran (a defender), not in real time. Debug u
 
   SETUP_S     the teammate gets TANKS siege tanks and MARINES marines at its front (they
               take their spots there and siege)
-  JOIN_S      the player's army: STEVEN_MARINES marines near the enemy start nearest the map
+  JOIN_S      the player's army: PLAYER_MARINES marines near the enemy start nearest the map
               center (out, at an enemy base, winning): the teammate joins
   JOIN_END_S  the player's army killed: the join ends, its tanks come home
   PUSH_S      the teammate gets PUSH_TANKS tanks and PUSH_THORS thors: about 190 supply
@@ -51,8 +51,8 @@ SETUP_S = 2.0
 TANKS = 8
 MARINES = 14
 JOIN_S = 16.0
-STEVEN_MARINES = 12
-STEVEN_OFF = 11.0  # the player's army this far from the enemy start, toward the map center
+PLAYER_MARINES = 12
+PLAYER_OFF = 11.0  # the player's army this far from the enemy start, toward the map center
 JOIN_END_S = 46.0
 BACK_S = 22.0  # after the join ends: the tanks home by then
 PUSH_S = 70.0
@@ -81,12 +81,12 @@ class Attack:
 
     def __init__(self) -> None:
         self.done: set[str] = set()
-        self.steven: list[int] = []
+        self.player_army: list[int] = []
         self.samples: list[dict[str, Any]] = []
         self.next_sample = SETUP_S
         self.note: str | None = None
         self.target: tuple[float, float] | None = None
-        self.before_steven: set[int] | None = None  # our units before the player's army came
+        self.before_player: set[int] | None = None  # our units before the player's army came
 
     async def on_start(self, bot: CopilotBot) -> None:
         return None
@@ -102,7 +102,7 @@ class Attack:
         if "join_end" not in self.done and t >= JOIN_END_S:
             self.done.add("join_end")
             mine = {u.tag for u in bot.units}
-            await bot.client.debug_kill_unit([tag for tag in self.steven if tag in mine])
+            await bot.client.debug_kill_unit([tag for tag in self.player_army if tag in mine])
         if "push" not in self.done and t >= PUSH_S:
             self.done.add("push")
             await self._push(bot)
@@ -141,9 +141,9 @@ class Attack:
         center = bot.game_info.map_center
         start = min(starts, key=lambda p: p.distance_to(center))
         self.target = (float(start.x), float(start.y))
-        spot = start.towards(center, STEVEN_OFF)
-        self.before_steven = {u.tag for u in bot.units}
-        await bot.client.debug_create_unit([(UnitTypeId.MARINE, STEVEN_MARINES, spot, 1)])
+        spot = start.towards(center, PLAYER_OFF)
+        self.before_player = {u.tag for u in bot.units}
+        await bot.client.debug_create_unit([(UnitTypeId.MARINE, PLAYER_MARINES, spot, 1)])
 
     async def _push(self, bot: CopilotBot) -> None:
         front = self._front(bot)
@@ -158,8 +158,8 @@ class Attack:
         )
 
     def _sample(self, bot: CopilotBot) -> None:
-        if not self.steven and self.before_steven is not None:
-            self.steven = [u.tag for u in bot.units if u.tag not in self.before_steven]
+        if not self.player_army and self.before_player is not None:
+            self.player_army = [u.tag for u in bot.units if u.tag not in self.before_player]
         mate = bot.teammate
         halls = [
             (float(u.position.x), float(u.position.y))

@@ -46,12 +46,12 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "building_lost": (
         "scenarios.building_lost",
         "a key building lost (any race, --race): said once, again per repeat_s, quiet once a new "
-        "one is on its way; a supply building or one of two lost: nothing (deviation 304)",
+        "one is on its way; a supply building or one of two lost: nothing",
     ),
     "map_bases": (
         "scenarios.map_bases",
         "the bases the map gives us (any race, --race): Simple64, no third or fourth base said "
-        "or made, the map's line once; Simple96, the third said and made (deviation 313)",
+        "or made, the map's line once; Simple96, the third said and made",
     ),
     "auto_step": (
         "scenarios.auto_step",
@@ -65,8 +65,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "build_pause": (
         "scenarios.build_pause",
         "plays Protoss, fast: carrierturtle stuck at its stargate, twilight and blink instead; "
-        "the build's prompts pause, said once with !build of a blink build, which resumes them "
-        "(deviation 366)",
+        "the build's prompts pause, said once with !build of a blink build, which resumes them",
     ),
     "spend_expand": (
         "scenarios.spend_expand",
@@ -92,7 +91,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "air_dodge": (
         "scenarios.air_dodge",
         "a battlecruiser and a viking under biles and a storm, effect_dodge on and off; a BC "
-        "mid-jump and mid-Yamato under a bile is left alone (deviation 296)",
+        "mid-jump and mid-Yamato under a bile is left alone",
     ),
     "lowhp": (
         "scenarios.lowhp",
@@ -130,7 +129,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     ),
     "sandbox": (
         "scenarios.sandbox",
-        "realtime, you play: an army from the start and enemy waves every 40 s (G2 check)",
+        "realtime, you play: an army from the start and enemy waves every 40 s (kill switch check)",
     ),
     "cocontrol": (
         "scenarios.cocontrol",
@@ -139,7 +138,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     ),
     "expand": (
         "scenarios.expand",
-        "a new base gets the main's surplus workers (idle_worker balancing; Steven: 27/16)",
+        "a new base gets the main's surplus workers (idle_worker balancing; a main seen at 27/16)",
     ),
     "kite": (
         "scenarios.kite",
@@ -166,11 +165,12 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "air_micro": (
         "scenarios.air_micro",
         "flyers: phoenixes/vikings kite on and off, a hurt BC retreats firing, a hurt viking "
-        "pulls back, idle vikings join (deviations 240-242); --matchup phoenix_muta,...",
+        "pulls back, idle vikings join; --matchup phoenix_muta,...",
     ),
     "opening_supply": (
         "scenarios.opening_supply",
-        "each race: the opening's supply building gets its minerals first (P10); --compare",
+        "each race: the opening's supply building gets its minerals first (save_supply_left); "
+        "--compare",
     ),
     "march": (
         "scenarios.march",
@@ -198,7 +198,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "selected_worker": (
         "scenarios.selected_worker",
         "a probe you have selected is yours: it places your pylon and stays idle, untouched, "
-        "while another is sent to mine; let go, it is sent too (deviation 348)",
+        "while another is sent to mine; let go, it is sent too",
     ),
     "kite_amove": (
         "scenarios.kite_amove",
@@ -231,7 +231,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "perf_late": (
         "scenarios.perf_late",
         "where on_step's time goes in a late game (Terran, debug): per part mean/p95 a step, "
-        "the commands' digest; --matchup profile: cProfile (deviation 280)",
+        "the commands' digest; --matchup profile: cProfile",
     ),
     "mineout": (
         "scenarios.mineout",
@@ -249,12 +249,12 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.reinforce",
         "the Computer's reinforcements: a won fight, the ask, !reinforce at its main, the summary; "
         "--matchup team: a 2v2, your side's army, a part for each enemy at its own main, none "
-        "for an enemy with nothing left (deviation 368)",
+        "for an enemy with nothing left",
     ),
     "restart": (
         "scenarios.restart",
         "!restart typed twice (API, then the fallback), a third game: folders, replays, the "
-        "spotter running after each, restart times (--matchup 1v2|1v3|2v3; deviation 347)",
+        "spotter running after each, restart times (--matchup 1v2|1v3|2v3)",
     ),
     #
     # ---- Protoss scenarios ----
@@ -354,29 +354,29 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "safe_placement": (
         "scenarios.safe_placement",
         "plays Terran, fast: a held enemy roach covers the usual depot spots; macro.placement.safe "
-        "on builds out of its range, off rebuilds in range and auto_cancel cancels (deviation 295)",
+        "on builds out of its range, off rebuilds in range and auto_cancel cancels",
     ),
     "teammate_attack": (
         "scenarios.teammate_attack",
-        "the Terran teammate joins Steven's attack with its tanks (but the home ones), comes "
-        "home after, and pushes on its own near max supply (deviation 351)",
+        "the Terran teammate joins your attack with its tanks (but the home ones), comes "
+        "home after, and pushes on its own near max supply",
     ),
     "pinned_starts": (
         "scenarios.pinned_starts",
         "every team lineup on start locations pinned at launch, one short game each, --matchup "
         "alone (1v2, 1v3), teams (2v2, 2v3, 2v4) or 3v3: everyone on their pin, our side "
-        "together, the enemies across (deviation 359)",
+        "together, the enemies across",
     ),
     "teammate_dry": (
         "scenarios.teammate_dry",
         "2v4: the teammate's main mined out, idle SCVs made there: none walks across the map, "
-        "they mine at its natural (deviation 350, spike S10aa)",
+        "they mine at its natural",
     ),
     "abandoned_depot": (
         "scenarios.abandoned_depot",
         "plays Terran, fast: a depot's SCV killed mid-build; finish_abandoned off it sits, on an "
-        "SCV finishes it; near an enemy it is left and a new depot goes elsewhere (deviation 299); "
-        "auto_step's barracks the same, one the human placed is left alone (deviation 303)",
+        "SCV finishes it; near an enemy it is left and a new depot goes elsewhere; "
+        "auto_step's barracks the same, one the human placed is left alone",
     ),
     "zerg_home": (
         "scenarios.zerg_home",
@@ -408,7 +408,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "air_moving": (
         "scenarios.air_moving",
         "fast: which flying units fire on a MOVE (round a target, and backing off), with the "
-        "game data's weapons (rule 3; deviation 240)",
+        "game data's weapons (rule 3)",
     ),
     "cancel_refunds": (
         "scenarios.cancel_refunds",
@@ -438,7 +438,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "terran_repair": (
         "scenarios.terran_repair",
         "auto_repair on a Battlecruiser: one SCV's rate, SCVs by the health missing, none while "
-        "it jumps and soon after it lands (deviations 250-252)",
+        "it jumps and soon after it lands",
     ),
     "terran_siege": (
         "scenarios.terran_siege",

@@ -91,7 +91,7 @@ class ScoutRunScenario:
         self.leaving_at: float | None = None
         self.taken_at: float | None = None
         self.free_at: float | None = None
-        self.his_order = False  # the human's move still stands a second after it
+        self.human_order = False  # the human's move still stands a second after it
         self.checks: dict[str, bool] = {}
         self.notes: list[str] = []
         self.timeline: list[dict[str, Any]] = []
@@ -416,10 +416,10 @@ class ScoutRunScenario:
         lease = bot.copilot.manager.leases.get(self.reaper) if self.reaper is not None else None
         reaper = self.own(bot, self.reaper)
         # the human's move still stands (burnysc2 reads MOVE_MOVE as the general MOVE: is_moving)
-        self.his_order = reaper is not None and reaper.is_moving
+        self.human_order = reaper is not None and reaper.is_moving
         if self.reaper not in scout.runs and (lease is None or lease.behavior != "scout_run"):
             self.free_at = round(bot.time, 1)
-        self.note(bot, "free" if self.free_at else "still ours", his_order=self.his_order)
+        self.note(bot, "free" if self.free_at else "still ours", human_order=self.human_order)
         self.go(bot, "done")
 
     # ------------------------------------------------------------ the results
@@ -458,7 +458,7 @@ class ScoutRunScenario:
             "leaving": "scout_run_leaving" in rules,
             "taken_back": self.free_at is not None
             and counts.get("taken_back", 0) >= 1
-            and self.his_order,  # the human's move a second later: nothing of ours replaced it
+            and self.human_order,  # the human's move a second later: nothing of ours replaced it
         }
         return {
             "scenario": "scout_run",
@@ -476,7 +476,7 @@ class ScoutRunScenario:
             "leaving_at": self.leaving_at,
             "taken_at": self.taken_at,
             "free_at": self.free_at,
-            "his_order": self.his_order,
+            "human_order": self.human_order,
             "spawned": self.spawned,
             "scv_saw": self.scv_saw,
             "their_natural": _point(self.their_natural),

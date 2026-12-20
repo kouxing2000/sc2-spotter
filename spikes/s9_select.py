@@ -260,7 +260,7 @@ class S9Select(SpikeBot):
             Probe("hidden:recall10", lambda: [ui_group(GROUP.Recall, 10)]),
             # the sequence: the player's selection 3 marines
             Probe(
-                "his:3marines",
+                "player:3marines",
                 lambda: [raw(AbilityId.STOP, self.t("M1", "M2", "M3"))],
                 want_selected=lambda: {"M1", "M2", "M3"},
             ),
@@ -271,7 +271,7 @@ class S9Select(SpikeBot):
                 want_group4=1,
             ),
             # the player's selection a building
-            Probe("his:building", lambda: self.select(["G"]), want_selected=lambda: {"G"}),
+            Probe("player:building", lambda: self.select(["G"]), want_selected=lambda: {"G"}),
             Probe(
                 "seq:building",
                 lambda: self.wrap([*self.select(["S"]), ui_group(GROUP.Append, 4)]),
@@ -279,7 +279,7 @@ class S9Select(SpikeBot):
                 want_group4=2,
             ),
             # several at once (F, S again: no doubles)
-            Probe("his:army", lambda: [ui_army()]),
+            Probe("player:army", lambda: [ui_army()]),
             Probe(
                 "seq:several",
                 lambda: self.wrap(  # one type a command: a raw selection keeps one type (r3)
@@ -294,7 +294,7 @@ class S9Select(SpikeBot):
             ),
             # a "ledger" batch: moves and a train, wrapped
             Probe(
-                "his:2marines",
+                "player:2marines",
                 lambda: [raw(AbilityId.STOP, self.t("M4", "M5"))],
                 want_selected=lambda: {"M4", "M5"},
             ),
@@ -319,7 +319,7 @@ class S9Select(SpikeBot):
         ]:
             out += [
                 Probe(
-                    f"his:{victim}",
+                    f"player:{victim}",
                     lambda v=victim: [raw(AbilityId.STOP, self.t(v))],  # type: ignore[misc]
                     want_selected=lambda v=victim: {v},  # type: ignore[misc]
                 ),
@@ -385,7 +385,7 @@ class S9Select(SpikeBot):
                 want_group4=6,
             ),
             # the camera away from group 9's units, then the ledger wrap three steps running
-            Probe("r2:his_M2M3", lambda: ts("M2", "M3"), want_selected=lambda: {"M2", "M3"}),
+            Probe("r2:player_M2M3", lambda: ts("M2", "M3"), want_selected=lambda: {"M2", "M3"}),
             Probe("r2:camera_away", lambda: [camera(far)]),
         ]
         for i in range(3):

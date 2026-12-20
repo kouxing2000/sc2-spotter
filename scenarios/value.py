@@ -99,7 +99,7 @@ class Metric:
 MACRO = (
     Metric("supply_blocked_s", "supply blocked (s)", "lower", 2.0),
     Metric("worker_idle_production_s", "worker production idle (s, auto_worker)", "lower", 2.0),
-    Metric("worker_held_s", "... held for the build's step (s, Z39)", "", 0.0),
+    Metric("worker_held_s", "... held for the build's step (s, build_yield_s)", "", 0.0),
     Metric("army_idle_production_s", "army production idle (s, the player's)", "lower", 2.0),
     Metric("player_idle_banked_s", "... of it with 500 banked (s)", "lower", 2.0),
     Metric("idle_worker_s", "idle workers (worker-s)", "lower", 2.0),

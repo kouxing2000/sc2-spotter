@@ -218,7 +218,7 @@ class BuildingGroupScenario:
                 self.phase, self.since, self.acted = "act", t, 0
 
     async def _setup(self, bot: CopilotBot, t: float) -> None:
-        """His group 1 (2 army units) and group 9 (3 more), once the army is there."""
+        """The player's group 1 (2 army units) and group 9 (3 more), once the army is there."""
         human = self.human
         assert human is not None
         if not self.army:

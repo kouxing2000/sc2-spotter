@@ -7,7 +7,7 @@ nothing else acts):
    0 s   12/15 supply, the example build    build_next (depot, with B S), supply_soon,
                                              worker_idle (idle CC, 12 of 16 SCVs)
    5 s   2 marines: 14/15                   the depot step is due -> build_behind after 15 s
-  24 s   1 marine: 15/15                    supply_blocked (supply_soon was 24 s earlier: G3)
+  24 s   1 marine: 15/15                    supply_blocked (supply_soon was 24 s earlier)
   28 s   a finished depot + 5000 each       the depot step is done; build_next (barracks, B B)
   32 s   a finished barracks                the barracks step is done; bank_minerals (at 33 s,
                                              while the barracks is new), idle_production (it is
@@ -22,7 +22,7 @@ nothing else acts):
 The voice is the real queue (copilot/coach/voice.py) with a fake process that "speaks" for a
 while in game seconds, so priorities, the gap and the queue run as in a game. Checks: the game
 data the coach reads at the start (creation and research abilities, costs), every rule spoken
-at least once, the block warned at least 5 s ahead (G3), the steps done, the hotkeys said;
+at least once, the block warned at least 5 s ahead, the steps done, the hotkeys said;
 the game chat (voice.chat): each line spoken of voice.chat_rules' rules in it once (by default
 the build's steps and the plan's calls, kept short: build_behind here), each build step said
 once (coach.chat_next), nothing else (worker_idle, supply_soon... voice only), and SC2 shows

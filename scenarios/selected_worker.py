@@ -265,7 +265,7 @@ class SelectedWorkerScenario:
             self.note(bot, "P1 mining", by=self.p1_by)
             await self.end(bot)
         elif bot.time - self.deselected_at > FREE_S + 2.0:
-            self.notes.append("P1 not sent after he let it go")
+            self.notes.append("P1 not sent after the player let it go")
             await self.end(bot)
 
     def _find_p2(self, bot: CopilotBot) -> None:

@@ -1,7 +1,7 @@
 """sandbox: a realtime game the human plays, with an army from the start and enemy waves.
 
-For the manual G2 check without playing whole games from the start (SC2's API cannot load
-saved games, so the army comes from debug commands).
+For the manual check of the kill switch (docs/manual-testing.md) without playing whole games
+from the start (SC2's API cannot load saved games, so the army comes from debug commands).
 
 At the start: ARMY appears in front of the main base (marines, marauders, tanks, a medivac, and
 spare SCVs to take along with the tanks), plus 5000 minerals and gas (debug). From FIRST_WAVE_S
