@@ -81,8 +81,9 @@ labels:
 # timeout, 30 s), next to auto_supply, auto_worker, auto_gas and idle_worker's balancing. With 2,
 # two SCVs repairing medivacs took both slots and a depot builder stood idle 7 s, waiting
 # for idle_worker (a value run, v-t-1v1-on-s2 8:21; 20 idle worker-s a 10 minutes with the
-# copilot on, 0 off). 4 then, as Protoss's; now 6: one target may get up to four repairers (macro.auto_repair.repairers_max; repairers_total 4 for
-# all targets), and two slots stay for a depot, an SCV, gas.
+# copilot on, 0 off). 4 then, as Protoss's; now 6: one target may get up to four repairers
+# (macro.auto_repair.repairers_max; repairers_total 4 for all targets), and two slots stay for a
+# depot, an SCV, gas.
 # The coach's upgrade_next: each chain's levels in
 # order and the units it makes stronger; the first chains first. A chain is said when its units
 # are coach.upgrade_next.min_share of the build's army; what each level needs (a twilight council,

@@ -15,10 +15,10 @@ suggest: { LARVA: [ZERGLING, ROACH, HYDRALISK, MUTALISK] }
 # auto_inject.late_s); the line is energy.QUEEN in zerg.zh.yaml
 casters: { QUEEN: 25 }
 
-# Said with "next": the coach says the hotkeys too. SC2 Standard layout. All unverified: check each in
-# the game before relying on it. Structures: the drone first (B = basic, V = advanced); units
-# from larva: S (select larva, with a hatchery selected) then the unit; morphs and research: the
-# unit or building first.
+# Said with "next": the coach says the hotkeys too. SC2 Standard layout. All unverified: check
+# each in the game before relying on it. Structures: the drone first (B = basic, V = advanced);
+# units from larva: S (select larva, with a hatchery selected) then the unit; morphs and
+# research: the unit or building first.
 hotkeys:
   HATCHERY: B H
   EXTRACTOR: B E

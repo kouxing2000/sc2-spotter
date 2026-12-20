@@ -4,9 +4,10 @@
 # override file can change them under `races: { protoss: ... }`.
 
 # `copilot play` without --build: opponent race -> build key (builds/protoss/; random: fallback).
-# 2v2: its own, first (on a small 2v2 map, better not to take a new base). onebase never expands; in the Protoss 2v2 simtests (Medium vs zerg + protoss, copilot
-# on, seeds 1-2) it killed 7250 / 8575 and lost 750 / 1350, against 5625 / 6175 and 1225 / 2625
-# for 3gatestalker and 575 / 2275 and ~4000 for chargearchon (the vs-zerg default it replaced).
+# 2v2: its own, first (on a small 2v2 map, better not to take a new base). onebase never
+# expands; in the Protoss 2v2 simtests (Medium vs zerg + protoss, copilot on, seeds 1-2) it
+# killed 7250 / 8575 and lost 750 / 1350, against 5625 / 6175 and 1225 / 2625 for 3gatestalker
+# and 575 / 2275 and ~4000 for chargearchon (the vs-zerg default it replaced).
 default_builds:
   { zerg: chargearchon, terran: blinkcolossus, protoss: sentryblink, random: robo, 2v2: onebase,
     1v2: masscarrier, 1v3: masscarrier,  # you alone: the late-game carriers
@@ -272,12 +273,14 @@ auto_prismatic:
 warpgate_cooldowns: { ZEALOT: 20.0, ADEPT: 20.0, STALKER: 23.0, SENTRY: 23.0, HIGHTEMPLAR: 32.0, DARKTEMPLAR: 32.0 }
 
 # The opening pylon gets its minerals first once supply left is this low: the second probe waits
-# for the pylon: a supply block is avoided as much as possible (copilot/races/protoss_supply.py). 0: off (the shared rule: the pylon when it can be paid).
+# for the pylon: a supply block is avoided as much as possible (copilot/races/protoss_supply.py).
+# 0: off (the shared rule: the pylon when it can be paid).
 pylon_save_supply_left: 2
 
 # Where auto_supply's pylons go: spread out, not packed together, each with room for gateways in
-# its field (copilot/races/protoss_placement.py). Only the copilot's pylons; yours stay where you put them. enabled: false gives the
-# shared placement (each pylon next to the last, as Terran's depots).
+# its field (copilot/races/protoss_placement.py). Only the copilot's pylons; yours stay where you
+# put them. enabled: false gives the shared placement (each pylon next to the last, as Terran's
+# depots).
 pylon_placement:
   enabled: true
   min_spacing: 6.0           # center to center, from every other pylon (yours too)
@@ -306,9 +309,10 @@ unpowered_alert:
   cooldown_s: 20.0           # again while they stay unpowered; at once when more lose power
   priority: 70
 
-# copilot autotest: leases each Protoss behavior must take in a game. The supply block uses the shared limit (8 s): with the opening pylon
-# paid first (pylon_save_supply_left) the opening block is about 4.6 s (protoss_build); it was
-# 15.1-15.5 s before, when the chrono'd probes took the minerals first.
+# copilot autotest: leases each Protoss behavior must take in a game. The supply block uses the
+# shared limit (8 s): with the opening pylon paid first (pylon_save_supply_left) the opening
+# block is about 4.6 s (protoss_build); it was 15.1-15.5 s without it, when the chrono'd probes
+# took the minerals first.
 # 3 minutes: everything a game with nobody playing does happens by about 40 s (16 probes by
 # 2 min); after that it only mines, and there is nothing more to test.
 # The load is tested by `copilot scenario protoss_build`. The shared 4-minute worker checkpoint
