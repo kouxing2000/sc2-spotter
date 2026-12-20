@@ -24,7 +24,7 @@ unit_names:
   HATCHERY: 孵化场
   SPAWNINGPOOL: 血池
   CREEPTUMOR: 军毯肿瘤
-  # the scout names these too (2026-11-27: LURKERDENMP had no words)
+  # the scout names these too
   LURKERDENMP: 潜伏者巢穴
   GREATERSPIRE: 巨型飞龙塔
   NYDUSNETWORK: 坑道网络
@@ -41,7 +41,7 @@ names:
   auto_worker: 自动造农民
   auto_inject: 自动注卵
   auto_queens: 自动补女王
-  auto_creep: 自动铺军毯     # Steven's word for creep
+  auto_creep: 自动铺军毯     # the players' word for creep (军毯)
   auto_transfuse: 自动输血
   auto_bile: 自动腐蚀胆汁
 reminders:
@@ -50,7 +50,7 @@ reminders:
   supply_blocked: 卡人口！补领主
   idle_production: "幼虫攒满了：造{unit}"   # larva piling up (zerg_coach.py)
   queens_short: 补女王                       # auto_queens on remind (zerg_queens.py)
-  # larva runs short with money banked (zerg_coach.py, larva_short; Steven 2026-11-24)
+  # larva runs short with money banked (zerg_coach.py, larva_short)
   larva_short_expand: 幼虫不够了，去分矿补个孵化场
   larva_short_home: 幼虫不够了，家里补个孵化场
   creep_ready: 可以铺军毯                    # auto_creep on remind (zerg_creep.py)
@@ -60,7 +60,7 @@ reminders:
   deploy_now: 潜伏者钻地，爬虫扎下           # on remind: one of them stopped
   undeploy_now: 先出土、拔起爬虫再走         # on remind: your order sends a burrowed or rooted one far
   no_creep: 这里没菌毯，爬虫扎不下            # a notice: a crawler stopped off creep (it roots once creep comes)
-# upgrade levels: what upgrade_next says (the coach, 2026-11-27)
+# upgrade levels: what upgrade_next says (the coach)
 upgrade_names:
   ZERGMELEEWEAPONSLEVEL1: 近战攻击一级
   ZERGMELEEWEAPONSLEVEL2: 近战攻击二级
@@ -77,7 +77,7 @@ upgrade_names:
   ZERGFLYERARMORSLEVEL1: 飞行甲壳一级
   ZERGFLYERARMORSLEVEL2: 飞行甲壳二级
   ZERGFLYERARMORSLEVEL3: 飞行甲壳三级
-  # key research (upgrade_next, 2026-11-27): the builds' words
+  # key research (upgrade_next): the builds' words
   ZERGLINGMOVEMENTSPEED: 跳虫速度
   GLIALRECONSTITUTION: 蟑螂速度
   CENTRIFICALHOOKS: 毒爆速度
@@ -87,5 +87,5 @@ upgrade_names:
   ZERGLINGATTACKSPEED: 跳虫攻速
   ANABOLICSYNTHESIS: 雷兽速度
   CHITINOUSPLATING: 雷兽护甲
-  # other research the builds name (2026-12-04: a plan says these names, not the step's say)
+  # other research the builds name (a plan says these names, not the step's say)
   OVERLORDSPEED: 领主速度

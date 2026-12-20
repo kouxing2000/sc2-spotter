@@ -1,4 +1,4 @@
-# The game's refusals of the copilot's commands that are expected (test audit, 2026-11-25):
+# The game's refusals of the copilot's commands that are expected:
 # the scenarios' checks, simtest's `refused` detector and `copilot suite` fail on any other.
 # Each: behavior, result (SC2's ActionResult name), why; `only`: just in these runs (the run
 # folder's name starts with one of them, e.g. scenario-gas_plan-zerg).
@@ -8,10 +8,10 @@ allowed:
     why: blink on cooldown; the spotter does not read ability cooldowns (it tries, the game says no)
   - behavior: auto_creep
     result: CantFindPlacementLocation
-    why: the tumor's spot was taken or lost creep by the time the queen got there (Zerg session)
+    why: the tumor's spot was taken or lost creep by the time the queen got there
   - behavior: auto_creep
     result: CantBuildOnDenseTerrain
-    why: a tumor spot on dense doodads; the creep planner's grid does not see them (Zerg session)
+    why: a tumor spot on dense doodads; the creep planner's grid does not see them
   - behavior: auto_supply
     result: CantFindPlacementLocation
     why: the supply spot was blocked meanwhile (a unit walked onto it); the next spot is used
@@ -32,5 +32,5 @@ allowed:
     result: Error
     why: >-
       putting a worker's "return cargo" back after it stepped away (the townhall as the target);
-      the SCVs still carried their minerals (scenario banelings_workers, 2026-11-26), so the
+      the SCVs still carried their minerals (scenario banelings_workers), so the
       targeted return may be what SC2 refuses, for effect_dodge and auto_repair too

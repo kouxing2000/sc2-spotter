@@ -34,13 +34,13 @@ unit_names:
   BARRACKS: 兵营
   FACTORY: 工厂
   STARPORT: 星港
-  # the scout names these too (2026-11-27: LURKERDENMP had no words)
+  # the scout names these too
   SCV: 工程车
   AUTOTURRET: 自动机枪塔
   MISSILETURRET: 导弹塔
   SENSORTOWER: 感应塔
   PLANETARYFORTRESS: 行星要塞
-# upgrade levels: what upgrade_next says (the coach, 2026-11-27)
+# upgrade levels: what upgrade_next says (the coach)
 upgrade_names:
   TERRANINFANTRYWEAPONSLEVEL1: 步兵攻击一级
   TERRANINFANTRYWEAPONSLEVEL2: 步兵攻击二级
@@ -57,7 +57,7 @@ upgrade_names:
   TERRANSHIPWEAPONSLEVEL1: 飞船攻击一级
   TERRANSHIPWEAPONSLEVEL2: 飞船攻击二级
   TERRANSHIPWEAPONSLEVEL3: 飞船攻击三级
-  # key research (upgrade_next, 2026-11-27): the builds' words
+  # key research (upgrade_next): the builds' words
   STIMPACK: 兴奋剂
   SHIELDWALL: 战斗盾
   PUNISHERGRENADES: 震撼弹
@@ -65,7 +65,7 @@ upgrade_names:
   DRILLCLAWS: 寡妇雷钻地
   BANSHEECLOAK: 女妖隐形
   BANSHEESPEED: 女妖加速
-  # other research the builds name (a plan's "等大和炮"; 2026-12-04: the plan says these
-  # names, not the step's say)
+  # other research the builds name (a plan's "等大和炮": the plan says these names, not the
+  # step's say)
   BATTLECRUISERENABLESPECIALIZATIONS: 大和炮
   INTERFERENCEMATRIX: 干扰矩阵

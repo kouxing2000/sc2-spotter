@@ -3,8 +3,7 @@
 # `races.terran`; an override file can change them under `races: { terran: ... }`.
 
 # `copilot play` without --build: opponent race -> build key (builds/terran/; random: fallback).
-# Steven: "how to select different 战术".
-default_builds: { zerg: hellbanshee, protoss: tvpstd, terran: tvtstd, random: "211", 2v2: 2v2rax }  # 2v2 on a small map: one base (Steven 2026-11-25; 2v2rax beat tvpstd on seeds 1-2)
+default_builds: { zerg: hellbanshee, protoss: tvpstd, terran: tvtstd, random: "211", 2v2: 2v2rax }  # 2v2 on a small map: one base (2v2rax beat tvpstd on seeds 1-2)
 
 # idle_production: the buildings it watches -> what to suggest when the build has no army
 # shares (the first the building can make and you can afford).
@@ -12,11 +11,11 @@ suggest: { BARRACKS: [MARINE], FACTORY: [HELLION, WIDOWMINE], STARPORT: [VIKINGF
 
 # energy_ready: caster -> energy (a line: energy.<caster> in terran.zh.yaml). None: the
 # orbital's energy is auto_mule's and auto_scan's (as a nexus's is auto_chrono's); auto_mule on
-# remind says "可以扔矿骡" instead (2026-11-26).
+# remind says "可以扔矿骡" instead.
 casters: {}
 
-# Said with "next" (Steven: "同时提醒快捷键"). SC2 Standard layout, which Steven uses.
-# All unverified: check each in the game before relying on it (G3). Structures: SCV first
+# Said with "next": the coach says the hotkeys too. SC2 Standard layout.
+# All unverified: check each in the game before relying on it. Structures: SCV first
 # (B = basic, V = advanced); morphs, add-ons, units and research: the building first.
 hotkeys:
   SUPPLYDEPOT: B S
@@ -32,7 +31,7 @@ hotkeys:
   ARMORY: V A
   GHOSTACADEMY: V G
   FUSIONCORE: V C
-  ORBITALCOMMAND: B         # at the command center (was O: wrong, Steven 2026-12-04)
+  ORBITALCOMMAND: B         # at the command center (not O)
   PLANETARYFORTRESS: P      # at the command center
   BARRACKSREACTOR: C
   BARRACKSTECHLAB: X
@@ -81,11 +80,10 @@ labels:
 # Macro leases at once (shared: 2). auto_repair holds an SCV while it repairs (up to its
 # timeout, 30 s), next to auto_supply, auto_worker, auto_gas and idle_worker's balancing. With 2,
 # two SCVs repairing medivacs took both slots and a depot builder stood idle 7 s, waiting
-# for idle_worker (value run 2026-11-25, v-t-1v1-on-s2 8:21; 20 idle worker-s a 10 minutes
-# with the copilot on, 0 off). 4 then, as Protoss's; 6 since 2026-12-13 (deviation 250): one
-# target may get up to four repairers (macro.auto_repair.repairers_max; repairers_total 4 for
+# for idle_worker (a value run, v-t-1v1-on-s2 8:21; 20 idle worker-s a 10 minutes with the
+# copilot on, 0 off). 4 then, as Protoss's; now 6: one target may get up to four repairers (macro.auto_repair.repairers_max; repairers_total 4 for
 # all targets), and two slots stay for a depot, an SCV, gas.
-# The coach's upgrade_next (Steven, 2026-11-27: "他对我的兵种攻防也不管"): each chain's levels in
+# The coach's upgrade_next: each chain's levels in
 # order and the units it makes stronger; the first chains first. A chain is said when its units
 # are coach.upgrade_next.min_share of the build's army; what each level needs (a twilight council,
 # a lair, an armory) is burnysc2's RESEARCH_INFO.
@@ -100,8 +98,8 @@ upgrades:
     units: [HELLION, SIEGETANK, CYCLONE, THOR, WIDOWMINE, VIKINGFIGHTER, MEDIVAC, LIBERATOR, BANSHEE, RAVEN, BATTLECRUISER]
   - levels: [TERRANSHIPWEAPONSLEVEL1, TERRANSHIPWEAPONSLEVEL2, TERRANSHIPWEAPONSLEVEL3]
     units: [VIKINGFIGHTER, LIBERATOR, BANSHEE, BATTLECRUISER]
-# Key research by unit (the coach's upgrade_next, said before the chains above; Steven,
-# 2026-11-27: "他也没有提醒我去升闪烁的技能"): said when we have upgrade_next.research_units of
+# Key research by unit (the coach's upgrade_next, said before the chains above): said when we
+# have upgrade_next.research_units of
 # its units. Where it is researched and what it needs is burnysc2's RESEARCH_INFO.
 research:
   - { item: STIMPACK, units: [MARINE, MARAUDER] }
@@ -111,19 +109,19 @@ research:
   - { item: DRILLCLAWS, units: [WIDOWMINE] }
   - { item: BANSHEECLOAK, units: [BANSHEE] }
   - { item: BANSHEESPEED, units: [BANSHEE] }             # hyperflight rotors
-# production_more's number (coach.idle_production.more.spend_share; Steven 2026-11-27: "他没有说
-# 让我补到6个兵营啊"): minerals one production building spends a minute making units nonstop.
+# production_more's number (coach.idle_production.more.spend_share): minerals one production
+# building spends a minute making units nonstop.
 # Unverified (from the units' costs and build times):
 # a barracks making marines (50 every 18 s; a reactor doubles it), a factory hellions or tanks
 # (about 100 every 21 s, 150 every 32 s), a starport medivacs or vikings (100-150 every 30 s).
 production_spend: { BARRACKS: 170, FACTORY: 280, STARPORT: 250 }
 lease: { macro_max_concurrent: 6 }
 
-# The skills the copilot casts (Steven, 2026-11-26: "交给会话做第一批吧"). Each: mode off |
+# The skills the copilot casts. Each: mode off |
 # remind | auto, `!mule` / `!scan` / `!stim` / `!siege` in game. Numbers the game data does not
 # give are marked unverified. copilot/races/terran_*.py has the rules.
 
-# MULE (deviation 180). An orbital with 50 energy calls one down on the richest field of the
+# MULE. An orbital with 50 energy calls one down on the richest field of the
 # base that needs workers most; once cloak may come it keeps one scan.
 auto_mule:
   mode: auto
@@ -143,7 +141,7 @@ auto_mule:
   cloak_types: [DARKTEMPLAR, BANSHEE, LURKERMP, LURKERMPEGG, WIDOWMINE, GHOST, OBSERVER]
   min_field_minerals: 400    # never on a field this low (a MULE mines about 225, unverified)
 
-# Scanner sweep against cloak and unseen fire (deviation 181). With unseen_fire: once the scan
+# Scanner sweep against cloak and unseen fire. With unseen_fire: once the scan
 # shows the shooter, its hits are explained and the army can fight it.
 auto_scan:
   mode: auto
@@ -168,7 +166,7 @@ auto_scan:
   scan_lasts_s: 12.3         # and this long: no second scan there meanwhile (unverified)
   min_gap_s: 4.0             # between two scans anywhere
 
-# Stimpack (deviation 182). A group of marines and marauders in a fight stims together; not
+# Stimpack. A group of marines and marauders in a fight stims together; not
 # when auto_join's weighing says the fight is lost (the stim is kept for the retreat).
 auto_stim:
   mode: auto
@@ -189,7 +187,7 @@ auto_stim:
   pending_s: 1.0             # stimmed: no second stim before the buff shows
   hold_when_losing: true
 
-# Yamato Cannon (Steven, 2026-12-10, "三项都做"; deviations 245-249). A Battlecruiser with Yamato
+# Yamato Cannon. A Battlecruiser with Yamato
 # ready (the Weapon Refit research, and the game lists it) fires at an enemy worth it in range:
 # the types in `prefer` first, in that order, then others worth min_value. One BC a target
 # unless what the Yamatos on the way leave is still again_left x damage. Measured in this SC2
@@ -210,11 +208,11 @@ auto_yamato:
   damage: 240.0              # measured: an ultralisk (armor 2) lost 240, a Carrier and a Tempest 240 of life + shields
   cast_range: 10.0           # the game data's when it is read (edge to edge: measured)
   walk: 1.0                  # a target this far beyond the range: the BC flies in
-  min_value: 250             # minerals + gas, for a type not in prefer (a corruptor 250 yes, a ravager 200 no: deviation 253)
+  min_value: 250             # minerals + gas, for a type not in prefer (a corruptor 250 yes, a ravager 200 no)
   # what hurts us most, in this order; then any other worth min_value, the most valuable first
   prefer: [BATTLECRUISER, CARRIER, TEMPEST, MOTHERSHIP, THOR, THORAP, ULTRALISK, BROODLORD, SIEGETANKSIEGED, LIBERATORAG, PLANETARYFORTRESS, INFESTOR, HIGHTEMPLAR, VIPER, RAVEN, DISRUPTOR]
   min_left: 0.3              # the first Yamato at a type of prefer: life + shields at least this x damage (72: not one the guns finish)
-  min_left_other: 0.5        # ... at any other type (120: a corruptor at 200 yes, at 110 no; deviation 253)
+  min_left_other: 0.5        # ... at any other type (120: a corruptor at 200 yes, at 110 no)
   again_left: 1.0            # another one: what the Yamatos on the way leave, at least this x damage (no second at a Thor)
   again_s: 10.0              # a target a Yamato hit this recently: again_left for the next one (a Thor at 160: none)
   land_s: 1.0                # a shot counts this long after its BC dropped the order (the flight: 0.36-0.53 s)
@@ -222,14 +220,14 @@ auto_yamato:
   cooldown_s: 71.0           # after a hit the BC is not asked about this long (measured: 71.8 from the fire)
   ask_every_s: 0.5           # the game asked whether Yamato is ready at most this often
   answer_s: 1.0              # its answer counts this long
-  hit_share: 0.5             # the hit: the target lost this share of damage in one step, or died after its BC fired (killed: deviation 254)
+  hit_share: 0.5             # the hit: the target lost this share of damage in one step, or died after its BC fired
   hit_after_s: 2.0           # ... and not sooner than this after the order (measured: 2.7 s in range; the guns' kill before is no hit)
   refused_s: 1.0             # a BC the lease manager refused (yours just now): another BC takes the target
   refused_target_s: 10.0     # a target the game refused: not aimed at again this long
   cancelled_s: 5.0           # your command to a BC in our cast: it is yours this long (beyond lease.human_cooldown_s)
 
 # Siege tanks and widow mines: the shared auto_deploy (config/default.yaml `macro.auto_deploy`,
-# its `units` table; deviation 185) took over auto_siege (deviation 183): tanks siege once they
+# its `units` table) does it: tanks siege once they
 # stop or as enemies come, unsiege for your order and siege again where they get to.
 # A Terran-only change goes in `macro: { auto_deploy: ... }` here.
 

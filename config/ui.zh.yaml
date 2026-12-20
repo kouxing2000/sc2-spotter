@@ -19,7 +19,7 @@ note_Timing: "在强势的时间点进攻"
 note_Power: "大部队，打得凶"
 note_Macro: "先发展经济，打后期"
 note_Air: "出空军"
-# 每种组队阵容（偏差 359）：每次开局随机定好出生点
+# every team lineup: each launch pins the start locations, drawn at random
 pinned_starts: "每局随机定出生点：我方都在地图一边，敌人都在另一边"
 alone_maps: "只列守得住的图：有路口、石头挡路、岛图，或者电脑都在地图对面、离得远；每局随机定出生点"
 # the coach build list
@@ -40,12 +40,12 @@ describe_alone: "{mode}：{race} 一个人打 {opponents}"
 describe_teammate: "我们的队友（{race}）"
 describe_game: "{players}，地图 {map}，开局：{build}"
 describe_assists: "；辅助：{assists}"
-# the ally of a 2v3, 2v4, and who a 2v2's ally is (deviation 346)
+# the ally of a 2v3, 2v4, and who a 2v2's ally is
 your_teammate: "我们的队友"
 gui_ally_computer: "电脑"
 gui_ally_teammate: "我们的队友"
 opponent: "对手 {n}"
-# the Game tab's two side cards (deviation 352): a row each player, + adds one, x takes an
+# the Game tab's two side cards: a row each player, + adds one, x takes an
 # added one away; a + or x greyed says why on hover, one that changes the map says to which
 gui_side_ours: "我方"
 gui_side_enemy: "敌方（电脑）"
@@ -61,7 +61,7 @@ gui_will_switch: "{map} 没有 {mode}：会换成 {other}"
 gui_switched: "换成了 {map}：{old} 没有 {mode}"
 gui_mate_note: "陪练来打：只选种族"
 gui_no_mate_maps: "没有带队友版的 2v2 地图（Maps\\Teams\\<图>_2v2_teammate）"
-# our side's + opens a small menu of the kinds of ally (deviation 353): each says what it makes
+# our side's + opens a small menu of the kinds of ally: each says what it makes
 # (the map it moves to under it) or why it cannot; a + or x that changes the ally's kind says so
 gui_kind_teammate: "我们的队友"
 gui_kind_computer: "电脑队友"
@@ -143,13 +143,13 @@ gui_assists_note: "改动从这局开始就生效。游戏里照样可以用聊�
 gui_groups: "编队用的队号   0-8（9 归陪练）"
 gui_groups_note: "新兵进的队：陪练把新造的兵编进去。你手编的队：你自己编，陪练不改它，还把它的兵从新兵的队里拿掉（none = 不要）。造兵建筑进的队：“造兵建筑编队”开着才用。三个队互不相同，下拉里只列空着的；9 归陪练（它临时存你的选中），不能选。"
 gui_reset: "全部恢复默认"
-# one-key scouting (scout_run, 2026-12-07): the key and what the scout does after its route
+# one-key scouting (scout_run): the key and what the scout does after its route
 gui_scout: "一键探路"
 gui_scout_home: "回家"
 gui_scout_watch: "在对面二矿外放哨"
 gui_scout_loop: "一直绕圈"
 gui_scout_key_off: "不用探路键"
-# which of the coach's lines go to the chat too (voice.chat; deviations 344, 346)
+# which of the coach's lines go to the chat too (voice.chat)
 gui_chat_steps: "只发 build 和作战计划"
 gui_chat_all: "每句都发"
 gui_chat_off: "都不发"

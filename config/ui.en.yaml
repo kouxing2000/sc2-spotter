@@ -19,7 +19,7 @@ note_Timing: "attacks at a strong timing"
 note_Power: "big army, aggressive"
 note_Macro: "economy first, late game"
 note_Air: "goes for air units"
-# every team lineup (deviation 359): each launch pins the start locations, drawn at random
+# every team lineup: each launch pins the start locations, drawn at random
 pinned_starts: "each game draws the start locations: your side together on one side of the map, every enemy on the other"
 alone_maps: "only the maps you can hold: a choke, rocks in the way, an island, or every computer far across the map; each game draws the start locations"
 # the coach build list
@@ -40,12 +40,12 @@ describe_alone: "{mode}: {race} alone vs {opponents}"
 describe_teammate: "our teammate ({race})"
 describe_game: "{players} on {map}, build: {build}"
 describe_assists: "; assists: {assists}"
-# the ally of a 2v3, 2v4, and who a 2v2's ally is (deviation 346)
+# the ally of a 2v3, 2v4, and who a 2v2's ally is
 your_teammate: "Our teammate"
 gui_ally_computer: "Computer"
 gui_ally_teammate: "Our teammate"
 opponent: "Opponent {n}"
-# the Game tab's two side cards (deviation 352): a row each player, + adds one, x takes an
+# the Game tab's two side cards: a row each player, + adds one, x takes an
 # added one away; a + or x greyed says why on hover, one that changes the map says to which
 gui_side_ours: "OUR SIDE"
 gui_side_enemy: "ENEMY SIDE (COMPUTERS)"
@@ -61,7 +61,7 @@ gui_will_switch: "{map} has no {mode}: switches to {other}"
 gui_switched: "Switched to {map}: {old} has no {mode}"
 gui_mate_note: "the spotter plays it: race only"
 gui_no_mate_maps: "no 2v2 map has a teammate version (Maps\\Teams\\<map>_2v2_teammate)"
-# our side's + opens a small menu of the kinds of ally (deviation 353): each says what it makes
+# our side's + opens a small menu of the kinds of ally: each says what it makes
 # (the map it moves to under it) or why it cannot; a + or x that changes the ally's kind says so
 gui_kind_teammate: "Our teammate"
 gui_kind_computer: "Computer ally"
@@ -148,13 +148,13 @@ gui_assists_note: "A change holds from the start of the game. In game the chat w
 gui_groups: "CONTROL GROUP NUMBERS   0-8 (9 is the spotter's)"
 gui_groups_note: "New army's group: the spotter puts new army there. Your own group: yours, set by hand; the spotter never changes it and keeps its units out of the new army's (none: no such group). Production buildings' group: used with production buildings grouping on. The three differ, so each list offers the free ones only; 9 is the spotter's (it holds your selection for a moment), not offered."
 gui_reset: "Reset to defaults"
-# one-key scouting (scout_run, 2026-12-07): the key and what the scout does after its route
+# one-key scouting (scout_run): the key and what the scout does after its route
 gui_scout: "ONE-KEY SCOUT"
 gui_scout_home: "Go home"
 gui_scout_watch: "Watch their natural"
 gui_scout_loop: "Keep circling"
 gui_scout_key_off: "No scout key"
-# which of the coach's lines go to the chat too (voice.chat; deviations 344, 346)
+# which of the coach's lines go to the chat too (voice.chat)
 gui_chat_steps: "Build steps and plan"
 gui_chat_all: "Every line"
 gui_chat_off: "None"

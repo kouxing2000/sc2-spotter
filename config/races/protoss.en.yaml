@@ -1,7 +1,7 @@
 # Protoss voice words in English, merged onto config/messages.en.yaml when you play Protoss.
 # Keys: energy, unit_names, names, reminders.
 names:
-  auto_chrono: "Chrono boost"         # its mode follows (!status: "Chrono boost remind"; deviation 340)
+  auto_chrono: "Chrono boost"         # its mode follows (!status: "Chrono boost remind")
   auto_supply: "Auto pylons"
   auto_shield: "Auto guardian shield"
   auto_feedback: "Auto feedback"
@@ -10,7 +10,7 @@ names:
   auto_prismatic: "Auto prismatic alignment"
 reminders:
   worker: "a Probe"
-  # auto_chrono on remind: the building it would boost and what for (deviation 340)
+  # auto_chrono on remind: the building it would boost and what for
   chrono_target: "Chrono Boost the {building}: {item}"
   chrono_building: "Chrono Boost the {building}"    # what it makes has no words
   guardian_shield: "Guardian Shield"        # auto_shield on remind: the army is shot by ranged units
@@ -52,10 +52,10 @@ unit_names:
   CYBERNETICSCORE: "Cybernetics Core"
   FORGE: "Forge"
   TWILIGHTCOUNCIL: "Twilight Council"
-  # the scout names these too (2026-11-27: LURKERDENMP had no words)
+  # the scout names these too
   PHOTONCANNON: "Photon Cannon"
   ORACLESTASISTRAP: "Stasis Ward"
-# upgrade levels: what upgrade_next says (the coach, 2026-11-27)
+# upgrade levels: what upgrade_next says (the coach)
 upgrade_names:
   PROTOSSGROUNDWEAPONSLEVEL1: "Ground Weapons 1"
   PROTOSSGROUNDWEAPONSLEVEL2: "Ground Weapons 2"
@@ -72,7 +72,7 @@ upgrade_names:
   PROTOSSAIRARMORSLEVEL1: "Air Armor 1"
   PROTOSSAIRARMORSLEVEL2: "Air Armor 2"
   PROTOSSAIRARMORSLEVEL3: "Air Armor 3"
-  # key research (upgrade_next, 2026-11-27)
+  # key research (upgrade_next)
   BLINKTECH: "Blink"
   CHARGE: "Charge"
   ADEPTPIERCINGATTACK: "Resonating Glaives"
@@ -81,9 +81,9 @@ upgrade_names:
   DARKTEMPLARBLINKUPGRADE: "Shadow Stride"
   VOIDRAYSPEEDUPGRADE: "Flux Vanes"
   PHOENIXRANGEUPGRADE: "Anion Pulse-Crystals"
-  # the rest a chrono target may research (auto_chrono's remind line, deviation 340)
+  # the rest a chrono target may research (auto_chrono's remind line)
   GRAVITICDRIVE: "Gravitic Drive"
   OBSERVERGRAVITICBOOSTER: "Gravitic Boosters"
   TEMPESTGROUNDATTACKUPGRADE: "Tectonic Destabilizers"
-  # other research the builds name (2026-12-04)
+  # other research the builds name
   WARPGATERESEARCH: "Warp Gate Research"

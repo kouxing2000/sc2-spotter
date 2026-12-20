@@ -1,4 +1,4 @@
-# copilot suite lean --changed [REF] (Steven, 2026-12-14: "做吧"): only the lean items a change
+# copilot suite lean --changed [REF]: only the lean items a change
 # can affect (scenarios/changed.py). Each changed file is mapped by the first `paths` rule its
 # path matches; what it maps to:
 #   docs           nothing a game reads: no game items
@@ -64,7 +64,7 @@ paths:
   "data/**": core               # the game's ids
   # a build is followed by whoever plays it, decided as the game starts (default_builds,
   # random): any coach or simtest item may play the one changed
-  builds/TEMPLATE.yaml: unit     # never played: the library leaves it out (deviation 372)
+  builds/TEMPLATE.yaml: unit     # never played: the library leaves it out
   "builds/**": core
   config/refusals.yaml: core    # every item's verdict
   config/default.yaml: by-section
@@ -74,7 +74,7 @@ paths:
   config/simtest.yaml: simtest
   config/suites.yaml: suite-items
 
-  # copilot/: the shared core (Steven's list, 2026-12-14: the ledger, leases, the intent
+  # copilot/: the shared core (the ledger, leases, the intent
   # detector, the snapshot, the bot, the runner, compat, the config's loader, strength, the
   # coach's core, the CLI)
   copilot/__init__.py: core
@@ -94,7 +94,7 @@ paths:
   copilot/no_sc2.py: core
   copilot/exit_codes.py: core
   copilot/preflight.py: core
-  copilot/spatial.py: by-import # which points are near (deviation 281): by who uses it
+  copilot/spatial.py: by-import # which points are near: by who uses it
   copilot/config.py: by-model   # a section's model maps as the section; the loader is core
   "copilot/lease/**": core
   "copilot/intent/**": core
@@ -108,7 +108,7 @@ paths:
   copilot/display.py: smoke     # how SC2's window opens
   copilot/screens.py: smoke
   copilot/sc2_window.py: smoke
-  # QuickEdit off as every command starts (deviation 367): a no-op in a suite's items (their
+  # QuickEdit off as every command starts: a no-op in a suite's items (their
   # stdin is not a console), but it runs in each
   copilot/console.py: smoke
   copilot/autotest.py: smoke    # its game is the smoke set's auto-terran
@@ -123,15 +123,15 @@ paths:
   copilot/ui_text.py: unit
   copilot/mpq.py: unit
   copilot/team_maps.py: unit
-  # each team game's start locations, pinned at launch (deviation 359): the runner imports it
+  # each team game's start locations, pinned at launch: the runner imports it
   # in every game, but no lean item plays a team game: the smoke set
   copilot/start_pins.py: smoke
-  copilot/map_survey.py: unit   # `copilot maps survey` (deviation 315): no suite game
-  # the maps for you alone (deviation 315): the coach's open_map line, the sim's natural
+  copilot/map_survey.py: unit   # `copilot maps survey`: no suite game
+  # the maps for you alone: the coach's open_map line, the sim's natural
   copilot/map_terrain.py: [coach, simtest]
   config/map_terrain.yaml: [coach, simtest]
   copilot/feature_tables.py: unit
-  # the Computer's reinforcements (deviation 264): built in every game's pipeline but idle
+  # the Computer's reinforcements: built in every game's pipeline but idle
   # unless a person plays (or its scenario asks), so its scenario and the smoke set
   copilot/reinforce.py: reinforce
   # the 2v2 teammate (player 2, `--teammate`; copilot/teammate/): built only in a teammate game,
@@ -150,7 +150,7 @@ paths:
   "copilot/micro/**": core      # base, registry, hooks, strength: every behavior
   # macro
   copilot/macro/placement.py: [auto_supply, auto_step]  # the supply building's spot (bot.py answers for it), auto_step's spots
-  copilot/macro/danger.py: [auto_supply.safe_placement, auto_supply.finish_abandoned, auto_step]  # safe spots (deviation 295), safe to finish (299); the pipeline keeps its memory
+  copilot/macro/danger.py: [auto_supply.safe_placement, auto_supply.finish_abandoned, auto_step]  # safe spots, safe to finish; the pipeline keeps its memory
   copilot/macro/abandoned.py: [auto_supply.finish_abandoned, auto_step.finish_abandoned]  # half-built ones finished: auto_supply's depots (299), auto_step's own (303)
   "copilot/macro/{id}.py": "{id}"
   "copilot/macro/**": core      # base.py, bases.py: every macro behavior
@@ -172,9 +172,9 @@ paths:
   copilot/coach/plan.py: [coach, scout_run]   # the plan's map points: scout_run's route too
   copilot/coach/scout.py: [coach.scout, scout_run]
   copilot/coach/rules_build.py: [coach, auto_step]  # the skipper auto_step's peek uses (pipeline.py)
-  copilot/coach/rules_lost.py: coach.building_lost  # a key building lost (deviation 304)
-  copilot/coach/map_bases.py: [coach.map_bases, auto_step]  # the map's bases (deviation 313)
-  copilot/coach/rules_pause.py: coach.build_pause  # the build's prompts paused when you go another way (deviation 366)
+  copilot/coach/rules_lost.py: coach.building_lost  # a key building lost
+  copilot/coach/map_bases.py: [coach.map_bases, auto_step]  # the map's bases
+  copilot/coach/rules_pause.py: coach.build_pause  # the build's prompts paused when you go another way
   "copilot/coach/rules_*.py": coach
   copilot/coach/spend.py: coach
   copilot/coach/upgrades.py: coach
@@ -182,8 +182,8 @@ paths:
   copilot/coach/said.py: coach
   copilot/coach/requirements.py: coach
   copilot/coach/tell.py: [coach, auto_queens]
-  copilot/coach/key_path.py: auto_chrono.key_path  # what auto_chrono boosts first (deviation 340)
-  copilot/coach/build_check.py: unit  # copilot builds --check: no game imports it (deviation 372)
+  copilot/coach/key_path.py: auto_chrono.key_path  # what auto_chrono boosts first
+  copilot/coach/build_check.py: unit  # copilot builds --check: no game imports it
   "copilot/coach/**": core
 
   # scenarios/: the harness every item runs through is core; a scenario's module, its rig,
@@ -215,20 +215,20 @@ sections:
   game.screen_move: smoke
   game.screen_wait_s: smoke
   game.end_linger_s: smoke      # only a game a person plays stays open
-  game.end_close_on_leave: smoke  # in that wait only (deviation 370)
-  game.end_check_within_s: smoke  # in that wait only (deviation 371)
-  game.quick_edit_off: unit     # the console window's QuickEdit (deviation 367): no game reads it
+  game.end_close_on_leave: smoke  # in that wait only
+  game.end_check_within_s: smoke  # in that wait only
+  game.quick_edit_off: unit     # the console window's QuickEdit: no game reads it
   game: core
   teammate: smoke              # the 2v2 teammate's settings (copilot/teammate/)
   lease.keep_channels: lease.keep_channels
-  lease.leave_selected_workers: lease.leave_selected_workers  # a worker he has selected (deviation 348)
+  lease.leave_selected_workers: lease.leave_selected_workers  # a worker you have selected
   lease: core
   intent: core
   "behaviors.{id}": "{id}"
-  macro.placement: [auto_supply.safe_placement, auto_supply.finish_abandoned, auto_step]  # safe spots (deviation 295), safe to finish an abandoned depot (299)
-  macro.auto_supply.finish_abandoned: auto_supply.finish_abandoned  # deviation 299
+  macro.placement: [auto_supply.safe_placement, auto_supply.finish_abandoned, auto_step]  # safe spots, safe to finish an abandoned depot
+  macro.auto_supply.finish_abandoned: auto_supply.finish_abandoned
   macro.auto_supply.abandoned_after_s: auto_supply.finish_abandoned
-  macro.auto_step.finish_abandoned: auto_step.finish_abandoned  # deviation 303
+  macro.auto_step.finish_abandoned: auto_step.finish_abandoned
   macro.auto_step.abandoned_after_s: auto_step.finish_abandoned
   "macro.{id}": "{id}"
   behaviors: core               # a key that is no behavior's
@@ -247,7 +247,7 @@ sections:
   "auto_group.buildings_{key}": auto_group_buildings
   auto_group.buildings: auto_group_buildings
   auto_group: auto_group
-  reinforce: reinforce          # the Computer's reinforcements (deviation 264)
+  reinforce: reinforce          # the Computer's reinforcements
   overlay: smoke
   strategist: unit              # not built (enabled: false)
   telemetry: logging
