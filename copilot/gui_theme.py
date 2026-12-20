@@ -3,11 +3,11 @@ of each player's row, the difficulty meter, the hover tips and the small menu of
 (PopMenu), all drawn with Tk itself (no image files, no new dependency).
 
 The race emblems are simple shapes drawn here (a shield, a crystal, claw marks, a question
-mark) in each race's color, not Blizzard's artwork; a picture Steven puts in images/ (official
-art he chose, copilot/images.py) takes an emblem's place while the window's emblems switch says
-pictures, and the header shows the copilot's icon, drawn from StarCraft II's in his install
-(copilot/app_icon.py). Sizes are in points
-(`unit` = pixels per point), so the window keeps its proportions on a scaled (Retina) display.
+mark) in each race's color, not Blizzard's artwork; a picture the user puts in images/ (official
+art, copilot/images.py) takes an emblem's place while the window's emblems switch says pictures,
+and the header shows the copilot's icon, drawn from StarCraft II's in the user's install
+(copilot/app_icon.py). Sizes are in points (`unit` = pixels per point), so the window keeps its
+proportions on a scaled (Retina) display.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ ACCENT_DARK = "#1d7fc0"
 LOG_BG = "#08121c"
 LOG_FG = "#cfe3f5"
 FONT = "Segoe UI"
-# the start window's two sides (deviation 352): ours in the accent blue, the enemy's red
+# the start window's two sides: ours in the accent blue, the enemy's red
 OURS = ACCENT
 ENEMY = "#ef6a5a"
 TIP_BG = "#0f2236"
@@ -180,7 +180,7 @@ def apply_theme(root: Any) -> Any:
             bordercolor=BORDER,
             lightcolor=FIELD,
             darkcolor=FIELD,
-            # the switches narrower: the 2v2 ally's is a player's name (deviation 352)
+            # the switches narrower: the 2v2 ally's is a player's name
             padding=(5, 1) if value == "mode" else (9, 1),
             anchor="center",
             font=(FONT, 9),
@@ -196,9 +196,8 @@ def apply_theme(root: Any) -> Any:
             foreground=[("selected", "#04121f"), ("disabled", MUTED), ("active", FG)],
             relief=[("selected", "flat"), ("!selected", "flat")],
         )
-    # the start window's side cards (deviation 352): each side's title in its color, the small
-    # column words over the computers' rows, a + (dim when it would change the map: it still
-    # works) and a x
+    # the start window's side cards: each side's title in its color, the small column words
+    # over the computers' rows, a + (dim when it would change the map: it still works) and a x
     style.configure("Ours.TLabel", background=PANEL, foreground=OURS, font=(FONT, 10, "bold"))
     style.configure("Enemy.TLabel", background=PANEL, foreground=ENEMY, font=(FONT, 10, "bold"))
     for name, color in (("Add.TButton", ACCENT), ("Switch.Add.TButton", MUTED)):
@@ -272,11 +271,11 @@ class Header:
 
 
 class RaceChip:
-    """One small clickable race chip of a player's row (deviation 352): its emblem (or
-    `pictures`: Steven's image as PhotoImages, as it is and faded for a disabled chip, while
-    `show_picture`: the window's emblems switch) and its name; the chosen one in its race's
-    color. A disabled chip (a game runs, or a race this player does not play: the teammate's
-    Zerg) is faded. `width`: in points, its name in the window's language fitting."""
+    """One small clickable race chip of a player's row: its emblem (or `pictures`: the user's
+    image as PhotoImages, as it is and faded for a disabled chip, while `show_picture`: the
+    window's emblems switch) and its name; the chosen one in its race's color. A disabled chip (a
+    game runs, or a race this player does not play: the teammate's Zerg) is faded. `width`: in
+    points, its name in the window's language fitting."""
 
     HEIGHT = 19  # points
     PICTURE = (16, 16)  # points: the box a picture is fitted to
@@ -490,14 +489,14 @@ class MenuItem:
 
 
 class PopMenu:
-    """A small menu under a widget (our side's +: which kind of ally it adds, deviation 353):
-    its own borderless window in the theme's colors, an entry a line with its note under it in
-    small letters, what it does or, the entry greyed, why it cannot (in its own text, so it is
-    always seen, not only on hover). The first entry that can be picked is marked: Up and Down
-    (Tab, Shift+Tab) move the mark over those, Enter or Space picks it as a click does; Escape,
-    a click anywhere else in the window (the menu holds Tk's grab) or the window losing the
-    focus closes it, the focus back on the widget. For a widget not on the screen (a window
-    built withdrawn: the tests) the menu is built but not shown."""
+    """A small menu under a widget (our side's +: which kind of ally it adds): its own borderless
+    window in the theme's colors, an entry a line with its note under it in small letters, what
+    it does or, the entry greyed, why it cannot (in its own text, so it is always seen, not only
+    on hover). The first entry that can be picked is marked: Up and Down (Tab, Shift+Tab) move
+    the mark over those, Enter or Space picks it as a click does; Escape, a click anywhere else
+    in the window (the menu holds Tk's grab) or the window losing the focus closes it, the focus
+    back on the widget. For a widget not on the screen (a window built withdrawn: the tests) the
+    menu is built but not shown."""
 
     HOVER = "#24476d"  # TButton's active background
     WRAP_POINTS = 250  # a note's longest line
@@ -676,10 +675,10 @@ class PopMenu:
 
 class Scrolled:
     """A page whose content scrolls up and down when the room it gets is shorter than the
-    content: each tab of the start window (2026-11-30: the Assists tab had grown taller than
-    the screen, and the window with it, so Start was cut off). Put the content in `inner`; the
-    scrollbar shows only while the content does not fit, and the mouse wheel scrolls it while
-    the pointer is over it (a dropdown keeps its own wheel).
+    content: each tab of the start window (the Assists tab had grown taller than the screen, and
+    the window with it, so Start was cut off). Put the content in `inner`; the scrollbar shows
+    only while the content does not fit, and the mouse wheel scrolls it while the pointer is over
+    it (a dropdown keeps its own wheel).
 
     `follow`: the page asks for its content's whole height (the Game tab, shown whole when the
     screen has room); else it asks for none and takes the room the other tabs ask for (the
@@ -707,7 +706,7 @@ class Scrolled:
         self.bar.grid(row=0, column=1, sticky="ns")
         self.bar.grid_remove()
         # the scrollbar's room is kept while it is hidden: the page is as wide either way, so
-        # the bar coming and going never rewraps the content (2026-12-08, the window jittered)
+        # the bar coming and going never rewraps the content (the window jittered)
         self.frame.columnconfigure(1, minsize=int(self.bar.winfo_reqwidth()))
         self.canvas.configure(yscrollcommand=self.bar.set)
         self.inner = ttk.Frame(self.canvas, padding=padding)

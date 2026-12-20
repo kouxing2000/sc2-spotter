@@ -9,7 +9,7 @@ A .SC2Map is an MPQ archive (read with mpyq, which burnysc2 already depends on).
 Tk shows PPM without any image library, so the TGA becomes PPM bytes (`ppm`).
 Nothing here starts SC2 or changes a file; a map it cannot read has no preview (None).
 
-A blank minimap (Steven, 2026-11-25, Flat32's solid dark square): the Melee pack's Flat and Empty
+A blank minimap (Flat32's is a solid dark square): the Melee pack's Flat and Empty
 maps are bare test maps whose editor saved a minimap of one or two colors (Flat32 and Flat128
 #060c24; Flat64 #191d31; Flat48, Flat96 and Empty128 two), while the Simple maps have 127-241.
 A minimap of at most BLANK_COLORS colors is `blank`, and the window marks its start locations
@@ -218,10 +218,10 @@ def player_slots(map_info: bytes) -> list[int] | None:
     """The players a person or a computer can take (control "user"), from MapInfo's player
     table; None when it cannot be found. A map has one row per player it defines, from Neutral
     (player 0) to Hostile (player 15). Found by that shape (a count, then the rows), not by
-    reading every field before it: it is the one place in each of the 58 maps installed on
-    2026-11-27 that fits, and the slots are the maps' own (1v1 maps 1-2, 2v2 1-4, 3v3 1-6, 4v4
-    1-8). Old Sun Temple LE is a 1v1 map with 4 start locations ("one close spawn is
-    disabled"): slots 1 and 2 only, so a 2v2 there has no players 3 and 4."""
+    reading every field before it: it is the one place in each of 58 installed maps that fits,
+    and the slots are the maps' own (1v1 maps 1-2, 2v2 1-4, 3v3 1-6, 4v4 1-8). Old Sun Temple LE
+    is a 1v1 map with 4 start locations ("one close spawn is disabled"): slots 1 and 2 only, so
+    a 2v2 there has no players 3 and 4."""
     table = player_table(map_info)
     if table is None:
         return None

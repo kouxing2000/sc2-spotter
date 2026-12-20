@@ -1,6 +1,6 @@
 """Writing an MPQ archive (a .SC2Map), for maps made in code (copilot/team_maps.py), and reading
 one: mpyq parses the header and the tables, read_file reads the files (mpyq's own reading takes a
-full sector stored as it is for a compressed one; 2026-11-27).
+full sector stored as it is for a compressed one).
 
 mpyq (burnysc2's dependency) reads MPQs but cannot write them, so this writes the oldest and
 simplest form, format 1 (a 32-byte header), which every MPQ reader takes:
@@ -188,7 +188,7 @@ def read_file(archive: Any, name: str, where: str) -> bytes:
     it is (its own length, a whole sector but the last). mpyq compares with what is left of the
     whole file instead, so it "decompresses" a full sector stored as it is: the JPG screenshots
     of the 2026 ladder's 2v2 maps (Yellowjacket, FieldsofDeathCE, UndercurrentLE: "Unsupported
-    compression type", 2026-11-27). Compressed: zlib or bzip2; anything else is named."""
+    compression type"). Compressed: zlib or bzip2; anything else is named."""
     entry = archive.get_hash_table_entry(name)
     if entry is None:
         raise ValueError(f"{where}: {name} is listed but not in the archive")

@@ -1,7 +1,6 @@
-"""The start window's words in two languages (game.language; Steven, 2026-11-27: "我在想
-我们这个将来可以支持中英文, 所以希望你能把中英文都能切换"): config/ui.zh.yaml and config/ui.en.yaml,
-the same keys and {placeholders} (tests/test_languages.py), as the coach's message files.
-
+"""The start window's words in two languages (game.language): config/ui.zh.yaml and
+config/ui.en.yaml, the same keys and {placeholders} (tests/test_languages.py), as the coach's
+message files.
 `ui_words(language)("key", name=...)` is the text, filled in. A key that is not in the file is a
 KeyError: a word added in code but not in the files fails at once (and in the parity test).
 The window always shows Chinese (Tk finds a font).
@@ -51,8 +50,8 @@ CHINESE = 0x04  # the primary language id of every Chinese LANGID (zh-CN, zh-TW,
 
 def system_language(langid: Callable[[], int] | None = None) -> str | None:
     """The window's language when nothing was chosen yet (no --lang, no runs/start-last.json):
-    Windows' display language, "zh" for any Chinese, else "en" (open-source release, 2026-12-03:
-    a first start opened in Chinese for everyone). `langid`: GetUserDefaultUILanguage (tests
+    Windows' display language, "zh" for any Chinese, else "en" (so a first start is not in
+    Chinese for everyone). `langid`: GetUserDefaultUILanguage (tests
     pass their own). Not Windows, or the call fails: None (the config's language)."""
     if langid is None:
         try:

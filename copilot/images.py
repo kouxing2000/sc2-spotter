@@ -37,8 +37,8 @@ IMAGES_DIR = REPO_ROOT / "images"
 CACHE_DIR = REPO_ROOT / "runs" / "image-cache"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}  # PNG color type -> samples a pixel
-# An icon whose alpha never reaches this has none (seen 2026-11-23: StarCraft II.exe at 64 px
-# gives alpha 0 and 1 only); its 1-bit mask says what shows.
+# An icon whose alpha never reaches this has none (seen: StarCraft II.exe at 64 px gives alpha
+# 0 and 1 only); its 1-bit mask says what shows.
 ALPHA_IN_USE = 16
 ICON_SIZE = 256  # the biggest a Windows icon is drawn: images/icon.png is fitted to this first
 # the shortcut's .ico: what Explorer asks for at 100-200 % (large icons, the desktop, the lists)

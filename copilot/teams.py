@@ -1,9 +1,8 @@
-"""Team games (Steven, 2026-11-25: "can we support 2 V2 OR 3 V3 , OR 4V 4", "start 2 v2 is
-fine"): the lineup, the map it needs, and where the enemies start.
+"""Team games: the lineup, the map it needs, and where the enemies start.
 
-  game.mode            1v1 (default), 2v2, 1v2, 1v3 (Steven, 2026-12-14: one of us against
-                       two or three Computers; deviation 302); 3v3 and 4v4 are accepted and
-                       refused when a game starts (no map has 6 or 8 start locations yet)
+  game.mode            1v1 (default), 2v2, 1v2, 1v3 (one of us against two or three
+                       Computers); 3v3 and 4v4 are accepted and refused when a game starts
+                       (no map has 6 or 8 start locations yet)
   game.allies          the Computers on our side (2v2: one; 1v2, 1v3: none); game.opponents:
                        on theirs (two, two, three: config.TEAM_SIDES)
   CLI                  --mode 2v2 --ally RACE[:DIFFICULTY[:AIBUILD]]
@@ -21,18 +20,17 @@ team map in 1v1 (its script would make the opponent, player 2, our ally). Our re
 team's: SC2 ends the game when a side is gone, and Victory or Defeat is the same for both of a
 pair (S8).
 
-Start locations: a team game pins every player's at launch (deviation 359, copilot/
-start_pins.py; the runner gives the bot the pins), so `keep_enemy_starts` leaves in SC2's list
-(which has every other player's, the allies' too: spike S10ac) only the enemies'. `enemy_starts`
+Start locations: a team game pins every player's at launch (copilot/start_pins.py; the runner
+gives the bot the pins), so `keep_enemy_starts` leaves in SC2's list (which has every other
+player's, the allies' too) only the enemies'. `enemy_starts`
 is that list without starts where an allied town hall stands (a game not pinned: 1v1);
 `nearest_enemy_start` the closest of those to a point. 1v1: the one enemy start, as before.
 
-Allies (every race; Zerg's Z33 first, copilot/races/zerg_team.py until 2026-11-26): burnysc2
-keeps no list of allies. An ally's units are in `bot.all_units` with alliance 2 (Ally), and in
-neither the copilot's own units nor its enemies (the snapshot takes all_own_units and
-enemy_units: never threats; Snapshot.allies has them). `ally_halls` / `ally_buildings` read
-them from the bot; auto_creep (its fronts, an ally's base and buildings kept off) and Zerg's
-coach (a free base for a hatchery) use them in their bot_query.
+Allies (every race): burnysc2 keeps no list of allies. An ally's units are in `bot.all_units` with
+alliance 2 (Ally), and in neither the copilot's own units nor its enemies (the snapshot takes
+all_own_units and enemy_units: never threats; Snapshot.allies has them). `ally_halls` /
+`ally_buildings` read them from the bot; auto_creep (its fronts, an ally's base and buildings kept
+off) and Zerg's coach (a free base for a hatchery) use them in their bot_query.
 """
 
 from __future__ import annotations
@@ -52,7 +50,7 @@ if TYPE_CHECKING:
     from copilot.snapshot import Snapshot
 
 Point = tuple[float, float]
-TEAM_FOLDER = "Teams/Pinned"  # copilot.preflight.TEAM_MAPS (deviation 359)
+TEAM_FOLDER = "Teams/Pinned"  # copilot.preflight.TEAM_MAPS
 MARKER = re.compile(r"// Teams (\d+v\d+) \(copilot\.team_maps\)")
 NEAR_START = 12.0  # an allied town hall this close to a start location started there
 
@@ -148,10 +146,9 @@ def read_team_map(path: Path) -> tuple[str | None, bytes]:
 def read_team_map_full(path: Path) -> tuple[str | None, bytes, bool, bool]:
     """The map file's team mode (else None), its MapInfo, whether it is a teammate map
     (copilot/team_maps.py: player 2 commanded by the copilot) and whether it is current: it
-    neither moves players nor has its start locations rewritten (made since deviation 359: each
-    launch pins the starts), and a teammate map's gate opens on the signal unit's STOP (S10w;
-    before 2026-12-16 on a debug request), the campaign AI leaves the teammate's army alone
-    (S10x), in 2v3, 2v4 and 3v3 its workers too (deviation 350)."""
+    neither moves players nor has its start locations rewritten (each launch pins the starts),
+    and a teammate map's gate opens on the signal unit's STOP (older maps: on a debug request),
+    the campaign AI leaves the teammate's army alone, in 2v3, 2v4 and 3v3 its workers too."""
     from copilot import mpq
     from copilot.team_maps import (
         ARMY_SCRIPT,
@@ -194,7 +191,7 @@ def map_problem(
                 "our ally; play 1v1 on a melee map (Simple64...)"
             )
         return None
-    if players > 6:  # 4v4: not yet (Steven, 2026-12-17: 3v3 first; deviation 357)
+    if players > 6:  # 4v4: not yet (3v3 first)
         return f"{mode} is not played yet (3v3 is the largest lineup so far)"
     if kind != mode:
         what = f"a {kind} team map" if kind else "a melee map: SC2 would play it free-for-all"
@@ -212,7 +209,7 @@ def map_problem(
             f"the teammate needs a teammate map (Maps/{TEAM_FOLDER}/*_{mode}_teammate, made by "
             f"`copilot maps make-team Flat64 {mode} --teammate`); {map_name} is not one"
         )
-    if not current:  # deviation 359; a teammate map: S10w, S10x, deviation 350
+    if not current:  # an old map: see read_team_map_full
         source = map_name.removesuffix("_teammate").rsplit("_", 1)[0]
         flag = " --teammate" if is_teammate and mode not in TEAMMATE_MODES else ""
         return (
@@ -267,9 +264,9 @@ def enemy_starts(bot: BotAI) -> list[Point2]:
 
 
 def keep_enemy_starts(bot: BotAI, enemies: Sequence[Point]) -> bool:
-    """A pinned game (deviation 359): SC2's start list has every other player's start, our
-    allies' too (spike S10ac), so only the enemies' pinned starts are kept, for the enemy main,
-    the plan's targets and scouting. True if any was dropped."""
+    """A pinned game: SC2's start list has every other player's start, our allies' too, so only the
+    enemies' pinned starts are kept, for the enemy main, the plan's targets and scouting. True if
+    any was dropped."""
     from sc2.position import Point2
 
     starts = list(bot.game_info.start_locations)
@@ -292,7 +289,7 @@ def point(p: Any) -> Point:
 
 def ally_units(bot: Any) -> list[Any]:
     """The allies' units and buildings (none in a 1v1, nor from a bot stub without units),
-    without a teammate map's bank markers (copilot/team_maps.py, S10m)."""
+    without a teammate map's bank markers (copilot/team_maps.py)."""
     from copilot.team_maps import bank_marker
 
     return [
@@ -334,10 +331,10 @@ def free_bases(
     threats: Sequence[Point] = (),
     safe_distance: float = 0.0,
 ) -> list[Point]:
-    """The map's bases nobody holds, for every race (Zerg's coach first, Z33): no townhall of
-    `taken` (yours, an ally's, a seen enemy's) within TAKEN_WITHIN; nearer to `start` than to
-    every enemy start; no threat within `safe_distance`. Nearest first: to the nearest of
-    `near` (your townhalls) when given, else to `start`; with `within`, only that close."""
+    """The map's bases nobody holds, for every race: no townhall of `taken` (yours, an ally's, a
+    seen enemy's) within TAKEN_WITHIN; nearer to `start` than to every enemy start; no threat
+    within `safe_distance`. Nearest first: to the nearest of `near` (your townhalls) when given,
+    else to `start`; with `within`, only that close."""
 
     def gap(e: Point) -> float:
         return min(_gap(e, p) for p in near) if near else _gap(e, start)

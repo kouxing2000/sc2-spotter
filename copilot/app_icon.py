@@ -1,7 +1,5 @@
 """The copilot's own icon: StarCraft II's, turned gold, with a green badge holding a white
-headset (the coach's voice) at the bottom right. Steven, 2026-12-17: "我们 Copilot 的图标能不能
-稍微在 StarCraft 图标的基础上再加点东西？要不然这两个看起来一模一样"; of five drawn options
-he chose "E 金色加耳机" (deviation 354).
+headset (the coach's voice) at the bottom right, so the two icons do not look the same.
 
 It is drawn from the icon of the StarCraft II.exe the user installed (copilot.images.exe_icon)
 whenever the window opens or the shortcut is made, in a few milliseconds; no Blizzard picture
@@ -10,7 +8,7 @@ is kept in the repo. images/icon.png, when there is one, is used instead (copilo
 The shapes are signed distances (negative inside) made into coverage with a one-pixel soft
 edge, so the badge is smooth at 256 pixels and still a green dot at 16. Sizes are for a
 256-pixel icon (FRAME) and scaled to the picture's.
-"""  # noqa: RUF002 (his words, with their full-width question mark)
+"""
 
 from __future__ import annotations
 

@@ -1,29 +1,26 @@
-"""`copilot gui`: a window for a game against the computer (Steven, 2026-11-23: "I don't like
-this cmd, can you make it a real ui for me"). Tkinter from the standard library: no new
-dependency (uv's CPython 3.12.16 here has Tk 8.6.15).
+"""`copilot gui`: a window for a game against the computer, instead of a command line.
+Tkinter from the standard library: no new dependency (uv's CPython 3.12.16 here has Tk 8.6.15).
 
-  the players                   two cards (Steven, 2026-12-16, deviation 352: no mode buttons, a
-                                1v1 to start): OUR SIDE (blue) and the ENEMY SIDE, the computers
-                                (red), a row each player of the same shape: a name, small race
-                                chips (terran, protoss, zerg, random: the drawn emblems or the
-                                pictures in images/, copilot/gui_theme.py), then a computer's
-                                difficulty (with a meter) and style, dropdowns whose open list
-                                says what each one is (burnysc2's Difficulty, AIBuild). + in a
-                                card's title adds a player, x on an added row takes it away: the
-                                lineups TEAM_SIDES has with our side at most two (launcher.LINEUPS:
-                                1v1, 1v2, 1v3, 2v2, 2v3, 2v4). A + or x that cannot is greyed and
-                                says why on hover ("no map for 2v5"); one whose lineup the chosen
-                                map has not is dim and switches the map (launcher.lineup_step).
-                                Our side's + opens a small menu (Steven, 2026-12-17, deviation
-                                353): Our teammate (the copilot's, one at most) or a Computer
-                                ally, each saying what it makes and the map it moves to, or
-                                greyed with why not (2v3, 2v4 take only our teammate:
+  the players                   two cards (no mode buttons, a 1v1 to start): OUR SIDE (blue)
+                                and the ENEMY SIDE, the computers (red), a row each player of the
+                                same shape: a name, small race chips (terran, protoss, zerg,
+                                random: the drawn emblems or the pictures in images/,
+                                copilot/gui_theme.py), then a computer's difficulty (with a meter)
+                                and style, dropdowns whose open list says what each one is
+                                (burnysc2's Difficulty, AIBuild). + in a card's title adds a
+                                player, x on an added row takes it away: the lineups TEAM_SIDES has
+                                with our side at most two (launcher.LINEUPS: 1v1, 1v2, 1v3, 2v2,
+                                2v3, 2v4). A + or x that cannot is greyed and says why on hover
+                                ("no map for 2v5"); one whose lineup the chosen map has not is dim
+                                and switches the map (launcher.lineup_step).
+                                Our side's + opens a small menu: Our teammate (the copilot's, one at
+                                most) or a Computer ally, each saying what it makes and the map it
+                                moves to, or greyed with why not (2v3, 2v4 take only our teammate:
                                 config.LINEUP_ALLIES); gui_theme.PopMenu. The ally: in a 2v2 the
-                                Computer | Our teammate switch in its name's place (`--teammate`:
-                                on the maps with a teammate version); 2v3, 2v4 always our
-                                teammate. The teammate plays terran, protoss or random (the
-                                lineup's own): Zerg greyed, no difficulty or style (the copilot
-                                plays it: deviation 346)
+                                Computer | Our teammate switch in its name's place (`--teammate`: on
+                                the maps with a teammate version); 2v3, 2v4 always our teammate. The
+                                teammate plays terran, protoss or random (the lineup's own): Zerg
+                                greyed, no difficulty or style (the copilot plays it)
   coach build                   its own box under the players: the matchup's first, then the
                                 race's builds with their one-line descriptions, then none
   map                           the card on the right: one entry a base map with the lineups it
@@ -41,13 +38,13 @@ dependency (uv's CPython 3.12.16 here has Tk 8.6.15).
                                 "Download the official emblems from Blizzard's site": a
                                 confirmation (Blizzard's art, for your own use), the download
                                 on a worker thread, then the chips show them
-                                (copilot/official_emblems.py; Steven, 2026-12-04)
+                                (copilot/official_emblems.py)
   display                       dropdown: how SC2 opens, as its own setting (saying what that is
                                 now: Variables.txt), windowed, fullscreen or borderless
-                                (copilot/display.py; Steven, 2026-12-04)
+                                (copilot/display.py)
   screen                        dropdown beside it: which monitor, where SC2 keeps its window
                                 (saying which screen that is), or each monitor: the main one,
-                                the others with their side (copilot/screens.py; 2026-12-06)
+                                the others with their side (copilot/screens.py)
   Assists (the second tab)     each micro behavior on/off, each macro behavior off/remind/auto,
                                 the coach and auto_group on/off, read from the code and config
                                 (copilot/assists.py): the shared ones, and the chosen race's own
@@ -62,7 +59,7 @@ dependency (uv's CPython 3.12.16 here has Tk 8.6.15).
                                 `--assist id=value` there)
 
 The choices and their defaults are copilot/launcher.py's; the last game's are kept in
-runs/start-last.json (the console menu, `copilot start`, is gone: Steven, 2026-11-30).
+runs/start-last.json.
 
 The game runs in its own process (`python -m copilot.main play ...`, CREATE_NO_WINDOW): the
 copilot's voice and hotkeys run there as in `copilot play`, and closing the window does not stop
@@ -71,22 +68,21 @@ blocking the Tk loop), shows the new lines, and when the process ends shows the 
 summary (summary.json in the run folder the game printed: runner.RUN_FOLDER_LINE).
 
 Everything a player can choose for a game is here, or on tests/test_window_covers.py's list of
-what is not and why (Steven, 2026-12-16: "你确保我们的游戏启动 UI 中，已经体现了我们新加的所有功能";
-deviation 346).
+what is not and why.
 
-Two languages (Steven, 2026-11-27): a 中文 / English switch beside the tabs (`copilot gui --lang
-en` to open in one). Every word is config/ui.<language>.yaml (copilot/ui_text.py), the build
-list shows each build's name and description in it, and the game's coach speaks it (`--lang` on
-the play command). The switch remembers the language at once (runs/start-last.json, with the
-last game's choices untouched) and builds the window again with what was chosen in it.
+Two languages: a 中文 / English switch beside the tabs (`copilot gui --lang en` to open in
+one). Every word is config/ui.<language>.yaml (copilot/ui_text.py), the build list shows each
+build's name and description in it, and the game's coach speaks it (`--lang` on the play
+command). The switch remembers the language at once (runs/start-last.json, with the last game's
+choices untouched) and builds the window again with what was chosen in it.
 
 No console: the "SC2 Spotter" shortcut (`copilot gui --shortcut` makes it on the desktop) runs
 `uvw.exe run --directory <repo> pythonw -m copilot.main gui`. uvw and pythonw open no console
 window; the game process gets a hidden one, which the voice's PowerShell inherits. The window's
 icon and the shortcut's: images/icon.png when there is one (the shortcut's made into
-runs/copilot-icon.ico; Steven, 2026-12-03: "加上"), else the copilot's own, drawn from StarCraft
-II's (gold, with a headset badge: copilot/app_icon.py, deviation 354).
-"""  # noqa: RUF002 (his words, with their full-width comma)
+runs/copilot-icon.ico), else the copilot's own, drawn from StarCraft II's (gold, with a headset
+badge: copilot/app_icon.py).
+"""
 
 from __future__ import annotations
 
@@ -228,7 +224,7 @@ POLL_MS = 300
 LOG_LINES = 2000  # the window keeps this many lines of the game's output
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SHORTCUT_NAME = "SC2 Spotter.lnk"
-# the shortcut's name before the rename (2026-12-20): `--shortcut` replaces one of this checkout's
+# the shortcut's name before the rename: `--shortcut` replaces one of this checkout's
 OLD_SHORTCUT_NAMES = ("SC2 Copilot.lnk",)
 SHORTCUT_ICO = REPO_ROOT / "runs" / "copilot-icon.ico"  # the shortcut's, from images/icon.png
 ANSI = re.compile(r"\x1b\[[0-9;]*m")  # loguru's colors
@@ -261,13 +257,11 @@ WRAP_START = 400  # pixels: a wrapped label's wraplength until it is laid out (w
 # a wrapped label's text is this much narrower than the label (ttk's label margins: 4 pixels
 # at 100% and 200%), and never narrower than WRAP_LEAST
 WRAP_MARGIN, WRAP_LEAST = 8, 100
-PREVIEW_POINTS = (
-    140  # the map preview's side (150 until deviation 352: a team lineup's window too tall)
-)
+PREVIEW_POINTS = 140  # the map preview's side (at 150 a team lineup's window is too tall)
 ASSISTS_TAB = 1  # the notebook's second tab (Game is 0)
-# fitting the screen (2026-11-30), in points: a tab and the log never shrink below these, a
-# wheel notch scrolls a tab this far, and the room Windows adds around the window (a 100%
-# title bar is about 31 pixels, 23 points; its borders under 8 pixels each)
+# fitting the screen, in points: a tab and the log never shrink below these, a wheel notch scrolls
+# a tab this far, and the room Windows adds around the window (a 100% title bar is about 31
+# pixels, 23 points; its borders under 8 pixels each)
 TAB_MIN_POINTS = 90
 LOG_MIN_POINTS = 30
 LOG_LINES, LOG_MIN_LINES = 5, 2  # the log's lines; a short screen takes them down to 2 first
@@ -278,24 +272,24 @@ ASSISTS_NOTE = ui_words("en")("gui_assists_note")  # config/ui.<language>.yaml
 # the switch: each language in its own words, whichever is shown
 LANGUAGE_BUTTONS = (("zh", "中文"), ("en", "English"))
 # a choice's values in words (config/ui.<language>.yaml), by assist: one-key scouting's and
-# the chat's (deviation 346); a key as written (Ctrl+E), a percent as one (70%)
+# the chat's; a key as written (Ctrl+E), a percent as one (70%)
 CHOICE_WORDS = {
     "scout_after": {"home": "gui_scout_home", "watch": "gui_scout_watch", "loop": "gui_scout_loop"},
     "scout_key": {"off": "gui_scout_key_off"},
     "chat": {"steps": "gui_chat_steps", "all": "gui_chat_all", "off": "gui_chat_off"},
 }
-# Who the ally is (deviation 346): SC2's Computer or the copilot's teammate (`--teammate`;
-# config.COMPUTER, TEAMMATE: game.allies[].controller's words), and the races the teammate
-# plays (random: the mode's own). Our side's + offers each kind (config.ALLY_KINDS, deviation
-# 353): their words in its menu, what a + or x says when it changes the ally's kind, and why
-# a lineup does not take one (launcher.KIND_REFUSED)
+# Who the ally is: SC2's Computer or the copilot's teammate (`--teammate`; config.COMPUTER,
+# TEAMMATE: game.allies[].controller's words), and the races the teammate plays (random: the
+# mode's own). Our side's + offers each kind (config.ALLY_KINDS): their words in its menu, what
+# a + or x says when it changes the ally's kind, and why a lineup does not take one
+# (launcher.KIND_REFUSED)
 TEAMMATE_CHOICES = tuple(r for r in RACES if r in TEAMMATE_RACES or r == RANDOM)
 KIND_WORDS = {TEAMMATE: "gui_kind_teammate", COMPUTER: "gui_kind_computer"}
 KIND_BECOMES = {TEAMMATE: "gui_ally_becomes_teammate", COMPUTER: "gui_ally_becomes_computer"}
 KIND_REFUSED_WORDS = {TEAMMATE: "gui_refused_teammate", COMPUTER: "gui_refused_computer"}
-# The Game tab's two side cards (deviation 352) and their rows, by the key of each row's race
-# chips in LauncherWindow.cards: you ("race"), the ally ("ally"; a 3v3's second, a Computer:
-# "ally2", deviation 357), the enemies ("vs": the first, the build's matchup, then "vs2"...)
+# The Game tab's two side cards and their rows, by the key of each row's race chips in
+# LauncherWindow.cards: you ("race"), the ally ("ally"; a 3v3's second, a Computer: "ally2"),
+# the enemies ("vs": the first, the build's matchup, then "vs2"...)
 OURS_SIDE, ENEMY_SIDE = "ours", "enemy"
 YOU, ALLY, ALLY2 = "race", "ally", "ally2"
 ENEMY_KEYS = tuple(
@@ -370,10 +364,10 @@ def map_items(
     words: Words | None = None,
     teammate: bool = False,
 ) -> list[Item]:
-    """One entry a base map that has `mode` (deviation 352): its file for the lineup (what
-    `--map` takes: FearandFaithLE_2v2, the teammate's FearandFaithLE_2v2_teammate), its name in
-    the field and with the lineups it has in the open list ("FearandFaithLE — 1v1 1v2 1v3
-    2v2"); a test map marked. None: only `fallback` (preflight will say what is missing)."""
+    """One entry a base map that has `mode`: its file for the lineup (what `--map` takes:
+    FearandFaithLE_2v2, the teammate's FearandFaithLE_2v2_teammate), its name in the field and with
+    the lineups it has in the open list ("FearandFaithLE — 1v1 1v2 1v3 2v2"); a test map marked.
+    None: only `fallback` (preflight will say what is missing)."""
     t = words or ui_words("en")
     if not groups:
         missing = t("gui_map_missing", name=fallback)
@@ -591,10 +585,10 @@ class GameRun:
 
 @dataclass(frozen=True)
 class PlayerRow:
-    """One player's row in a side card (deviation 352): its name, its race chips, and a
-    computer's difficulty (with its meter) and style (copilot.launcher.Slot); `remove`: the x
-    of a row added with + (`tip`: what it does, or why it cannot); `note`: the teammate's "the
-    spotter plays it" in the computer's place (the ally's row)."""
+    """One player's row in a side card: its name, its race chips, and a computer's difficulty (with
+    its meter) and style (copilot.launcher.Slot); `remove`: the x of a row added with + (`tip`: what
+    it does, or why it cannot); `note`: the teammate's "the spotter plays it" in the computer's
+    place (the ally's row)."""
 
     key: str  # its race chips' key in LauncherWindow.cards
     name: Any  # the name's cell (the ally's: its label or the 2v2 switch)
@@ -666,7 +660,7 @@ def outcome_of(code: int, run_dir: Path | None, language: str = "en") -> Outcome
             race = t("out_random", race=race)
         clock = game_clock(float(summary.get("game_seconds") or 0.0))
         result, error = summary.get("result"), str(summary.get("error") or "")
-        if summary.get("ended") == "menu_restart":  # runner.ENDED_MENU_RESTART (deviation 347)
+        if summary.get("ended") == "menu_restart":  # runner.ENDED_MENU_RESTART
             headline = t("out_menu_restart", race=race, clock=clock)
             return Outcome(code, headline, path, format_summary(summary))
         if result:
@@ -714,7 +708,7 @@ class LauncherWindow:
         monitors: Callable[[], Sequence[Monitor]] | None = None,
         sc2_screen: Callable[[Sequence[Monitor]], Monitor | None] | None = None,
     ) -> None:
-        """`images_dir`: Steven's pictures (copilot/images.py); its icon.png is the window's
+        """`images_dir`: the user's pictures (copilot/images.py); its icon.png is the window's
         icon, else the copilot's drawn from `game_icon`: the StarCraft II icon (default: from
         StarCraft II.exe in the install; copilot/app_icon.py), else a drawn crosshair;
         `fetch_emblems`: what the offer under the race cards runs
@@ -840,9 +834,9 @@ class LauncherWindow:
         right = ttk.Frame(body, style="Panel.TFrame", padding=pad)  # the map
         right.grid(row=0, column=1, sticky="nsew")
 
-        # the race chips' pictures (Steven's picture of the race when he has one) or their drawn
-        # emblems (the emblems switch on the Assists tab; start-last.json): the pictures unless
-        # "drawn" is saved; no picture at all, drawn (the switch greyed)
+        # the race chips' pictures (the user's picture of the race when there is one) or their
+        # drawn emblems (the emblems switch on the Assists tab; start-last.json): the pictures
+        # unless "drawn" is saved; no picture at all, drawn (the switch greyed)
         self.race_pictures: dict[str, tuple[Any, Any]] = {}
         self.load_race_pictures()
         saved = last.get(EMBLEMS)
@@ -877,10 +871,10 @@ class LauncherWindow:
             start_row, text=t("gui_start"), style="Start.TButton", command=self.start
         )
         self.start_button.grid(row=0, column=0, sticky="w", padx=(0, int(12 * u)))
-        # how SC2 opens (Steven, 2026-12-04), beside Start: SC2's own setting (saying what that
-        # is now, from its Variables.txt) or one of three; and on which screen (2026-12-06):
-        # where SC2 keeps its window or a monitor. Lower than the button, so the window is no
-        # taller (tests/test_gui_assists_layout.py's screen sizes)
+        # how SC2 opens, beside Start: SC2's own setting (saying what that is now, from its
+        # Variables.txt) or one of three; and on which screen: where SC2 keeps its window or a
+        # monitor. Lower than the button, so the window is no taller
+        # (tests/test_gui_assists_layout.py's screen sizes)
         display = ttk.Frame(start_row)
         display.grid(row=0, column=1, sticky="w", padx=(0, int(12 * u)))
         ttk.Label(display, text=t("gui_display"), style="Small.TLabel").grid(
@@ -921,7 +915,7 @@ class LauncherWindow:
         self.status_label.grid(row=0, column=2, sticky="ew")
         wrap_to(self.status_label)  # the row's width less Start and the display, screen
 
-        # the same game as a command (Steven, 2026-12-16: folded away): "Command >" opens it
+        # the same game as a command (folded away): "Command >" opens it
         # with Copy, "Command v" folds it again
         command_row = ttk.Frame(outer, padding=(pad, int(4 * u), pad, 0))
         command_row.grid(row=3, column=0, sticky="ew")
@@ -1071,8 +1065,7 @@ class LauncherWindow:
         for assist in [a for a in self.catalog.shared() if a.kind == MICRO]:
             add(left, row, assist)
             row += 1
-        # a dropdown in the window's words: one-key scouting's (2026-12-07, "make this
-        # configurable in option page") and how much the Computer gets (2026-12-14)
+        # a dropdown in the window's words: one-key scouting's and how much the Computer gets
         self.choice_boxes: dict[str, Any] = {}
 
         def choice_row(parent: Any, row: int, assist: Assist) -> None:
@@ -1093,8 +1086,8 @@ class LauncherWindow:
             inputs.append(box)
 
         row, _ = section(left, row, t("gui_coach_group"))
-        # with the coach's: the Computer's reinforcements off / remind / auto (deviation 264),
-        # and how much (reinforce_percent) right below
+        # with the coach's: the Computer's reinforcements off / remind / auto, and how much
+        # (reinforce_percent) right below
         coach_rows = [
             a
             for a in self.catalog.assists
@@ -1109,7 +1102,7 @@ class LauncherWindow:
             if not assist.shared:  # in the coach's section, shown for its races (and random)
                 self.race_rows.append((assist.races, widgets))
             row += 1
-        # auto_group's numbers (2026-11-29): a dropdown each, offering the free groups only
+        # auto_group's numbers: a dropdown each, offering the free groups only
         self.group_boxes: dict[str, Any] = {}
         row, _ = section(left, row, t("gui_groups"))
         for assist in self.catalog.numbers():
@@ -1133,8 +1126,8 @@ class LauncherWindow:
         groups_note.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(2, 0))
         wrap_to(groups_note)
         row += 1
-        # one-key scouting (2026-12-07, "make this configurable in option page"): what a scout
-        # does after its route and the key, a dropdown each in the window's language
+        # one-key scouting: what a scout does after its route and the key, a dropdown each in
+        # the window's language
         row, _ = section(left, row, t("gui_scout"))
         for assist in self.catalog.choices():
             if assist.id in COACH_CHOICE_IDS:  # in the coach's block, above
@@ -1173,7 +1166,7 @@ class LauncherWindow:
         self._emblems_switch(right, row)
         return inputs
 
-    # ------------------------------------------------------------ the Game tab (deviation 352)
+    # ------------------------------------------------------------ the Game tab
 
     def _side_cards(self, parent: Any, first: Choices) -> None:
         """OUR SIDE (blue) and the ENEMY SIDE, the computers (red): a row each player, made for
@@ -1209,8 +1202,8 @@ class LauncherWindow:
                     ttk.Label(inner, text=t(word), style="Small.TLabel").grid(
                         row=0, column=column, sticky="sw", padx=(int(6 * u), 0)
                     )
-            # our side's + opens a menu of the kinds of ally (deviation 353), the Tab key reaches
-            # it; the enemies' adds a Computer at once
+            # our side's + opens a menu of the kinds of ally, the Tab key reaches it; the
+            # enemies' adds a Computer at once
             ours = side == OURS_SIDE
             add = ttk.Button(
                 inner,
@@ -1232,10 +1225,10 @@ class LauncherWindow:
         ours, theirs = self.side_cards[OURS_SIDE], self.side_cards[ENEMY_SIDE]
         self._player_row(ours, 1, YOU, t("gui_you"), self.race)
         ally = self._player_row(ours, 2, ALLY, t("your_teammate"), None, first.allies[0])
-        # a 3v3's second ally: always a Computer (deviation 357)
+        # a 3v3's second ally: always a Computer
         self._player_row(ours, 3, ALLY2, t("gui_kind_computer"), None, first.allies[1])
-        # 2v2: who the ally is, in its name's place (deviation 346): the Computer or our teammate
-        # (greyed when no 2v2 map has its teammate version)
+        # 2v2: who the ally is, in its name's place: the Computer or our teammate (greyed when
+        # no 2v2 map has its teammate version)
         self.teammate_frame = ttk.Frame(ally.name, style="Panel.TFrame")
         self.teammate_frame.grid(row=0, column=0, sticky="w")
         self.teammate_buttons: dict[str, Any] = {}
@@ -1548,15 +1541,15 @@ class LauncherWindow:
         return lineup_step(self.atlas, mode, mate, base, ours, theirs, self.map_defaults, kind)
 
     def ally_steps(self) -> dict[str, Step]:
-        """What our side's + would do with each kind of ally (its menu, deviation 353)."""
+        """What our side's + would do with each kind of ally (its menu)."""
         return {kind: self.step(1, 0, kind) for kind in ALLY_KINDS}
 
     def add_player(self, side: str, kind: str | None = None) -> Step:
         """+ in a side's card: one more player there, on a map that has the lineup (another
         one is said in the map card); our side's: the `kind` of ally its menu picked (None: as
-        the 2v2 switch is), which the switch shows from then on. Into a 3v3 (deviation 357)
-        the switch shows the first ally's kind: our teammate added beside a Computer ally is
-        the first, the Computer moves to the second row."""
+        the 2v2 switch is), which the switch shows from then on. Into a 3v3 the switch shows
+        the first ally's kind: our teammate added beside a Computer ally is the first, the
+        Computer moves to the second row."""
         done = self.step(1, 0, kind) if side == OURS_SIDE else self.step(0, 1)
         if done.allowed and self.cards_enabled:
             two = side == OURS_SIDE and allies_in(done.lineup) > 1
@@ -1572,8 +1565,8 @@ class LauncherWindow:
         return allies_in(mode) if mode in TEAM_SIDES else 0
 
     def left_by(self, key: str) -> str | None:
-        """Who the ally an x of row `key` leaves is, in a 3v3 (deviation 357): the other one's
-        kind (the second is a Computer); None: one ally or none (the x's lineup decides)."""
+        """Who the ally an x of row `key` leaves is, in a 3v3: the other one's kind (the second is a
+        Computer); None: one ally or none (the x's lineup decides)."""
         if self.ally_count() < 2 or key not in (ALLY, ALLY2):
             return None
         return COMPUTER if key == ALLY else ally_kind(self.mode.get(), self.teammate_on())
@@ -1614,10 +1607,9 @@ class LauncherWindow:
             self.teammate.set(picked)
 
     def open_ally_menu(self) -> None:
-        """Our side's + (a click, Space, Enter or Down on it): a small menu of the kinds of
-        ally (deviation 353), our teammate (the copilot's: one at most) and a Computer ally,
-        each saying what it makes or, greyed, why it cannot; a pick adds that kind. A second
-        click on the + closes it."""
+        """Our side's + (a click, Space, Enter or Down on it): a small menu of the kinds of ally,
+        our teammate (the copilot's: one at most) and a Computer ally, each saying what it makes or,
+        greyed, why it cannot; a pick adds that kind. A second click on the + closes it."""
         menu, button = self.ally_menu, self.add_buttons[OURS_SIDE]
         if menu.opened or menu.just_closed():
             menu.close()
@@ -1760,7 +1752,7 @@ class LauncherWindow:
         is), and each + and x."""
         ours, theirs = TEAM_SIDES[self.mode.get()]
         self.show_ally(ours > 1)
-        self.rows[ALLY2].show(ours > 2)  # a 3v3's second: a Computer (deviation 357)
+        self.rows[ALLY2].show(ours > 2)  # a 3v3's second: a Computer
         for i, key in enumerate(ENEMY_KEYS):
             self.rows[key].show(i < theirs)
         self.refresh_steps()
@@ -1876,9 +1868,8 @@ class LauncherWindow:
         """Never taller or wider than the desktop's free area (the screen less the taskbar):
         Tk keeps the window within wm maxsize, the log gives up lines first (trim_log, once
         the window is shown and its text wrapped as it will be), and the tabs scroll in what
-        is left. Placed inside that area, centred across (2026-11-30: at 200% on a 1800-pixel
-        screen the window asked for 2713 pixels and Windows cut off Same as, Start and the
-        log)."""
+        is left. Placed inside that area, centred across (at 200% on a 1800-pixel screen the
+        window once asked for 2713 pixels and Windows cut off Same as, Start and the log)."""
         root = self.root
         root.update_idletasks()
         size = (root.winfo_reqwidth(), root.winfo_reqheight())
@@ -2072,9 +2063,9 @@ class LauncherWindow:
         # how this lineup's maps place the players: under the enemies' rows, where there is
         # room across (the map card is as narrow as its preview)
         lineup = ""
-        if mode in ALONE:  # the maps you can hold only (deviation 315)
+        if mode in ALONE:  # the maps you can hold only
             lineup = t("alone_maps")
-        elif mode != ONE_V_ONE:  # every start pinned at launch (deviation 359)
+        elif mode != ONE_V_ONE:  # every start pinned at launch
             lineup = t("pinned_starts")
         self.lineup_note.configure(text=lineup)
         if lineup:
@@ -2083,7 +2074,7 @@ class LauncherWindow:
             self.lineup_note.grid_remove()
 
     def _preview_image(self, name: str, path: Path | None) -> tuple[Any, Preview | None]:
-        """images/maps/<name>.png when Steven has one, else the map's own minimap, its start
+        """images/maps/<name>.png when the user has one, else the map's own minimap, its start
         locations marked when the minimap is blank (a test map); and what was read."""
         import tkinter as tk
 
@@ -2210,12 +2201,11 @@ class LauncherWindow:
     # ------------------------------------------------------------ the race cards' emblems
 
     def _emblems_switch(self, panel: Any, row: int) -> None:
-        """RACE EMBLEMS  drawn | pictures, the last section of the Assists tab's right panel
-        (Steven, 2026-12-03: "种族卡片上的图案一键切换"; off the Game tab since 2026-12-16,
-        deviation 352): every race chip of the Game tab at once. Greyed when images/ has no
-        race picture, and a small line under it says which files to put there; a click on it
-        opens the folder. Above that line, the offer to download the official emblems
-        (_emblems_offer). Not one of the inputs: it may switch while a game runs."""
+        """RACE EMBLEMS  drawn | pictures, the last section of the Assists tab's right panel:
+        every race chip of the Game tab at once, one click. Greyed when images/ has no race
+        picture, and a small line under it says which files to put there; a click on it opens the
+        folder. Above that line, the offer to download the official emblems (_emblems_offer). Not
+        one of the inputs: it may switch while a game runs."""
         from tkinter import ttk
 
         u, t, pad = self.unit, self.words, int(10 * self.unit)
@@ -2245,9 +2235,9 @@ class LauncherWindow:
 
     def _emblems_offer(self, panel: Any, row: int) -> None:
         """Under the emblems switch, while images/ lacks a Terran, Protoss or Zerg picture:
-        "Download the official emblems from Blizzard's site" (Steven, 2026-12-04), in the
-        accent color; and with no race picture at all, the line naming the four files, which
-        opens the folder. Nothing when all three are there (random has no official emblem)."""
+        "Download the official emblems from Blizzard's site", in the accent color; and with no
+        race picture at all, the line naming the four files, which opens the folder. Nothing
+        when all three are there (random has no official emblem)."""
         from tkinter import ttk
 
         u, t = self.unit, self.words
@@ -2445,14 +2435,13 @@ def work_area(root: Any) -> tuple[int, int, int, int]:
 
 
 def wrap_to(label: Any) -> None:
-    """Wrap `label`'s text at its own width, as wide as its grid cell makes it (gridded
-    sticky "ew" in a cell that other widgets or the window make wide). The label asks for one
-    character's width, never its text's, so no width in the window depends on its text and
-    its wrapping changes only its height (2026-12-08: the window jittered, at last not
-    responding: the status line, the headline and the notes asked for the width they wrapped
-    at plus the label's margins, which widened what they wrapped to, so that wrapped them
-    wider, and with Steven's long build_swapped status the window's width went round in
-    circles). It starts at WRAP_START, until it is laid out."""
+    """Wrap `label`'s text at its own width, as wide as its grid cell makes it (gridded sticky "ew"
+    in a cell that other widgets or the window make wide). The label asks for one character's width,
+    never its text's, so no width in the window depends on its text and its wrapping changes only
+    its height (otherwise the window jittered, at last not responding: the status line, the headline
+    and the notes asked for the width they wrapped at plus the label's margins, which widened what
+    they wrapped to, so that wrapped them wider, and with a long build_swapped status the window's
+    width went round in circles). It starts at WRAP_START, until it is laid out."""
     label.configure(width=1, wraplength=WRAP_START)
 
     def follow(event: Any) -> None:

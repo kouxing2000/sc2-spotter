@@ -1,6 +1,6 @@
 """`copilot maps survey`: each installed map's terrain read from the game, for choosing the maps
-you can play alone against two or three computers (Steven, 2026-12-15, his words in
-copilot/map_terrain.py: a choke to hold, rocks in the way, or an island; deviation 315).
+you can play alone against two or three computers (copilot/map_terrain.py: a choke to hold,
+rocks in the way, or an island).
 
 One SC2 for all the maps (burnysc2's run_multiple_games), a game each against a Very Easy
 computer: at its first step the bot writes what game_info and the first observation give
@@ -99,7 +99,7 @@ def survey(names: Sequence[str], out_dir: Path, slots: int) -> list[Path]:
     from copilot import compat
     from copilot.game_lock import game_lock
 
-    compat.install()  # ids newer than burnysc2's (deviation 107): a 2v2 map's tower dummy, 2009
+    compat.install()  # ids newer than burnysc2's: a 2v2 map's tower dummy, 2009
     out_dir.mkdir(parents=True, exist_ok=True)
     matches = [
         GameMatch(

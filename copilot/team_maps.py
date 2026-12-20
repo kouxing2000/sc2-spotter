@@ -1,5 +1,4 @@
-"""Team maps made in code (Steven, 2026-11-25: "can we support 2 V2 OR 3 V3 , OR 4V 4", then
-"start 2 v2 is fine").
+"""Team maps made in code.
 
 The API has no team setting and SC2 plays a melee map's players free-for-all (spike S8, and
 Blizzard's 2010 maps with team lobby variants played free-for-all too), so the teams have to be
@@ -16,69 +15,63 @@ starts with them) and again after MeleeInitOptions (in case the melee setup rese
 
 Players are numbered in the order burnysc2 lists them (we are player 1), so a lineup of us, the
 ally, enemy, enemy gives 2v2. A team map keeps the source's start locations; each launch pins
-every player on one, drawn at random (deviation 359, copilot/start_pins.py: MapInfo's player
-rows, spike S10ac): our side on one side of the map, every enemy on the other. Before, the
-start locations were SC2's: a 2v2 pair could start far apart, the 2v3 and 2v4 maps had every
-start location on the far side and moved us and the teammate back (deviations 330, 349, 358),
-3v3 took checked seeds (deviation 357). `seats_problem` refuses a lineup the map cannot seat so.
+every player on one, drawn at random (copilot/start_pins.py: MapInfo's player rows): our side
+on one side of the map, every enemy on the other. Left to SC2, a 2v2 pair could start far
+apart. `seats_problem` refuses a lineup the map cannot seat so.
 
-1v2 and 1v3 (deviation 302): player 1 alone, players 2 and 3 (and 4) allies, every pair across
-enemies. On six or eight start locations every Computer starts across (deviation 358); on four a
-1v3 puts one on your side (the map table picks maps you can hold so: copilot/map_terrain.py).
+1v2 and 1v3: player 1 alone, players 2 and 3 (and 4) allies, every pair across enemies. On six
+or eight start locations every Computer starts across; on four a 1v3 puts one on your side (the
+map table picks maps you can hold so: copilot/map_terrain.py).
 
-2v3 and 2v4 (deviation 330; Steven, 2026-12-15: "2 打多 ... 比如说 2 打 4"): players 1 and 2
-against 3 to 5 or 3 to 6, always with the teammate (a teammate map, named <source>_2v3 with no
-suffix); a 2v4 needs eight start locations (four across), a 2v3 six. 3v3: players 1 to 3
-against 4 to 6, with the teammate as player 2 or two Computer allies (deviation 357).
+2v3 and 2v4: players 1 and 2 against 3 to 5 or 3 to 6, always with the teammate (a teammate map,
+named <source>_2v3 with no suffix); a 2v4 needs eight start locations (four across), a 2v3 six.
+3v3: players 1 to 3 against 4 to 6, with the teammate as player 2 or two Computer allies.
 
-Teammate maps (2v2 teammate, docs/2v2-proposal.md; `make_team_map(..., teammate=True)`, CLI
+Teammate maps (2v2 teammate; `make_team_map(..., teammate=True)`, CLI
 `copilot maps make-team MAP 2v2 --teammate`, Maps/Teams/Pinned/<source>_2v2_teammate.SC2Map):
-player 2 is the copilot's teammate, a Computer slot the copilot commands. Spikes S10b and S10h:
+player 2 is the copilot's teammate, a Computer slot the copilot commands:
   - player 2 gives player 1 one way `AllyWithSharedVisionControlAndSpending` and player 1 gives
     player 2 one way `AllyWithSharedVision` (two-way spending let player 2's melee AI spend
     player 1's money)
   - `AIStart(2, true, 0)` before MeleeInitAI: player 2 gets a campaign AI, which does not
-    produce or build (it still sends idle workers to mine and defends its base, S10e); the
+    produce or build (it still sends idle workers to mine and defends its base); the
     melee AI then leaves player 2 alone and starts players 3 and 4 as usual
   - a trigger on player 1 selecting a unit takes player 2's units out of the selection at once
-    (`UnitSelect(u, 1, false)`): Steven cannot select or command the teammate's units (his
-    words: "better avoid co-control for now"), while the copilot's raw commands by tag still
-    reach them. Making them unselectable (c_unitStateSelectable) refused raw commands too.
-  - `AISetGasPeonCountOverride(2, town, 0)` after MeleeInitAI (S10k): the campaign AI put 3 of
-    its own probes on each assimilator besides the teammate's 3 (Steven saw 6/3, 2026-12-14)
-  - the teammate may spend Steven's money only while he has more than LEND_ABOVE minerals:
-    the bank trigger below sets `PlayerSetAlliance(1, c_allianceIdSpend, 2, ...)` each game
-    loop that this changes (S10n). The game pays an order from its owner's bank first and the
-    rest from the ally that lets it spend (S10k), so with the alliance off below 400 the game
-    refuses the teammate's order instead of taking his money (Steven 2026-12-14: "你也别借我的
-    低于400"). teammate.borrow_above decides how much of the rest it plans
-    with; the game cannot cap it. At map init the second alliance block clears 1 -> 2 (S10k),
-    so it starts off
-  - Steven may not spend the teammate's money (Steven 2026-12-14: "我不能借你"; S10p): after
-    the last alliance line `PlayerSetAlliance(2, c_allianceIdSpend, 1, false)` closes it, and
-    the copilot opens it for GATE_LOOPS game loops just before the teammate's own spending
-    orders. The control alliance 2 -> 1 (S10b) includes spending, and the one permission is
-    both his and the copilot's: an order of his that his bank could not pay took the rest from
-    the teammate's (S10j), and with it closed every order we give the teammate's units is
-    refused (CantSpend, even with its own money; S10n). A trigger cannot switch it per order:
-    it runs after the game has charged the order (S10o). So the copilot gives the signal unit
-    (below) a STOP: a trigger on that order opens the permission for GATE_LOOPS loops, and
-    the bank trigger counts them down and writes 1 + 10 x the loops left into a third
-    marker's life, the gate, which the teammate reads before it sends the orders
-    (`Teammate.can_spend`). Steven's own orders can still use the teammate's money inside
-    those few loops. Until 2026-12-16 the signal was the gate marker's life set with the debug
-    API (S10p), and SC2 printed "CHEAT us: SetUnitValueByTag Life ..." in the chat for each
-    one (Steven: "其实我前面想抱怨的就是set unit valuevbytag life这样的"; spike S10w)
-  - the signal unit (S10w): a critter (SIGNAL_UNIT) of player 2 at its start, life max
-    BANK_LIFE + 4, invulnerable, still and drawn at opacity 0 and scale 0.01; every state off
-    but Selectable (an unselectable unit refuses raw orders: S10h, S10w), so the deselect
-    trigger keeps Steven from selecting it. The InvisibleTargetDummy has no ability (S10p),
-    and given "stop" with UnitAbilityAdd it still refused the order (Error, S10w)
-  - two bank markers (S10m): InvisibleTargetDummy units of player 2 at its start, every state
-    off (not selectable, targetable, ...; invulnerable), life max BANK_LIFE + 1 and + 2 (the
-    gate above is + 3); a
-    trigger every game loop sets their life to player 2's minerals + 1 and gas + 1. The API
-    shows them (larvae left the observation at loop 1), so the teammate reads its bank
+    (`UnitSelect(u, 1, false)`): the player cannot select or command the teammate's units (no
+    co-control of the teammate), while the copilot's raw commands by tag still reach them.
+    Making them unselectable (c_unitStateSelectable) refused raw commands too.
+  - `AISetGasPeonCountOverride(2, town, 0)` after MeleeInitAI: without it the campaign AI put
+    3 of its own probes on each assimilator besides the teammate's 3 (6/3 seen in a game)
+  - the teammate may spend the player's money only while the player has more than LEND_ABOVE
+    minerals: the bank trigger below sets `PlayerSetAlliance(1, c_allianceIdSpend, 2, ...)`
+    each game loop that this changes. The game pays an order from its owner's bank first and
+    the rest from the ally that lets it spend, so with the alliance off below 400 the game
+    refuses the teammate's order instead of taking the player's money. teammate.borrow_above
+    decides how much of the rest it plans with; the game cannot cap it. At map init the second
+    alliance block clears 1 -> 2, so it starts off
+  - the player may not spend the teammate's money: after the last alliance line
+    `PlayerSetAlliance(2, c_allianceIdSpend, 1, false)` closes it, and the copilot opens it for
+    GATE_LOOPS game loops just before the teammate's own spending orders. The control alliance
+    2 -> 1 includes spending, and the one permission is both the player's and the copilot's: an
+    order of the player's that their bank could not pay took the rest from the teammate's, and
+    with it closed every order we give the teammate's units is refused (CantSpend, even with
+    its own money). A trigger cannot switch it per order: it runs after the game has charged
+    the order. So the copilot gives the signal unit (below) a STOP: a trigger on that order
+    opens the permission for GATE_LOOPS loops, and the bank trigger counts them down and writes
+    1 + 10 x the loops left into a third marker's life, the gate, which the teammate reads
+    before it sends the orders (`Teammate.can_spend`). The player's own orders can still use
+    the teammate's money inside those few loops. The signal is not the gate marker's life set
+    with the debug API: SC2 prints "CHEAT us: SetUnitValueByTag Life ..." in the chat for each
+    such request
+  - the signal unit: a critter (SIGNAL_UNIT) of player 2 at its start, life max BANK_LIFE + 4,
+    invulnerable, still and drawn at opacity 0 and scale 0.01; every state off but Selectable
+    (an unselectable unit refuses raw orders), so the deselect trigger keeps the player from
+    selecting it. The InvisibleTargetDummy has no ability, and given "stop" with UnitAbilityAdd
+    it still refused the order (Error)
+  - two bank markers: InvisibleTargetDummy units of player 2 at its start, every state off (not
+    selectable, targetable, ...; invulnerable), life max BANK_LIFE + 1 and + 2 (the gate above
+    is + 3); a trigger every game loop sets their life to player 2's minerals + 1 and gas + 1.
+    The API shows them (larvae left the observation at loop 1), so the teammate reads its bank
     exactly (`bank_marker`) instead of estimating it
 A teammate map is marked (TEAMMATE_MARKER) so copilot/teams.py's map_problem tells it apart: it
 is no map for a Computer ally (that ally would sit idle).
@@ -100,10 +93,10 @@ ALLY = "libNtve_ge_AllianceSetting_AllyWithSharedVision"
 ENEMY = "libNtve_ge_AllianceSetting_Enemy"
 TEAMS: dict[str, tuple[tuple[int, ...], ...]] = {
     "2v2": ((1, 2), (3, 4)),
-    # one of us against two or three Computers (Steven, 2026-12-14: "1v3 比如"; deviation 302)
+    # one of us against two or three Computers
     "1v2": ((1,), (2, 3)),
     "1v3": ((1,), (2, 3, 4)),
-    # we and the teammate against three or four (deviation 330)
+    # we and the teammate against three or four
     "2v3": ((1, 2), (3, 4, 5)),
     "2v4": ((1, 2), (3, 4, 5, 6)),
     "3v3": ((1, 2, 3), (4, 5, 6)),
@@ -133,37 +126,34 @@ DESELECT_FUNCS = (
     "",
 )
 # the campaign AI's towns (TriggerLibs/AI.galaxy: c_townMain -1, c_townOne 0 ... c_townFour 3):
-# no gas workers in any (S10k tried -1 to 2; 3 for a fourth town)
+# no gas workers in any (-1 to 2 tried; 3 for a fourth town)
 GAS_OFF = tuple(
     f"AISetGasPeonCountOverride({TEAMMATE_PLAYER}, {town}, 0);" for town in (-1, 0, 1, 2, 3)
 )
-# Steven's minerals over this: the teammate may spend his money (the map's own guard)
+# the player's minerals over this: the teammate may spend their money (the map's own guard)
 LEND_ABOVE = 400
 BANK_LIFE = 100000  # a bank marker's life max: this + 1 (minerals), + 2 (gas) or + 3 (gate)
 BANK_KINDS = {1: "minerals", 2: "gas", 3: "gate", 4: "signal"}
-# the gate (S10p, S10w): a STOP to the signal unit lets the copilot spend the teammate's money
-# for GATE_LOOPS game loops. The order's trigger runs in the loop of the order, so the
-# copilot's next look (2 or 3 loops later in realtime: the echo delays of Steven's game
-# 2026-12-16) sees 3 or 2 left, enough for Teammate.can_spend; the debug signal was seen a
-# loop later and opened 4
+# the gate: a STOP to the signal unit lets the copilot spend the teammate's money for
+# GATE_LOOPS game loops. The order's trigger runs in the loop of the order, so the copilot's
+# next look (2 or 3 loops later in realtime: measured echo delays) sees 3 or 2 left, enough for
+# Teammate.can_spend; the debug signal was seen a loop later and opened 4
 GATE_LOOPS = 5
-SIGNAL_UNIT = "Scantipede"  # a critter: it takes stop, move and hold (S10w)
+SIGNAL_UNIT = "Scantipede"  # a critter: it takes stop, move and hold
 GATE_SIGNAL = "// the gate opens on a STOP to the signal unit (spike S10w)"
-# player 2's campaign AI defends its base (S10e) with the teammate's army too: it sieged the
-# tanks the copilot then moved and unsieged (Steven's 2v3 game of 2026-12-16: 185 tank moves
-# the game dropped, 288 sieges, 262 unsieges). Every 0.5 s its units but workers become
-# script controlled, which the AI leaves alone (S10x: 8 of 8 tanks sieged by the AI, none so);
-# its workers stay its own (S10e: they fight back, idle ones go mining)
+# player 2's campaign AI defends its base with the teammate's army too: it sieged the tanks
+# the copilot then moved and unsieged (a 2v3 game: 185 tank moves the game dropped, 288 sieges,
+# 262 unsieges). Every 0.5 s its units but workers become script controlled, which the AI
+# leaves alone (8 of 8 tanks sieged by the AI, none so); its workers stay its own (they fight
+# back, idle ones go mining)
 ARMY_SCRIPT = "// the teammate's army is the copilot's alone (spike S10x)"
 ARMY_EVERY_S = 0.5
 WORKER_TYPES = ("SCV", "Probe", "Drone", "MULE")
-# 2v3, 2v4, the 3v3 teammate (deviation 350, spike S10aa): its workers too. The campaign AI
-# sends an idle worker it has seen made to mine at its town, PlayerStartLocation(2), which was
-# across the map while the map's script moved player 2 (Steven's 2v4 of 2026-12-16: up to 22
-# SCVs mined the far main). Pinned starts (deviation 359) ended that: S10ae, the same test on a
-# pinned 2v4 without this, kept them home, but with its main mined out the AI sent them to the
-# empty main next door (21 away), a base the teammate neither holds nor defends. So it stays:
-# the copilot alone sends the teammate's idle workers (copilot/teammate/teammate.py)
+# 2v3, 2v4, the 3v3 teammate: its workers too. The campaign AI sends an idle worker it has seen
+# made to mine at its town, PlayerStartLocation(2). With pinned starts that is home, but with
+# its main mined out the AI sent them to the empty main next door (21 away), a base the
+# teammate neither holds nor defends. So the copilot alone sends the teammate's idle workers
+# (copilot/teammate/teammate.py)
 WORKERS_SCRIPT = "// the teammate's workers are the copilot's too (spike S10aa)"
 NO_SPEND = f"PlayerSetAlliance({TEAMMATE_PLAYER}, c_allianceIdSpend, 1, false);"
 BANK_INIT = "gt_CopilotBank_Init();"
@@ -179,9 +169,8 @@ _STATES_OFF = (
 
 
 def bank_funcs(workers: bool = False) -> tuple[str, ...]:
-    """The teammate map's functions: the bank markers (S10m), the gate (S10p, S10w) and the
-    army trigger (S10x); with `workers` (2v3, 2v4: WORKERS_SCRIPT) that trigger takes the
-    workers too."""
+    """The teammate map's functions: the bank markers, the gate and the army trigger; with `workers`
+    (2v3, 2v4: WORKERS_SCRIPT) that trigger takes the workers too."""
     if workers:
         control: tuple[str, ...] = ("        AISetUnitScriptControlled(u, true);",)
     else:
@@ -307,7 +296,7 @@ def bank_marker(health_max: float) -> str | None:
 
 BEFORE = "MeleeInitResources();"  # the teams go in before this line
 AFTER = "MeleeInitOptions();"  # and again after this one
-TEAMS_FOLDER = "Teams/Pinned"  # under Maps/: copilot.preflight.TEAM_MAPS (deviation 359)
+TEAMS_FOLDER = "Teams/Pinned"  # under Maps/: copilot.preflight.TEAM_MAPS
 
 
 def sides(teams: Sequence[Sequence[int]]) -> str:
@@ -342,11 +331,11 @@ def alliance_lines(teams: Sequence[Sequence[int]], teammate: bool = False) -> li
     return lines
 
 
-# The script of a team map made before deviation 359 moved us (and the teammate) after
-# MeleeInitUnits (deviation 330) and its start locations were all on the far side (deviation
-# 349): such a map would undo the launch's pins, so it is made again (copilot/teams.py)
+# The script of a team map made before pinned starts moved us (and the teammate) after
+# MeleeInitUnits and its start locations were all on the far side: such a map would undo the
+# launch's pins, so it is made again (copilot/teams.py)
 OLD_PLACEMENT = ("gf_CopilotPlaceTeam();", "// every start location is on the far side")
-# 2v3, 2v4 and the 3v3 teammate: the army trigger takes the teammate's workers too (spike S10aa)
+# 2v3, 2v4 and the 3v3 teammate: the army trigger takes the teammate's workers too
 WORKERS_MODES = ("2v3", "2v4", "3v3")
 
 
@@ -383,7 +372,7 @@ def team_script(
                 indent + BANK_INIT,
             ]
         elif teammate and line.startswith(FUNC_ANCHOR):
-            bank = bank_funcs(workers=kind in WORKERS_MODES)  # the workers too (S10aa)
+            bank = bank_funcs(workers=kind in WORKERS_MODES)  # the workers too
             out += [*DESELECT_FUNCS, *bank, line]
         else:
             out.append(line)
@@ -401,8 +390,8 @@ def team_map_name(source_stem: str, kind: str, teammate: bool = False) -> str:
 def slots_problem(name: str, map_info: bytes, kind: str) -> str | None:
     """Why the map's player slots (MapInfo) cannot hold `kind`'s teams; None when they can,
     or when the table does not read (the start locations were checked). A player the map has
-    no slot for gets nothing in the game and loses at once (OldSunTempleLE_2v2, 2026-11-27:
-    Victory at 0.0 s)."""
+    no slot for gets nothing in the game and loses at once (OldSunTempleLE_2v2: Victory at
+    0.0 s)."""
     slots = player_slots(map_info)
     if slots is None:
         return None
@@ -419,7 +408,7 @@ def slots_problem(name: str, map_info: bytes, kind: str) -> str | None:
 def seats_problem(name: str, starts: dict[int, Point], kind: str) -> str | None:
     """Why `kind` cannot be pinned on these start locations (copilot/start_pins.py); None when
     it can: our side on one side of the map and every enemy on the other, or you alone against
-    a full map (a 1v3 on four start locations: one Computer on your side, deviation 302)."""
+    a full map (a 1v3 on four start locations: one Computer on your side)."""
     ours, theirs = (len(t) for t in TEAMS[kind])
     n = len(starts)
     if n < ours + theirs:
@@ -442,7 +431,7 @@ def make_team_map(source: Path, kind: str, maps_dir: Path, teammate: bool = Fals
         raise ValueError(f"teams: one of {', '.join(TEAMS)}, not {kind!r}")
     if teammate and kind not in WITH_TEAMMATE:
         raise ValueError(f"a teammate map is one of {', '.join(WITH_TEAMMATE)}, not {kind}")
-    teammate = teammate or kind in TEAMMATE_MODES  # 2v3, 2v4: always (deviation 330)
+    teammate = teammate or kind in TEAMMATE_MODES  # 2v3, 2v4: always
     teams = TEAMS[kind]
     files = mpq.read_all(source)
     problem = seats_problem(source.stem, starts_by_id(files.get("Objects", b"")), kind)

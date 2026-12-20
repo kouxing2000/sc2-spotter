@@ -1,5 +1,5 @@
 """What a map's ground looks like to you alone against two or three computers: a choke at the
-natural to hold, rocks in the way, an island (Steven, 2026-12-15, `STEVEN` below; deviation 315).
+natural to hold, rocks in the way, an island (`STEVEN` below: the request in its own words).
 Pure: it reads the dumps `copilot maps survey` writes (copilot/map_survey.py), starts no SC2.
 
 Cells: the game's pathing grid, one cell a unit of map distance. A cell's clearance is its
@@ -22,13 +22,13 @@ starts in pairs), so every start is measured as ours, every other one as a compu
              room for buildings)
 Per map, the worst start of ours decides (`MapReport.worst`): you cannot choose it.
 
-Since deviation 359 each launch pins the start locations: our side on one side of the map, every
-enemy on the other (copilot/start_pins.py; which side is ours is drawn too). A 1v2, and a 1v3 on
-six or eight start locations, has every computer across: the map's `across` line measures each
-side's starts against the other side's only (every way the map splits in two: `tied_sides`), and
-fits `far` when the nearest computer is at least rules.far_min by ground. Such a lineup fits a
-map that fits either way (`Table.fits`); a 1v3 on four start locations has one computer on your
-side, and only the first verdict counts.
+Each launch pins the start locations: our side on one side of the map, every enemy on the other
+(copilot/start_pins.py; which side is ours is drawn too). A 1v2, and a 1v3 on six or eight start
+locations, has every computer across: the map's `across` line measures each side's starts against
+the other side's only (every way the map splits in two: `tied_sides`), and fits `far` when the
+nearest computer is at least rules.far_min by ground. Such a lineup fits a map that fits either way
+(`Table.fits`); a 1v3 on four start locations has one computer on your side, and only the first
+verdict counts.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ import numpy as np
 from copilot.config import TEAM_SIDES
 
 Point = tuple[float, float]
-STEVEN = (  # his words
+STEVEN = (  # the request, in Chinese
     "我希望我们可以选一些特定的地图，不是所有地图都适合一打多的。我不是讲过吗？"
     "要有路口可守的，或者有障碍物可挡路的，或者就是岛图"
 )
@@ -419,9 +419,8 @@ class Rules:
     choke_max: float = 9.5
     rocks_shorter: float = 0.1  # rocks block a way: without them a way is this much shorter
     near_min: float = 60.0  # a computer nearer than this by ground: next door, no map for it
-    # every computer across (deviations 358, 359): the nearest this far by ground fits, choke or
-    # not. Mine (Steven has not set it): FearandFaithLE, which fits by its choke, has a computer
-    # at 166 by ground; one next door is 26 to 38 away
+    # every computer across: the nearest this far by ground fits, choke or not. FearandFaithLE,
+    # which fits by its choke, has a computer at 166 by ground; one next door is 26 to 38 away
     far_min: float = 120.0
 
 
@@ -461,7 +460,7 @@ def verdict(report: MapReport, rules: Rules) -> tuple[list[str], str]:
 def measure_across(
     terrain: Terrain, splits: Sequence[tuple[Sequence[Point], Sequence[Point]]]
 ) -> MapReport:
-    """Every computer across (deviation 359): each start of a side against the other side's
+    """Every computer across: each start of a side against the other side's
     starts only, both sides of every split given (start_pins.tied_sides)."""
     reports: list[StartReport] = []
     points: list[Point] = []
@@ -562,8 +561,8 @@ class Table:
 
     def fits(self, name: str) -> bool | None:
         """`name` (a team map's base name: FearandFaithLE for FearandFaithLE_1v3) fits; None:
-        not surveyed. Every computer across (deviation 359: a 1v2, a 1v3 on six or eight start
-        locations): its `across` line fits too."""
+        not surveyed. Every computer across (a 1v2, a 1v3 on six or eight start locations): its
+        `across` line fits too."""
         row = self.maps.get(base_name(name))
         if row is None:
             return None
