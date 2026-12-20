@@ -1,6 +1,6 @@
-# Practice build (兵种专练): adepts. Steven, 2026-12-04: "或者突出某一些兵种，或者某些兵种的搭配，
-# 有些玩家也许想把某个兵种练得更好一点". Adepts from the first one to an adept attack, with
-# shades into the mineral line all along: the unit is the plan.
+# Practice build (兵种专练): adepts, for a player who wants to get better with one unit. Adepts
+# from the first one to an adept attack, with shades into the mineral line all along: the unit is
+# the plan.
 # Source: https://lotv.spawningtool.com/build/182635/ ("Voidray into Adept-Glaives", HuShang, with
 # his VOD; PvZ timing attack; patch 5.0.11, Jan 2024; 110 votes, 99%: the top-rated adept build
 # there since 2023. "A void ray to deny scouting, followed by a mass Adept and Glaives attack").
@@ -12,7 +12,7 @@
 # ~4:05; adepts from every gate: 4 at ~4:20, 8 at ~4:45, 10 at ~5:05; then a robotics facility,
 # a forge and a shield battery by ~6:00. Left out: probes and their chrono boosts (auto_worker), the
 # pylons after the third, four sentries at ~5:35 (the army: section asks for two), and adepts
-# 5-10 as steps: a step counts the adepts alive, and harassing adepts die (simtest 2026-12-04:
+# 5-10 as steps: a step counts the adepts alive, and harassing adepts die (in a simtest,
 # with steps for 8, 9 and 10 adepts the tracker sat behind from 5:24 and the coach skipped two;
 # the army: section asks every idle gate for adepts instead).
 # The harass and where each squad goes are ours (the source names only the attack): the first

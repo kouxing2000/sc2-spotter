@@ -1,6 +1,6 @@
 """building_group: auto_group puts each new production building into group 4 and gives the
 human's selection back every step, while the copilot's other commands go on (unattended;
-Steven 2026-11-29, spike S9, copilot/control/auto_group.py `buildings`).
+spike S9, copilot/control/auto_group.py `buildings`).
 
 With `auto_group.buildings` on the game starts with raw_affects_selection, so every command the
 copilot sends would select its units; the ledger's sink wraps each step's commands to give the
@@ -11,23 +11,23 @@ the race played appear; every step until the stage ends, everything selected (ra
 `is_selected`, any owner) must be what it was:
 
   units     3 army units                              (Set 9 / Recall 9)
-  townhall  his townhall, a building                  (Set 9 / Recall 9)
+  townhall  your townhall, a building                 (Set 9 / Recall 9)
   nothing   a selected unit killed: nothing           (a select toggle on no unit)
   neutral   a mineral field (an enemy's unit the same way: S9) (a select toggle on it)
-  group1    his group 1 (2 units), and a new army unit: auto_group's army update and its
+  group1    your group 1 (2 units), and a new army unit: auto_group's army update and its
             steal in the same steps                    (Set 9 / Recall 9)
-  mixed     an army unit and a building at once (his group 6): one raw command cannot select
+  mixed     an army unit and a building at once (your group 6): one raw command cannot select
             that, the group can                        (Set 9 / Recall 9)
-  worker    an SCV of his                              (Set 9 / Recall 9)
-  release   his townhall again, no new building
+  worker    an SCV of yours                            (Set 9 / Recall 9)
+  release   your townhall again, no new building
 
 and at each stage's end group 4 holds every finished production building, but in `mixed` and
-`worker`: there the buildings' update waits (2026-12-09, deviation 235: giving the selection
-back resets his command card, an SCV's build menu, and his Tab subgroup; the army update's
-rules, copilot/control/auto_group.py `_busy`), so group 4 holds what it had before them and
-the copilot's record says why it waited ("mixed selection", "worker selected"); `release` puts
-them in. A selection of his is the middle of something, so the update comes quiet_s (3) after
-his last act: each stage's check ends 4 s after it. Group 9 (the wrap's) had 3 of his units:
+`worker`: there the buildings' update waits (giving the selection back resets your command
+card, an SCV's build menu, and your Tab subgroup; the army update's rules,
+copilot/control/auto_group.py `_busy`), so group 4 holds what it had before them and the
+copilot's record says why it waited ("mixed selection", "worker selected"); `release` puts
+them in. A selection of yours is the middle of something, so the update comes quiet_s (3) after
+your last act: each stage's check ends 4 s after it. Group 9 (the wrap's) had 3 of your units:
 measured, not judged (its old content is lost: the config says so).
 `--race`: the race played (its production buildings; default terran). `--realtime`: in real
 time (each request is one game loop there too).
@@ -321,7 +321,7 @@ class BuildingGroupScenario:
         groups = {g.control_group_index: g.count for g in bot.state.observation.ui_data.groups}
         check.group4 = groups.get(bot.cfg.auto_group.buildings_group or 4, 0)
         skipped = bot.copilot.auto_group.buildings_due.skipped
-        if check.waits:  # what it had before: the new ones wait (deviation 235)
+        if check.waits:  # what it had before: the new ones wait
             check.want_group4 = self.settled
             check.waited_steps = skipped.get(check.waits, 0) - self.skips_at
         else:
@@ -358,7 +358,7 @@ class BuildingGroupScenario:
             "buildings_waited": dict(group.buildings_due.waited),
             "ui_errors": bot.sink.ui_errors,
             "group1_end": groups.get(1, 0),
-            "group9_end": groups.get(9, 0),  # it had 3 of his: the wrap's now
+            "group9_end": groups.get(9, 0),  # it had 3 of yours: the wrap's now
             "raw_affects_selection": bot.client.raw_affects_selection,
         }
         self.finished = True
@@ -398,7 +398,7 @@ def run(cfg: Config, race: str | None = None, realtime: bool = False, **_: objec
         realtime=realtime,
         run_prefix=f"scenario-building-group-{race}" + ("-realtime" if realtime else ""),
         scenario=scenario,
-        game_time_limit=60,  # 8 stages of 4.4-6 s and the setup: about 41 s (2026-12-09)
+        game_time_limit=60,  # 8 stages of 4.4-6 s and the setup: about 41 s
     )
     results = scenario.results()
     results["realtime"] = realtime

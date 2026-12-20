@@ -1,7 +1,6 @@
-"""zerg_lurker: what the lurker's burrow is worth (the shared auto_deploy's lurker row,
-docs/races/zerg.md Z42). Two lurkers stand, eight marines charge from 14 away; --compare:
-auto_deploy on and off in turn (off, nobody burrows them: up, a lurker has no weapon).
-scenarios/zerg_fight.py runs it."""
+"""zerg_lurker: what the lurker's burrow is worth (the shared auto_deploy's lurker row). Two
+lurkers stand, eight marines charge from 14 away; --compare: auto_deploy on and off in turn (off,
+nobody burrows them: up, a lurker has no weapon). scenarios/zerg_fight.py runs it."""
 
 from __future__ import annotations
 

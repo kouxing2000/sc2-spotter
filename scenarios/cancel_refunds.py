@@ -1,7 +1,7 @@
 """cancel_refunds: what SC2 5.0.17 gives back for each cancel, and what a destroyed building's
-work loses (rule 3, before auto_cancel decides anything; Steven, 2026-11-25: "我在想, 我们有没有
-一种可以帮助取消的? 比如说马上被打爆了, Copilot 可以做吗"). An investigation, not a regression
-test (docs/test-audit.md). `--race` zerg (default), terran, protoss; about 40 s each.
+work loses (rule 3, before auto_cancel decides anything: can the copilot cancel what is about
+to be destroyed?). An investigation, not a regression test. `--race` zerg (default), terran,
+protoss; about 40 s each.
 
 Setup (debug): 5000 / 5000, the starting workers killed (no income: the bank moves only by the
 cases), a few idle workers, the tech each case needs, the copilot's assists off. Then one case

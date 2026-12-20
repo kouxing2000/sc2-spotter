@@ -1,4 +1,4 @@
-"""Automatic marks: the simulated player's `!bug` (deviation 165). Each detector looks at one
+"""Automatic marks: the simulated player's `!bug`. Each detector looks at one
 `Observation` a step (made by scenarios/simtest.py from the game and the copilot) and returns
 the notes to mark; the simtest writes each as the same mark as `!bug` (Copilot.mark with the
 detector's name: auto true). Thresholds: config/simtest.yaml `detectors`. Pure, so each is
@@ -7,21 +7,21 @@ tested without SC2 (tests/test_simtest.py).
   supply_blocked     supply blocked for supply_blocked_s (the first block at opening_cap, Zerg's
                      14/14 opening, for opening_block_s), while supply is the copilot's job
                      (auto_supply on auto). A block is the summary's (copilot/telemetry/
-                     summary.py `supply_blocked`, deviation 213): something waits for supply
-                     (the coach's supply_waiting, named in the note), not only 0 supply left,
-                     so the marks and the summary's blocks agree (deviation 225; before, 15/15
-                     with the SCV still in production was a block here and none there). When
+                     summary.py `supply_blocked`): something waits for supply (the coach's
+                     supply_waiting, named in the note), not only 0 supply left, so the marks
+                     and the summary's blocks agree (15/15 with the SCV still in production is
+                     no block). When
                      the player builds the supply (remind, off) a
                      block is counted (`player_blocked_s`), not marked: the copilot's part is
-                     the line, and reminder_missing marks a late one (2026-11-25, the lean gate).
+                     the line, and reminder_missing marks a late one.
                      Nor within took_held_s after the player spent the money the copilot held
-                     for it (the sloppy profile's spend_held: the nightly of 2026-12-01, an
-                     8 s Protoss block at 0:29 after the pylon's money went on a probe at 0:09)
+                     for it (the sloppy profile's spend_held: a nightly run had an 8 s Protoss
+                     block at 0:29 after the pylon's money went on a probe at 0:09)
   idle_banked        a building the copilot should be using (a townhall while auto_worker is on
                      auto and short of its target) idle while idle_banked_minerals are banked,
                      for idle_banked_s; it names the building and the assist. The player's own
                      idle production (the army: the simulated player's) is only counted
-                     (`player_idle_s`), not marked (round 1, 2026-11-24: most marks were that)
+                     (`player_idle_s`), not marked (marked, it made most of the marks)
   refused / missing  a copilot command the game refused, or one never echoed
   tug_of_war         the copilot's lease on one unit taken back tug_of_war_n times within
                      tug_of_war_s (the copilot and the player ordering it back and forth)
@@ -31,18 +31,18 @@ tested without SC2 (tests/test_simtest.py).
                      base_room or more, for base_s
   gas_wait_empty     something waits on gas for gas_wait_empty_s with a gas building emptied
                      (auto_gas on auto) while auto_gas does not call gas short (it is not
-                     putting workers back; round 2, 2026-11-25: 8 on gas and rising at the mark)
+                     putting workers back; a false mark had 8 on gas and rising)
   player_stalled     the player does nothing: supply has not grown for stall_s while
                      stall_minerals or more were banked all that time, before 200 supply
-                     (2026-11-25: sim-p-sentryblink passed strict for days on 12 workers)
+                     (sim-p-sentryblink once passed strict for days on 12 workers)
   below_benchmark    workers or army supply under the race's curve (`benchmarks`: what a human
                      still has by 3:00, 5:00, 6:00) times the profile's benchmark_factor
                      (sloppy 0.85), rounded up; checked once at each time
   reminder_missing   a remind-mode line the player waits for (supply, workers, idle workers)
                      not said since the need began, reminder_wait_s after it was due (a line
                      said before the player's own "due" counts: the coach's worker_idle
-                     speaks after 3 s idle, the simulated player waits 5; 2026-11-24 sloppy
-                     run, a false mark at 5:46)
+                     speaks after 3 s idle, the simulated player waits 5; a sloppy run had
+                     a false mark at 5:46)
 """
 
 from __future__ import annotations
@@ -93,8 +93,8 @@ class Observation:
     workers: int | None = None
     army_supply: float | None = None
     supply_auto: bool | None = None  # auto_supply on auto (None: not known, marked as before)
-    # what waits for supply (the coach's supply_waiting, what the summary's blocks count by:
-    # deviation 213); supply_waits is the summary's `waiting`: None (not asked) is the old
+    # what waits for supply (the coach's supply_waiting, what the summary's blocks count
+    # by); supply_waits is the summary's `waiting`: None (not asked) is the old
     # rule, 0 supply left
     supply_waiting: str | None = None
     supply_waits: bool | None = None

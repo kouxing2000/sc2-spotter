@@ -1,8 +1,7 @@
-# copilot simtest: a simulated player who does what is not the copilot's job (Steven,
-# 2026-11-24: "模拟一个玩家只做 Copilot 以外的事情"). Read by the test rig only
-# (scenarios/sim_profile.py), never by the copilot. Deviation 165.
+# copilot simtest: a simulated player who does what is not the copilot's job. Read by the
+# test rig only (scenarios/sim_profile.py), never by the copilot.
 
-minutes: 8.0                # game minutes (fast mode); limits.max_wall_s (180 s) still applies
+minutes: 8.0                # game minutes (fast mode); limits.max_wall_s still applies
 profile: careful            # the default; `copilot simtest --profile sloppy`
 seed: 1                     # the same seed gives the same choices (and the same game seed)
 think_s: 0.25               # how often it looks for something to do (one focus at a time)
@@ -42,7 +41,7 @@ profiles:
     transfer_late_s: [10.0, 30.0]  # ...later
     forget_rally: 0.3
 
-army:                       # scenarios/sim_army.py (step 3: the player fights, 2026-11-25)
+army:                       # scenarios/sim_army.py: the player fights
   every_s: 5.0              # looks at the army this often
   defend_radius: 30.0       # enemy army this close to a town hall (ours or the ally's): defend
   rally_out: 6.0            # idle army waits this far from the natural toward the map center
@@ -65,9 +64,9 @@ detectors:
   min_gap_s: 30.0           # a detector marks at most this often
   max_marks: 30             # in all, per game
   supply_blocked_s: 8.0     # supply blocked this long, as the summary counts a block: something
-                            # waits for supply (the coach's supply_waiting; deviation 213, 225)
+                            # waits for supply (the coach's supply_waiting)
   opening_cap: 14           # Zerg's opening 14/14 (before the 13 overlord): the first block
-  opening_block_s: 15.0     # ...at this cap is allowed this long (round 2: 13.6-14.0 s)
+  opening_block_s: 15.0     # ...at this cap is allowed this long (measured: 13.6-14.0 s)
   took_held_s: 30.0         # a block this soon after the player spent the held supply money: the player's
   idle_banked_minerals: 500 # the copilot's production idle (a townhall auto_worker should
   idle_banked_s: 20.0       # ...use) while this much is banked, this long; the player's own
@@ -82,7 +81,7 @@ detectors:
   stall_s: 90.0             # player_stalled: supply flat this long...
   stall_minerals: 400       # ...with this much banked all along (before 200 supply)
   # below_benchmark: what a sloppy human still has (game second -> at least); the copilot is
-  # there to help such a player, so a game under these is a finding (2026-11-25)
+  # there to help such a player, so a game under these is a finding
   benchmarks:
     terran:  { workers: { 180: 18, 300: 28 }, army_supply: { 360: 16 } }
     protoss: { workers: { 180: 18, 300: 28 }, army_supply: { 360: 16 } }
@@ -91,6 +90,6 @@ detectors:
     protoss/3gatestalker: { workers: { 300: 20 } }   # natural at 3:25
     protoss/blink:        { workers: { 300: 20 } }   # 2-gate blink, then expand
     # 12 pool: drones to 14, then six lings and their supply, the natural at 17 (about 1:50);
-    # 2026-12-04, seed 1 vs Zerg Easy: 19 workers at 3:00, 36 at 5:00 with Z46 (16 and 26
+    # seed 1 vs Zerg Easy: 19 workers at 3:00, 36 at 5:00 with Z46 (16 and 26
     # before it, the pool at 0:42)
     zerg/pool12:          { workers: { 180: 16, 300: 26 } }

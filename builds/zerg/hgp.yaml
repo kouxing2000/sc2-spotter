@@ -1,4 +1,4 @@
-# Example build (Steven chose examples; replace with your own later). `copilot play --race zerg
+# Example build (replace with your own later). `copilot play --race zerg
 # --build hgp`, or `!build hgp` in game. The default against Terran (config/races/zerg.yaml).
 #
 # Each step: supply (fires at this supply) or time ("m:ss" game time), item (a UnitTypeId or
@@ -47,7 +47,7 @@ army:
 armies:
   lingbane: { ZERGLING: 10, BANELING: 4, MUTALISK: 2 }
   roach: { ROACH: 8, RAVAGER: 2, ZERGLING: 4, HYDRALISK: 4 }
-  # 2026-12-04: ling bane hydra, jeepers' "Ling/Bane/Hydra" ZvT (Spawning Tool 204800)
+  # ling bane hydra, jeepers' "Ling/Bane/Hydra" ZvT (Spawning Tool 204800)
   lingbanehydra: { ZERGLING: 8, BANELING: 4, HYDRALISK: 6 }
 
 # The plan (format: builds/protoss/README.md). Ours, as the build (an example, no source): drone

@@ -1,4 +1,4 @@
-"""zerg_macro: Zerg's auto-macro behaviors in one game on Simple64, unattended (docs/races/zerg.md).
+"""zerg_macro: Zerg's auto-macro behaviors in one game on Simple64, unattended.
 
   opening  the game's start (12 drones, 3 larva, 12/14): drones from larva, the 13 overlord
            ordered at supply <= OPENING_OVERLORD_AT within OPENING_OVERLORD_BY_S, one overlord
@@ -14,8 +14,8 @@
            for you. At every step drone eggs <= larva.share x (larva + eggs) + 1 (one egg of
            slack: an overlord egg hatching shrinks the eggs), and it still makes drones
   mid      from the end of the opening to the load (two hatcheries, two queens injecting,
-           drones to 32): supply blocked at most MID_BLOCK_OK_S (run 1, before Z3's late_from_cap
-           15: 21 s at 28/28 and 36/36 under the opening's one-at-a-time rule)
+           drones to 32): supply blocked at most MID_BLOCK_OK_S (without late_from_cap 15: 21 s
+           at 28/28 and 36/36 under the opening's one-at-a-time rule)
   load     the supply cap past the opening (LOAD_OVERLORDS overlords spawned) and all resources,
            then zerglings faster and faster, as production grows in a game: one every
            LOAD_START_EVERY_S down to every LOAD_EVERY_S (0.5 supply/s, as Terran's load) over
@@ -158,7 +158,7 @@ class ZergMacroScenario:
                 r.overlord_done_s = round(t, 2)
             else:
                 r.notes.append("the first overlord did not land in time")
-            # at the cap, as before deviation 213 (the load's zerglings come by debug)
+            # at the cap (the load's zerglings come by debug)
             r.opening_blocked_s = round(bot.copilot.stats.supply_capped_loops / 22.4, 1)
             r.opening_ok = (
                 done
@@ -301,8 +301,8 @@ class ZergMacroScenario:
 
 
 def run(cfg: Config, *, trials: int = 1, **_: object) -> int:
-    # `share` checks Z2's share itself while nobody morphs larva, which Z36 would release after
-    # share_release_s (tests/test_race_zerg_macro.py has that rule): kept here
+    # `share` checks the larva share itself while nobody morphs larva, which the share release
+    # would free after share_release_s (tests/test_race_zerg_macro.py has that rule): kept here
     cfg = with_overrides(
         cfg,
         {

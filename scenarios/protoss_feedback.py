@@ -1,5 +1,5 @@
-"""protoss_feedback: high templar Feedback enemy casters that have energy (auto_feedback, the first
-batch of Protoss casts, 2026-11-26). The rig: scenarios/trials.py, with
+"""protoss_feedback: high templar Feedback enemy casters that have energy (auto_feedback). The
+rig: scenarios/trials.py, with
 scenarios/protoss_casts.py's CastSpec.
 
 Each trial: TEMPLARS high templar (100 energy) hold position at the map center; INFESTORS infestors

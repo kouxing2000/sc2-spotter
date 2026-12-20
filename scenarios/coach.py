@@ -1,4 +1,4 @@
-"""coach: every section 8 rule fires on a staged opening (Phase 3; unattended, not realtime).
+"""coach: every basic coach rule fires on a staged opening (unattended, not realtime).
 
 Nobody plays: the CC never trains, so the opening stalls and the scenario moves it on with debug
 commands (it never orders our units; the copilot's macro behaviors are off or on remind, so
@@ -12,9 +12,9 @@ nothing else acts):
   32 s   a finished barracks                the barracks step is done; bank_minerals (at 33 s,
                                              while the barracks is new), idle_production (it is
                                              idle 3 s; bank_minerals is quiet from then: the idle
-                                             line says what to spend on, 2026-11-27)
+                                             line says what to spend on)
   42 s   an orbital command (50 energy)     energy_ready; the orbital step is done
-         (Terran gives the orbital's energy to auto_mule, casters {}: deviation 180. Here
+         (Terran gives the orbital's energy to auto_mule, casters {}. Here
          auto_mule is off and the orbital is a caster again, so energy_ready is still heard;
          auto_mule's own line is its remind test, tests/test_race_terran_skills.py)
   55 s   leave
@@ -23,10 +23,10 @@ The voice is the real queue (copilot/coach/voice.py) with a fake process that "s
 while in game seconds, so priorities, the gap and the queue run as in a game. Checks: the game
 data the coach reads at the start (creation and research abilities, costs), every rule spoken
 at least once, the block warned at least 5 s ahead (G3), the steps done, the hotkeys said;
-the game chat (voice.chat, 2026-11-29): each line spoken of voice.chat_rules' rules in it once
-(by default the build's steps and the plan's calls: build_behind here; deviation 344, Steven
-2026-12-16: "也精简"), each build step said once (coach.chat_next), nothing else (worker_idle,
-supply_soon... voice only), and SC2 shows every line sent.
+the game chat (voice.chat): each line spoken of voice.chat_rules' rules in it once (by default
+the build's steps and the plan's calls, kept short: build_behind here), each build step said
+once (coach.chat_next), nothing else (worker_idle, supply_soon... voice only), and SC2 shows
+every line sent.
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ RULES = (
     "bank_minerals",
     "energy_ready",
 )
-KEYS = ("B S", "B B")  # the first two steps' hotkeys (Steven: hotkeys with "next")
+KEYS = ("B S", "B B")  # the first two steps' hotkeys (said with "next")
 
 
 def want_lines(language: str = "zh") -> tuple[str, ...]:
@@ -218,9 +218,9 @@ class CoachScenario:
             problems.append(f"build steps not done: {missing_steps}")
         if missing_lines:
             problems.append(f"lines not said: {missing_lines}")
-        # coach.chat_next (Steven, 2026-11-23) and voice.chat (2026-11-29): every line sent to
-        # the game chat comes back in it, Chinese intact (SC2 accepted it; how it looks is
-        # Steven's to judge). Not the last second: what is sent as it leaves cannot come back
+        # coach.chat_next and voice.chat: every line sent to the game chat comes back in it,
+        # Chinese intact (SC2 accepted it; how it looks is for a person to judge). Not the last
+        # second: what is sent as it leaves cannot come back
         sent = [text for t, text in self.chat_sent if t < END_S - 1.0]
         back = {text for _, text in self.chat_back}
         if len(sent) < 2 or any(text not in back for text in sent):
@@ -280,7 +280,7 @@ def run(cfg: Config, **_: object) -> int:
             # came due at 32 s with the barracks, so 4 lines in 8 s; idle_production waited
             # past the voice's 5 s and was dropped, and the per-minute cap held it to the end
             # (55 s). This staged opening squeezes a minute into seconds; in the simtests it is
-            # said 6-9 times. Scouting is `scenario scout`'s (deviation 186).
+            # said 6-9 times. Scouting is `scenario scout`'s.
             "coach": {"build": BUILD, "scout": {"enabled": False}},
             "macro": {
                 "auto_supply": {"mode": "remind"},

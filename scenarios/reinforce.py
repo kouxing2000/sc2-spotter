@@ -1,38 +1,38 @@
-"""reinforce: the Computer's reinforcements after a won fight (Steven, 2026-12-14: "给电脑补兵",
-deviation 264). On Simple64, Terran vs a VeryEasy Zerg, not realtime, nobody plays; about 40
-game seconds:
+"""reinforce: the Computer's reinforcements after a won fight (`!reinforce`: the Computer gets
+units so the game stays a contest). On Simple64, Terran vs a VeryEasy Zerg, not realtime, nobody
+plays; about 40 game seconds:
 
   SPAWN_AT_S   our army (OURS) in front of our main, toward the map center; FOE_AT_S later a
                small Zerg army (FOES) a few cells from it, for the Computer: the units shoot
                on their own and ours win
   the ask      the copilot asks (mode remind, the default): its question said once, a
                `reinforce_ask` event
-  "!reinforce" typed in the game chat a second after it, as Steven would: the reinforcements
+  "!reinforce" typed in the game chat a second after it, as a player would: the reinforcements
                go out (debug_create_unit for player 2) at the Computer's main, behind its
                hatchery, at least min_distance from our army; their types from what we saw
                (roaches and zerglings); their value close to percent x ours - theirs. The map is
                then shown (debug_show_map) and the units counted there
   again        refused: the cooldown (reinforce_wait; OVERRIDES sets cooldown_s 90, the
-               default has none since deviation 314)
+               default has none)
   "!reinforce auto"  the mode changes
 
 Then the run folder: one `reinforce` event, two `reinforce_request` events (sent, then refused:
-wait; deviation 369), summary.json's reports.reinforce (count 1, its value), runs/index.jsonl's
+wait), summary.json's reports.reinforce (count 1, its value), runs/index.jsonl's
 last line `reinforced: 1`.
 
 The won-fight thresholds are lowered for the small fight (OVERRIDES: won_kill_min 600): the
-defaults were checked on Steven's games (docs/reinforce-spikes/s11a_trigger.py), this checks
-the mechanism. The scenario sets `reinforce = True`: only a person's game is allowed otherwise.
+defaults were checked on played games, this checks the mechanism. The scenario sets `reinforce =
+True`: only a person's game is allowed otherwise.
 
-`--matchup team` (deviation 368; Steven, 2026-12-18: reinforcements in team games, sized by
-"Your whole side"): a 2v2 on Flat64_2v2 (start locations pinned), we Terran with a Terran
-Computer ally, against a Zerg (player 3) and a Protoss (player 4) Computer, VeryEasy, not
-realtime, about 20 game seconds; reinforce.mode off (only the requests typed):
+`--matchup team` (reinforcements in team games, sized by your whole side): a 2v2 on Flat64_2v2
+(start locations pinned), we Terran with a Terran Computer ally, against a Zerg (player 3) and a
+Protoss (player 4) Computer, VeryEasy, not realtime, about 20 game seconds; reinforce.mode off
+(only the requests typed):
 
   TEAM_AT_S    our army (OURS) and the ally's (ALLY_ARMY, player 2) a few cells from each one's
                start; the map shown; then each enemy a small army of its own race by its start
                (THREE, FOUR): seen, so theirs counts both and each one's mix is its own
-  "!reinforce 1"  refused: their armies seen reach 1% of ours ("enough"; deviation 369: the
+  "!reinforce 1"  refused: their armies seen reach 1% of ours ("enough"; the
                refusal is a `reinforce_request` event with its reason and line)
   "!reinforce 100"  one request: a spawn for each enemy, an equal part of 1.0 x ours - theirs,
                ours your side's (yours plus the ally's); each behind its own main, of its own
@@ -40,7 +40,7 @@ realtime, about 20 game seconds; reinforce.mode off (only the requests typed):
   player 4 out every unit and building of player 4 killed (debug), an SCV of ours on its start
                (in sight without the map shown): it has nothing left
   "!reinforce 100"  again, with marines of ours (ON_HALL) put on player 3's only hall as it is
-               typed (Steven's 2v4 gave 4.9 there; deviation 369): only player 3 gets units, all
+               typed (a played 2v4 gave 4.9 there): only player 3 gets units, all
                of the target, at least min_distance from every unit of our side (spot "away")
   all out      the map hidden again, a medivac of ours over player 3's start; a second later
                player 3 a hatchery where our side does not see (HIDDEN; made in the step the
@@ -87,8 +87,8 @@ GIVE_UP_S = 45.0  # game seconds; the game's limit is GAME_LIMIT_S
 GAME_LIMIT_S = 60
 OVERRIDES: dict[str, Any] = {
     "game": {"race": "terran", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
-    # small fight: lower thresholds (the defaults: S11a); ours is health-scaled after it
-    # cooldown_s: no gap by default (deviation 314); the scenario still checks the mechanism
+    # small fight: lower thresholds; ours is health-scaled after it
+    # cooldown_s: no gap by default; the scenario still checks the mechanism
     "reinforce": {
         "mode": "remind",
         "won_kill_min": 600,
@@ -99,7 +99,7 @@ OVERRIDES: dict[str, Any] = {
 
 
 class ReinforceScenario:
-    reinforce = True  # CopilotBot: Reinforce.allowed in this game (deviation 264)
+    reinforce = True  # CopilotBot: Reinforce.allowed in this game
 
     def __init__(self, min_distance: float, wait_line: str, percent: int) -> None:
         self.min_distance = min_distance  # reinforce.min_distance
@@ -249,7 +249,7 @@ def judge(s: ReinforceScenario) -> dict[str, bool]:
         and str(again.get("line", "")).startswith(s.wait_line),
         "mode_changed": s.mode_after == "auto",
         "event": s.after.get("events_reinforce") == 1 and s.after.get("events_ask", 0) >= 1,
-        # every request's outcome in the run folder (deviation 369): sent, then the cooldown's
+        # every request's outcome in the run folder: sent, then the cooldown's
         "request_events": [r["reason"] for r in s.after.get("requests", [])] == ["sent", "wait"],
         "summary": summary.get("count") == 1 and summary.get("value") == spawn_.get("value"),
         "index": bool(s.after.get("index_this_run")) and s.after.get("index_reinforced") == 1,
@@ -275,7 +275,7 @@ def read_after(outcome: GameOutcome) -> dict[str, Any]:
         "events_reinforce": sum(1 for e in events if e.get("kind") == "reinforce"),
         "event_players": [e.get("player") for e in events if e.get("kind") == "reinforce"],
         "events_ask": sum(1 for e in events if e.get("kind") == "reinforce_ask"),
-        # each request's outcome and each enemy out or back in (deviation 369)
+        # each request's outcome and each enemy out or back in
         "requests": [
             {k: e.get(k) for k in keep} for e in events if e.get("kind") == "reinforce_request"
         ],
@@ -290,13 +290,13 @@ def read_after(outcome: GameOutcome) -> dict[str, Any]:
     }
 
 
-# ---------------------------------------------------------------- --matchup team (dev. 368)
+# ---------------------------------------------------------------------------- --matchup team
 
 TEAM_AT_S = 0.5
 FOES_AT_S = 1.0
 FIRST_AT_S = 3.0  # "!reinforce 1", then "!reinforce 100": both enemies' armies seen by then
 KILL_WAIT_S = 2.0  # player 4 killed, then the second request this long after
-HIDE_WAIT_S = 1.0  # (dev. 369) the hidden hatchery made, then player 3's other things killed
+HIDE_WAIT_S = 1.0  # the hidden hatchery made, then player 3's other things killed
 TEAM_GIVE_UP_S = 40.0
 TEAM_LIMIT_S = 50
 TEAM_OUT = 8.0  # our and the ally's army: this far from each one's start, toward the center
@@ -307,9 +307,9 @@ FOUR = ((UnitTypeId.STALKER, 3), (UnitTypeId.ZEALOT, 3))  # 825
 OWN_TYPES = {3: {"ROACH", "ZERGLING"}, 4: {"STALKER", "ZEALOT"}}
 ALLY_ID, ENEMY_IDS = 2, (3, 4)
 TEAM_PERCENT = 100
-ENOUGH_PERCENT = 1  # (dev. 369) "!reinforce 1": refused, their armies seen reach it
-# (dev. 369) ours on player 3's only hall as the second request is typed: the spot keeps
-# min_distance from them too (Steven's 2v4: 4.9)
+ENOUGH_PERCENT = 1  # "!reinforce 1": refused, their armies seen reach it
+# ours on player 3's only hall as the second request is typed: the spot keeps
+# min_distance from them too (a played 2v4: 4.9)
 ON_HALL = ((UnitTypeId.MARINE, 10),)
 ON_HALL_NEAR = 8.0  # counted on the hall within this of its pin
 EYES = ((UnitTypeId.MEDIVAC, 1),)  # over player 3's start: its zerg cannot shoot it
@@ -633,7 +633,7 @@ def judge_team(s: TeamScenario) -> dict[str, bool]:
     last = requests[-1] if requests else {}
     return {
         "enemies_only": s.enemies == list(ENEMY_IDS) and set(s.pins) >= {1, 2, 3, 4},
-        # (c) the refusal: said, and in the run folder with its reason (deviation 369)
+        # (c) the refusal: said, and in the run folder with its reason
         "refused_enough": bool(s.answers)
         and s.answers[0]["line"] == s.enough_line
         and s.answers[0]["sent"] == 0

@@ -1,15 +1,15 @@
-"""perf_late: where on_step's time goes in a late game (Steven, 2026-12-14: "先做每帧耗时";
-deviation 280). Terran on Simple96 (his game's map) against a VeryEasy Zerg, not realtime,
-nobody plays; the copilot as in his game: every assist at its default, the coach on fastbc.
+"""perf_late: where on_step's time goes in a late game (the time per step first). Terran on
+Simple96 (the map of the played game below) against a VeryEasy Zerg, not realtime, nobody plays;
+the copilot as in that game: every assist at its default, the coach on fastbc.
 
-His game (runs/20261210-134803, fastbc vs Zerg Harder, 13:37): on_step p95 21.14 ms, over the
+The played game (fastbc vs Zerg Harder, 13:37): on_step p95 21.14 ms, over the
 20 ms budget; auto_repair the costliest part from 11:00 on (up to 13.7 ms a step: damaged
 battlecruisers out on the map, 7000 minerals in the bank), then the snapshot (about 4 ms).
 This lays out such a game with debug in its first seconds, the same every time (SEED):
 
   home    a command center at the natural, SCVS idle SCVs at the two (idle_worker sends them
           mining), refineries on the geysers there, STRUCTURES (depots, production, turrets, a
-          bunker) round the main, 5000 minerals and gas more (debug; his bank: without gas
+          bunker) round the main, 5000 minerals and gas more (debug; that game's bank: without gas
           the game refuses a BC's repair, NotEnoughVespene)
   army    ARMY in the map's middle with ESCORTS idle SCVs; HOME_BCS battlecruisers by the main
   waves   every WAVE_EVERY_S from WAVE_AT_S a Zerg wave (WAVE) next to the army: the units

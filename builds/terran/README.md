@@ -8,7 +8,7 @@ To add a build: copy [`builds/TEMPLATE.yaml`](../TEMPLATE.yaml), then check it w
 (one game, under 4 minutes); see
 [CONTRIBUTING.md, "Adding a build"](../../CONTRIBUTING.md#adding-a-build).
 
-Researched builds (2026-11-23, Spawning Tool top-rated 12-worker builds, patches 5.0.11–5.0.15,
+Researched builds (Spawning Tool's top-rated 12-worker builds as of November 2026, patches 5.0.11–5.0.15,
 cross-checked against a second source and Liquipedia's Reaper FE opening; the local game is
 5.0.17, which brought 12 workers back):
 
@@ -63,7 +63,7 @@ type (`FACTORYREACTOR`); how the tracker counts a swapped add-on is still to be 
 
 ## The plan: what the army is for
 
-Every Terran build has a `plan:` (format: `builds/protoss/README.md`; the coach says each phase, counts down to the next, and weighs the armies). The timings come from the build's source where it gives them. The rest is ours and says so in the plan's comment. The units and upgrades in its composed words ("两个寡妇雷、一个医疗运输机骚扰对面矿区", "等兴奋剂") are named from `config/races/terran.zh.yaml` / `terran.en.yaml` (`unit_names`, `upgrade_names`), not from the steps' `say` (2026-12-04; `builds/protoss/README.md`).
+Every Terran build has a `plan:` (format: `builds/protoss/README.md`; the coach says each phase, counts down to the next, and weighs the armies). The timings come from the build's source where it gives them. The rest is ours and says so in the plan's comment. The units and upgrades in its composed words ("两个寡妇雷、一个医疗运输机骚扰对面矿区", "等兴奋剂") are named from `config/races/terran.zh.yaml` / `terran.en.yaml` (`unit_names`, `upgrade_names`), not from the steps' `say` (`builds/protoss/README.md`).
 
 | key | phases (posture: when) | from the source / ours |
 | --- | --- | --- |
@@ -100,7 +100,7 @@ Every Terran build has `scout:` (the format: `builds/protoss/README.md`, "Scouti
 | `reaperpractice` | the (proxy) barracks' SCV (gas, natural); a scan at 4:30 | ours (no reaper step: two barracks make the first two at once, and the plan's line at 2 reapers would bury it) |
 | `libpractice` | SCV (gas, natural); the reaper (natural, third); a scan at 5:30 | ours |
 
-No step comes due with a plan phase (the same unit count, or the same time): the plan's line is long ("两个恶火好了，去对面三矿烧工蜂：..." about 6 s), a step said with it waits behind it past the voice's `max_queue_age_s` (5 s) and is lost, since each step is said once (tvz211's hellion step, simtest 2026-11-26).
+No step comes due with a plan phase (the same unit count, or the same time): the plan's line is long ("两个恶火好了，去对面三矿烧工蜂：..." about 6 s), a step said with it waits behind it past the voice's `max_queue_age_s` (5 s) and is lost, since each step is said once (tvz211's hellion step, in a simtest).
 
 A scan step before 5:30 spends energy that auto_mule would make a MULE with; from 5:30 (or once cloak was seen) auto_mule keeps one scan's energy anyway.
 

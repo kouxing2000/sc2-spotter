@@ -1,4 +1,4 @@
-"""xelnaga: the copilot runs on at a Xel'Naga tower (2026-11-25, deviation 107). Spike S8 died
+"""xelnaga: the copilot runs on at a Xel'Naga tower. Spike S8 died
 on a Battle.net map with "2009 is not a valid UnitTypeId": SC2 5.0.17's
 XELNAGATOWERRANGEINDICATORDUMMY is newer than burnysc2 7.3.0, whose Unit.type_id raises for
 it, and burnysc2 reads type_id for every own unit every step. copilot/compat.py now gives such

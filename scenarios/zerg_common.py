@@ -1,8 +1,8 @@
 """Helpers the Zerg scenarios share (scenarios/zerg_*.py).
 
 Orders are read from the raw protos, not burnysc2's `Unit.orders`: that looks every order up in
-its ability table and raises on ids newer than burnysc2 7.3 (the Protoss session's warpgate
-morph, 4115; a Zerg morph may have one too). The copilot's snapshot does the same (38da8d4).
+its ability table and raises on ids newer than burnysc2 7.3 (a gateway's warpgate morph, 4115;
+a Zerg morph may have one too). The copilot's snapshot does the same (38da8d4).
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from copilot.bot import CopilotBot
 
 # The zergling's baneling morph by its name in SC2's data. In 5.0.17 it is 4124 (found by the
-# scenario baneling_morph, since replaced by zerg_morphs' BANELING row; Z26, Z27): burnysc2's
+# scenario baneling_morph, since replaced by zerg_morphs' BANELING row): burnysc2's
 # enum calls 4124 MOTHERSHIPCLOAK_ORACLECLOAKFIELD and names 4121 MORPHTOBANELING_BANELING
 # (its ids are another build's: 4121 is an observer's morph here), and the game data still
 # gives 80 (MorphZerglingToBaneling) as the BANELING's creation ability, not available: SC2

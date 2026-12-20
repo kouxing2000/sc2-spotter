@@ -1,19 +1,18 @@
-"""`copilot suite NAME`: a named list of game tests (config/suites.yaml), run unattended (test
-audit, 2026-11-25; it replaces a script that lived in a scratchpad).
+"""`copilot suite NAME`: a named list of game tests (config/suites.yaml), run unattended.
 
 Each item is one `copilot` command, run as its own process, so each takes its own game slot
 (copilot/game_lock.py) and keeps its own limits.max_wall_s. The suite's streams run in
 parallel, the second a few seconds after the first. `copilot suite NAME` spreads the commands
 over as many streams as the suite has, the longest first by their last wall times
-(scenarios/changed.py's evened; test review, 2026-12-16): the lists as written say how many
+(scenarios/changed.py's evened): the lists as written say how many
 streams and where an item is listed, not the order it runs in. An item that finds both slots
 busy (exit 4) waits RETRY_S and tries again, up to MAX_TRIES. A simtest gets --strict. Each
 item's output goes to a log in runs/suite-<name>-<time>/; after it, the run folders it names are
 read for the game's refusals not on config/refusals.yaml (copilot/telemetry/refusals.py), which
 fail it.
 
-Each try of an item may take limits.max_wall_s plus TIMEOUT_EXTRA_S (code audit, 2026-11-26: a
-game stuck while SC2 started held the whole suite); past that the command and the SC2 it
+Each try of an item may take limits.max_wall_s plus TIMEOUT_EXTRA_S (so a game stuck while SC2
+starts cannot hold the whole suite); past that the command and the SC2 it
 started are killed (scenarios/processes.py).
 
 The verdict per item: PASS (exit 0, nothing refused), FAIL (another exit), REFUSED (exit 0 but
@@ -22,15 +21,15 @@ scenario that ran without a verdict), TIMEOUT (killed at its deadline; exit -1 i
 The summary table is printed and written as summary.json; the suite exits 1 unless every item
 passed.
 
-A group (test 8 of the code audit, Steven 2026-11-27: "可以一个里面包含多个相关的"): an item
-whose value is a list of items, each a `scenario NAME ...` of a trial scenario. Its items (the
-parts) stay items of the stream (`Item.group` names the group: the covers check and the lists
-read them as before), but run as one command, one game: `copilot scenario together --matchup
-GROUP` (scenarios/together.py; `GROUP:A,B` for some of them, --only). The table has the group's
-own row (the game: its wall time, refusals, tries) and each part's row under it, with the
-part's verdict and its own wall time in the game; a part's log points to its own folder
-(parts/<name>/ of the game's run folder), so scenarios/value.py reads it as a run of its own.
-The group passes when the game and every part passed.
+A group (several related trials in one game): an item whose value is a list of items, each a
+`scenario NAME ...` of a trial scenario. Its items (the parts) stay items of the stream
+(`Item.group` names the group: the covers check and the lists read them as before), but run as
+one command, one game: `copilot scenario together --matchup GROUP` (scenarios/together.py;
+`GROUP:A,B` for some of them, --only). The table has the group's own row (the game: its wall
+time, refusals, tries) and each part's row under it, with the part's verdict and its own wall
+time in the game; a part's log points to its own folder (parts/<name>/ of the game's run
+folder), so scenarios/value.py reads it as a run of its own. The group passes when the game and
+every part passed.
 """
 
 from __future__ import annotations
@@ -251,7 +250,7 @@ def run_item(
         code = EXIT_TIMEOUT if done is None else done
         if code != EXIT_BUSY:
             break
-        time.sleep(retry_s)  # both game slots busy: another session's game
+        time.sleep(retry_s)  # both game slots busy: another run's game
     refused = refused_in(run_folders(log.read_text(encoding="utf-8", errors="replace")))
     return Outcome(
         item.name, "copilot " + " ".join(item.args), code, verdict(code, refused),
@@ -341,7 +340,7 @@ def table(outcomes: list[Outcome], elapsed_s: float | None = None) -> str:
     the items (parts included), as before groups; the wall time of the commands (each game once)
     under it. elapsed_s: the suite from start to end. The streams run at the same time, so the
     commands' wall s added up is about twice that (lean's 2034.5 s added up was read as 31-34
-    minutes; the suite took about 17, 2026-11-30)."""
+    minutes; the suite took about 17)."""
     rows = [f"{'item':26} {'verdict':10} {'exit':>4} {'wall s':>7} {'tries':>5}  refused"]
     for o in outcomes:
         refused = ", ".join(f"{k} {n}" for k, n in o.refused.items())

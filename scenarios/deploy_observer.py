@@ -1,8 +1,9 @@
 """deploy_observer: the observer's surveillance mode (Zerg: the overseer's oversight, --race
 zerg) on once it stops, off for your order, on again where it got to, and not while in danger:
-support_safety takes it away first (auto_deploy's detector rows; the coordinator, 2026-11-26:
-"停下来就开，你移动它就关，到了再开", "挨打时先躲，部署等它安全"). Unattended, without
-realtime, micro only, in the shared arena (scenarios/arena.py): about a minute of wall time.
+support_safety takes it away first (auto_deploy's detector rows: on when it stops, off when you
+move it, on again when it gets there; under fire it gets away first and deploys once safe).
+Unattended, without realtime, micro only, in the shared arena (scenarios/arena.py): about a
+minute of wall time.
 
   stop    one observer at A, idle: its surveillance by itself (settle_s 2 + the morph)
   alone   the synthetic human selects it (F2: the only army unit) and moves it to B, 12 away.
@@ -17,7 +18,7 @@ realtime, micro only, in the shared arena (scenarios/arena.py): about a minute o
           safe (never while the marine has it in range + reach_margin), away from the marine
 Rule 3: the game's own list of abilities for both forms (MORPH_SURVEILLANCEMODE 3741,
 MORPH_OBSERVERMODE 3739; Zerg: MORPH_OVERSIGHTMODE 3743, MORPH_OVERSEERMODE 3745) is recorded.
-"""  # noqa: RUF002 (the coordinator's words, with their full-width punctuation)
+"""
 
 from __future__ import annotations
 
@@ -229,7 +230,7 @@ class DetectorScenario:
         if trial.name == "group":
             point = self.c
             tags += [z.tag for z in bot.units(UnitTypeId.ZEALOT)]
-        await self.human.select_army()  # F2: what it orders is selected, as Steven's would be
+        await self.human.select_army()  # F2: what it orders is selected, as a player's would be
         ability = AbilityId.MOVE_MOVE if trial.name == "alone" else AbilityId.ATTACK_ATTACK
         await self.human.order(tags, ability, point)
         self.heard_before = self.heard(bot)

@@ -1,8 +1,7 @@
-"""gas_plan: auto_gas puts workers on gas by how the gas is used (Steven, 2026-11-24:
-"根据现在剩余气的情况, 你来决定安排多少个农民. 哪怕我把他拖走了, 但是你发现气不够了,
-你就把他拖进去", then "如果发现气矿总是不够用的, 就多拖; 如果发现气满了用不了了, 就少拖";
-deviation 163). Unattended, not realtime, on Simple64 vs a VeryEasy Zerg; the copilot's
-macro on auto, the coach into a fake voice. `--race` for one part:
+"""gas_plan: auto_gas puts workers on gas by how the gas is used (gas always short: more on
+gas, even the ones you took off; gas piling up unused: fewer). Unattended, not realtime, on
+Simple64 vs a VeryEasy Zerg; the copilot's macro on auto, the coach into a fake voice. `--race`
+for one part:
 
   zerg     a short build of the scenario's own (an extractor, a Lair at 15:00 that never
            comes: something to watch), a finished spawning pool (debug). 3 drones mine.
@@ -12,7 +11,7 @@ macro on auto, the coach into a fake voice. `--race` for one part:
               minerals), the army mix roaches; the human morphs a roach
               whenever there is gas for one, so roaches wait on gas: the two the human took
               off come back at once, to 3 (gas short puts your take-off back, also after
-              the hold; deviation 166. One more each min_change_s when nothing was taken
+              the hold. One more each min_change_s when nothing was taken
               off: tests/test_gas_plan.py)
            -> the human takes 2 off while gas is clearly short (PULL_SHARE of the window):
               put back after short_hold_s
@@ -239,7 +238,7 @@ class GasPlanScenario:
                 near = bot.start_location.towards(bot.game_info.map_center, -6)
                 # more drones (and an overlord for them), so the roaches wait on gas, not on
                 # minerals: with 12 drones the minerals ran out first in 1 of 3 runs, nothing
-                # waited on gas, and the scenario never got to the pull (2026-11-25)
+                # waited on gas, and the scenario never got to the pull
                 await bot.client.debug_create_unit(
                     [
                         (UnitTypeId.ROACHWARREN, 1, near, player(bot.player_id)),
@@ -357,7 +356,7 @@ def fewer_one_at_a_time(r: Results, g: AutoGasConfig) -> bool:
     """The pile-up's steps off, by the rule rather than the clock: at least two, each exactly
     one, down to 0, or the game ended before the next one was due (min_change_s after the
     last). The pile-up starts a little earlier or later each run: ending at a fixed time
-    sometimes cut the third step (2 failures in 6, 2026-11-25)."""
+    sometimes cut the third step (2 failures in 6)."""
     piled = r.piled_at
     if piled is None:
         return False
@@ -392,7 +391,7 @@ def zerg_checks(r: Results, g: AutoGasConfig) -> dict[str, bool]:
 
 def your_take_off_back(r: Results) -> bool:
     """Roaches wait on gas long after the human's early take-off (its hold over): the first
-    rise after the roach warren puts both back at once, to 3 (deviation 166)."""
+    rise after the roach warren puts both back at once, to 3."""
     if r.roach_at is None:
         return False
     rises = [n for at, n in zip(r.up_at, r.up_to, strict=False) if at >= r.roach_at]

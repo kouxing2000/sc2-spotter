@@ -1,5 +1,5 @@
-"""protoss_pylons: auto_supply's pylons spread out with room for gateways (Steven, 2026-11-23:
-spread them, or gateways are hard to place; copilot/races/protoss_placement.py, deviation 100).
+"""protoss_pylons: auto_supply's pylons spread out with room for gateways (packed pylons leave
+gateways hard to place; copilot/races/protoss_placement.py).
 Plays Protoss on Simple64, unattended, without realtime.
 
 Setup: debug_all_resources (minerals are not the test) and debug_fast_build (a pylon stands the
@@ -25,7 +25,7 @@ six pylons 6 apart (572 cells); the rest step the spacing down (tier "closer"). 
   no_error, ledger_refused_0
 --compare adds a second game with `pylon_placement.enabled: false` (the shared placement: each
 pylon next to the last) for the before/after numbers; its checks are reported, not required.
-Each game is scenarios/trials.run_scenario's (refactor batch 2, 2026-11-27): seed 1,
+Each game is scenarios/trials.run_scenario's: seed 1,
 scenario.json's fixed fields, the exit code of the first game's verdict.
 """
 
@@ -62,7 +62,7 @@ PYLONS = 8
 MIN_PYLONS = 6
 MIN_FULL = 4  # copilot pylons at the full spacing (Simple64: 4-5 besides the human's)
 # Game seconds. 8 pylons stand by 12-15 s (fast build); a run that gets stuck is checked at
-# TIME_LIMIT_S and fails `count`. About 20 s wall a game (Steven: no test over 3 minutes).
+# TIME_LIMIT_S and fails `count`. About 20 s wall a game (no test over 4 minutes).
 TIME_LIMIT_S = 60.0
 HUMAN_PYLON_AT_S = 4.0
 HUMAN_PYLON_OFFSET = 7.0  # from the start location, toward the map center
@@ -246,7 +246,7 @@ class ProtossPylonsScenario:
             times = [float(i["ms"]) for i in s.spots if "ms" in i]
             r.spot_ms_max = max(times) if times else None
         stats = bot.copilot.stats
-        # at the cap, as before deviation 213
+        # at the cap
         r.supply_blocked_s = round(stats.supply_capped_loops / LOOPS_PER_SECOND, 1)
         r.ledger = bot.copilot.ledger.stats.as_dict()
         eps = 1e-6

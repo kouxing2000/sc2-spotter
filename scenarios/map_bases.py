@@ -1,9 +1,9 @@
-"""map_bases: the coach follows the bases the map gives us, every race (Steven, 2026-12-15,
-masscarrier on Simple64: "本来就只有两矿, 你怎么让我开三基地、四基地啊? 能把地图的情况考虑进去吗?";
-copilot/coach/map_bases.py, deviation 313; rule 7). `--race protoss` (default), `terran`,
-`zerg`. Two games vs a VeryEasy Zerg, not realtime, nobody plays: Simple64 (a main and a natural
-a side), then Simple96 (three a side). auto_worker, auto_supply and auto_gas off; auto_step on
-auto with wait_s WAIT_S (it makes the build's townhalls: the natural, on Simple96 the third).
+"""map_bases: the coach follows the bases the map gives us, every race (masscarrier on Simple64,
+a map of two bases a side, asked for a third and a fourth; copilot/coach/map_bases.py).
+`--race protoss` (default), `terran`, `zerg`. Two games vs a VeryEasy Zerg, not realtime, nobody
+plays: Simple64 (a main and a natural a side), then Simple96 (three a side). auto_worker,
+auto_supply and auto_gas off; auto_step on auto with wait_s WAIT_S (it makes the build's
+townhalls: the natural, on Simple96 the third).
 
 The build (written to runs/): the natural at once, the third at 0:20, the fourth at 0:40, a late
 step (supply 190). Its plan: hold the natural, at 0:25 "开三矿了, 守三矿" (our_third), at 0:50 an

@@ -45,7 +45,7 @@ steps:
   - { supply: 81, item: COMMANDCENTER, say: 开三矿, say_en: "take the third", label: Command Center }
   # Combat shield (6:03) starts while stim (5:19, 100 s) still runs: a second tech lab (Clem's
   # second barracks probably lands on the factory's, which makes a reactor at 5:40). Without
-  # this step the player waited for stim's tech lab and gave the shield up (simtest 2026-11-27).
+  # this step the player waited for stim's tech lab and gave the shield up (in a simtest).
   - { supply: 81, item: BARRACKSTECHLAB, say: 第二个兵营科技挂件, label: Barracks Tech Lab }
   - { supply: 81, item: SHIELDWALL, say: 战斗盾, label: Combat Shield }
 # Around 7:00: Clem's push. One tank and one raven from the tech labs; mines and medivacs keep coming.
@@ -61,7 +61,6 @@ armies:
   bio: { MARINE: 20, MARAUDER: 8, MEDIVAC: 4 }
   # bio with ghosts, the late TvP mix (a ghost academy first): the TvP games on Spawning
   # Tool 193576 (MaxPax vs Clem) and 189896 (Geralt v Spirit) add ghosts at ~9:40-11:30
-  # (2026-12-04)
   ghosts: { MARINE: 16, MARAUDER: 8, MEDIVAC: 4, WIDOWMINE: 2, GHOST: 4 }
 
 # The plan (format: builds/protoss/README.md). From the source as this file's header has it

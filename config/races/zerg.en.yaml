@@ -24,7 +24,7 @@ unit_names:
   HATCHERY: "Hatchery"
   SPAWNINGPOOL: "Spawning Pool"
   CREEPTUMOR: "Creep Tumor"
-  # the scout names these too (2026-11-27: LURKERDENMP had no words)
+  # the scout names these too
   LURKERDENMP: "Lurker Den"
   GREATERSPIRE: "Greater Spire"
   NYDUSNETWORK: "Nydus Network"
@@ -41,7 +41,7 @@ names:
   auto_worker: "Auto drones"
   auto_inject: "Auto inject"
   auto_queens: "Auto queens"
-  auto_creep: "Auto creep"     # Steven's word for creep
+  auto_creep: "Auto creep"     # the players' word for creep (军毯)
   auto_transfuse: "Auto transfuse"
   auto_bile: "Auto bile"
 reminders:
@@ -50,7 +50,7 @@ reminders:
   supply_blocked: "Supply blocked! Make an Overlord"
   idle_production: "Larva piling up: make {unit}"   # larva piling up (zerg_coach.py)
   queens_short: "Make a Queen"                       # auto_queens on remind (zerg_queens.py)
-  # larva runs short with money banked (zerg_coach.py, larva_short; Steven 2026-11-24)
+  # larva runs short with money banked (zerg_coach.py, larva_short)
   larva_short_expand: "Not enough larva: build a Hatchery at an expansion"
   larva_short_home: "Not enough larva: build a Hatchery at home"
   creep_ready: "Spread creep"                    # auto_creep on remind (zerg_creep.py)
@@ -60,7 +60,7 @@ reminders:
   deploy_now: "Burrow the Lurkers, root the crawlers"           # on remind: one of them stopped
   undeploy_now: "Unburrow and uproot before moving"         # on remind: your order sends a burrowed or rooted one far
   no_creep: "No creep here: the crawler can't root"            # a notice: a crawler stopped off creep (it roots once creep comes)
-# upgrade levels: what upgrade_next says (the coach, 2026-11-27)
+# upgrade levels: what upgrade_next says (the coach)
 upgrade_names:
   ZERGMELEEWEAPONSLEVEL1: "Melee Attacks 1"
   ZERGMELEEWEAPONSLEVEL2: "Melee Attacks 2"
@@ -77,7 +77,7 @@ upgrade_names:
   ZERGFLYERARMORSLEVEL1: "Flyer Carapace 1"
   ZERGFLYERARMORSLEVEL2: "Flyer Carapace 2"
   ZERGFLYERARMORSLEVEL3: "Flyer Carapace 3"
-  # key research (upgrade_next, 2026-11-27)
+  # key research (upgrade_next)
   ZERGLINGMOVEMENTSPEED: "Metabolic Boost"
   GLIALRECONSTITUTION: "Glial Reconstitution"
   CENTRIFICALHOOKS: "Centrifugal Hooks"
@@ -87,5 +87,5 @@ upgrade_names:
   ZERGLINGATTACKSPEED: "Adrenal Glands"
   ANABOLICSYNTHESIS: "Anabolic Synthesis"
   CHITINOUSPLATING: "Chitinous Plating"
-  # other research the builds name (2026-12-04)
+  # other research the builds name
   OVERLORDSPEED: "Pneumatized Carapace"

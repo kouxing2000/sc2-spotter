@@ -56,7 +56,6 @@ armies:
   vikings: { MARINE: 18, MARAUDER: 6, MEDIVAC: 4, SIEGETANK: 2, VIKINGFIGHTER: 4 }
   # bio with ghosts, the late TvP mix (a ghost academy first): the TvP games on Spawning
   # Tool 193576 (MaxPax vs Clem) and 189896 (Geralt v Spirit) add ghosts at ~9:40-11:30
-  # (2026-12-04)
   ghosts: { MARINE: 16, MARAUDER: 8, MEDIVAC: 4, GHOST: 4 }
 
 # The plan (format: builds/protoss/README.md). From the source's notes (HeroMarine, Spawning

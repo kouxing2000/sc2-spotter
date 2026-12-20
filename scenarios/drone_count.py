@@ -1,6 +1,6 @@
 """drone_count: what SC2's worker supply (`food_workers`, burnysc2's `supply_workers`) counts for
-Zerg, against the drones in the observation (rule 3). The Protoss session found a worker inside
-a gas building missing from the observation (ec2ffe8, deviation 105); the shared auto_worker
+Zerg, against the drones in the observation (rule 3). A worker inside a gas building is missing
+from the observation (found with Protoss, ec2ffe8); the shared auto_worker
 now counts the larger of the two. Before LarvaDrones does the same, this checks the Zerg cases:
 a drone egg (LarvaDrones counts eggs on the way itself: an egg in food_workers too would count
 twice), a drone becoming a building, drones inside an extractor. On Simple64, unattended, not

@@ -1,7 +1,6 @@
 """abandoned_depot: a depot whose SCV died mid-build is finished, or left where it is not safe
-(Steven, 2026-12-15: "两个都修"; deviation 299; copilot/macro/auto_supply.py,
-macro.auto_supply.finish_abandoned); and a barracks auto_step placed is finished the same way,
-one the human placed is not (Steven, 2026-12-15: "Only the copilot's"; deviation 303;
+(copilot/macro/auto_supply.py, macro.auto_supply.finish_abandoned); and a barracks auto_step
+placed is finished the same way, one the human placed is not (only the copilot's own buildings;
 copilot/macro/auto_step.py, macro.auto_step.finish_abandoned). Plays Terran on Simple64 against a
 Zerg Computer (VeryEasy), unattended, not realtime; about 30-40 s of wall time.
 
@@ -355,7 +354,7 @@ class AbandonedDepotScenario:
     @staticmethod
     def _on(worker: Unit, building: Unit) -> bool:
         """The worker's order is on this building: its tag, or a point at its spot. A plain
-        move is not: no resume is one, and the game gives them on its own (2026-12-16 lean: the
+        move is not: no resume is one, and the game gives them on its own (in a lean run the
         step trial's SCV, idle next to the unsafe trial's shell, had a MOVE to it 0.4 s in with
         no lease or command from the copilot, most likely pushed off the shell's spot, and
         failed "nobody sent")."""

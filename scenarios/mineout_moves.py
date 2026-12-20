@@ -1,4 +1,4 @@
-"""mineout_moves: the copilot's side of a base mined down (scenarios/mineout.py, deviation 161):
+"""mineout_moves: the copilot's side of a base mined down (scenarios/mineout.py):
 the main's need falls, its extra workers move to the natural, none is trained for the main."""
 
 from __future__ import annotations

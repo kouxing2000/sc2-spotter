@@ -1,5 +1,5 @@
 """terran_mule: an orbital at 50 energy calls a MULE down at once, on a good field, and keeps a
-scan's energy once the enemy shows cloak (auto_mule, deviation 180). Plays Terran on Simple64,
+scan's energy once the enemy shows cloak (auto_mule). Plays Terran on Simple64,
 unattended, without realtime; about a minute of wall time.
 
 Setup (debug): an orbital command at the natural (its minerals in sight, no workers there);
@@ -17,7 +17,7 @@ Rule 3: the game's own list of the orbital's abilities at 50 energy has CALLDOWN
 Checks: called, on_a_good_field, no_mule_off, gain (--compare: on collects more), reserve,
 ability_listed, no_refusal. Value row: the minerals collected in WINDOW_S.
 
-A spec of scenarios/trials.py's rig (the code audit, 2026-11-26), on the usual map (the SCVs
+A spec of scenarios/trials.py's rig, on the usual map (the SCVs
 mine): a window trial runs from its setup (the energy set) for WINDOW_S, a second between
 trials; the reserve is the last trial, its run the banshee's steps.
 """
@@ -46,7 +46,7 @@ SETTLE_S = 3.0
 WINDOW_S = 30.0
 CALL_SLACK_S = 0.2  # the step it sees the energy (game_step 2: 0.09 s a step)
 RESERVE_S = 4.0
-# debug_set_unit_value with energy 0 gives the orbital 200 (its maximum: run 2026-11-26), so
+# debug_set_unit_value with energy 0 gives the orbital 200 (its maximum, as tried), so
 # "empty" is 1
 EMPTY = 1
 CALLDOWN = AbilityId.CALLDOWNMULE_CALLDOWNMULE.value

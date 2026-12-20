@@ -1,4 +1,4 @@
-"""zerg_bile: auto_bile's fight (scenarios/zerg_fight.py BILE; docs/races/zerg.md).
+"""zerg_bile: auto_bile's fight (scenarios/zerg_fight.py BILE).
 --compare: the behavior on and off in turn, the same fight."""
 
 from __future__ import annotations

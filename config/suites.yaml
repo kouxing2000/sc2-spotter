@@ -1,4 +1,4 @@
-# copilot suite NAME (test audit, 2026-11-25; the coordinator's lists): each item is one copilot
+# copilot suite NAME: each item is one copilot
 # command (the words after `copilot`), its own test under limits.max_wall_s. Streams run in
 # parallel (two game slots); an item that finds both slots busy (exit 4) waits and tries again.
 # A run spreads the commands over the streams, the longest first by their last wall times
@@ -9,21 +9,21 @@
 # `covers:` under each item: the behavior and assist ids it exercises (copilot/assists.py's
 # catalog), sub-features with a switch of their own as <id>.<feature>, or a tag (simtest, load,
 # takeback...). tests/test_suite_covers.py fails when an id in the code is in no lean item's
-# list, or a name here is none of those (docs/agent-harness.md #4).
+# list, or a name here is none of those.
 lean:
   about: before a merge, about 17 minutes start to end (two games at a time; about 34 of games), every behavior at least once
   streams:
     - - logcheck: scenario logcheck
         covers: [logging, idle_worker]
       - coach: scenario coach
-        covers: [coach, chat]  # chat: voice.chat steps, the start window's choice (deviation 346)
+        covers: [coach, chat]  # chat: voice.chat steps, the start window's choice
       - cocontrol: scenario cocontrol
         covers: [auto_repair, takeback]
       - macro: scenario macro
         covers: [idle_worker, auto_supply, auto_worker, auto_repair]
       - drain-terran: scenario drain --race terran
         covers: [idle_worker, idle_worker.balance, auto_worker, coach]
-      - banelings: scenario banelings --compare  # 5 trials a side: with 3 the gain swung 1.67-3.33 around the 2.0 line (2026-11-25)
+      - banelings: scenario banelings --compare  # 5 trials a side: with 3 the gain swung 1.67-3.33 around the 2.0 line
         covers: [baneling_split]
       - t-arena:  # Terran in the arena; storm and air_dodge last (they turn debug upgrades on)
           - lowhp: scenario lowhp
@@ -32,86 +32,86 @@ lean:
             covers: [auto_join]
           - kite_amove: scenario kite_amove
             covers: [kite, unseen_fire, auto_join]
-          - fire_back: scenario fire_back  # hurt marines fire on the way back, on and off; a close fight, a win; a drop below run_below (deviation 290)
+          - fire_back: scenario fire_back  # hurt marines fire on the way back, on and off; a close fight, a win; a drop below run_below
             covers: [low_hp_retreat, low_hp_retreat.fire_back]
           - storm: scenario storm
             covers: [effect_dodge]
-          - air_dodge: scenario air_dodge  # flyers dodge bile and storm, on and off; not a BC mid-jump or mid-Yamato (2026-12-14; deviation 296)
+          - air_dodge: scenario air_dodge  # flyers dodge bile and storm, on and off; not a BC mid-jump or mid-Yamato
             covers: [effect_dodge, effect_dodge.air, rule3]
       - p-arena:  # Protoss in the arena; blink last (debug upgrades)
-          - join-protoss: scenario join --race protoss  # the fight check for every race (Steven 2026-11-25)
+          - join-protoss: scenario join --race protoss  # the fight check for every race
             covers: [auto_join]
-          - protoss_feedback: scenario protoss_feedback  # one trial on: Feedback cast, once each (2026-11-26)
+          - protoss_feedback: scenario protoss_feedback  # one trial on: Feedback cast, once each
             covers: [auto_feedback]
           - protoss_beam: scenario protoss_beam
             covers: [auto_beam]
           - protoss_shade: scenario protoss_shade  # a safe shade goes on, a lost one is cancelled
             covers: [auto_shade]
-          - protoss_prismatic: scenario protoss_prismatic  # void rays align on roaches, not zerglings (2026-11-29)
+          - protoss_prismatic: scenario protoss_prismatic  # void rays align on roaches, not zerglings
             covers: [auto_prismatic]
           - blink: scenario blink
             covers: [blink_back]
-      - reinforce: scenario reinforce  # 给电脑补兵 after a won fight (Steven 2026-12-14; deviation 264)
+      - reinforce: scenario reinforce  # reinforcements for the Computer after a won fight
         covers: [reinforce, reinforce_percent]
-      - reinforce_team: scenario reinforce --matchup team  # a 2v2: your side's army (an ally's too), a part for each enemy at its own main, none once one has nothing left, all to the one seen last when none is left in, far from ours on its hall, refusals logged (Steven 2026-12-18; deviations 368, 369)
+      - reinforce_team: scenario reinforce --matchup team  # a 2v2: your side's army (an ally's too), a part for each enemy at its own main, none once one has nothing left, all to the one seen last when none is left in, far from ours on its hall, refusals logged
         covers: [reinforce]
-      - restart: scenario restart  # !restart twice on one SC2, the API then the fallback (Steven 2026-12-16; deviation 347)
+      - restart: scenario restart  # !restart twice on one SC2, the API then the fallback
         covers: [restart]
-      - afford: scenario afford  # "钱够了" (Steven 2026-11-26; deviation 179)
+      - afford: scenario afford  # "钱够了": a step said once more when you can afford it
         covers: [coach, coach.build_afford]
       - afford-protoss: scenario afford --race protoss  # waits for a finished pylon (power)
         covers: [coach.build_afford]
-      - plan: scenario plan  # the build's game plan (Steven 2026-11-26; deviation 178)
+      - plan: scenario plan  # the build's game plan
         covers: [coach, coach.plan]
-      - scout: scenario scout  # "提醒一下去做侦查" (Steven 2026-11-26; deviation 186)
+      - scout: scenario scout  # the coach's scouting reminders
         covers: [coach, coach.scout]
-      - hints: scenario hints  # production all busy, another gas (2026-11-26; deviation 187)
+      - hints: scenario hints  # production all busy, another gas
         covers: [coach, coach.production_more, coach.gas_more]
-      - building_lost: scenario building_lost  # "兵营没了，补一个", again per repeat_s, quiet once one is coming (Steven 2026-12-15; deviation 304)
+      - building_lost: scenario building_lost  # "兵营没了，补一个", again per repeat_s, quiet once one is coming
         covers: [coach, coach.building_lost]
-      - map_bases: scenario map_bases  # "本来就只有两矿，你怎么让我开三基地、四基地啊？": Simple64 no third, Simple96 the third (Steven 2026-12-15; deviation 313)
+      - map_bases: scenario map_bases  # the coach follows the map's bases: Simple64 no third, Simple96 the third
         covers: [coach, coach.map_bases, auto_step]
-      - spend: scenario spend  # a step skipped, the next upgrade, what to spend on (2026-11-27)
+      - spend: scenario spend  # a step skipped, the next upgrade, what to spend on
         covers: [coach, coach.build_skip, coach.upgrade_next]
-      - build_pause: scenario build_pause  # carrierturtle stuck at its stargate, twilight and blink instead: the build's prompts paused, said once with !build of a blink build; that !build resumes them (Steven 2026-12-18; deviation 366)
+      - build_pause: scenario build_pause  # carrierturtle stuck at its stargate, twilight and blink instead: the build's prompts paused, said once with !build of a blink build; that !build resumes them
         covers: [coach, coach.build_pause]
-      - auto_step: scenario auto_step  # the build's step made for you, on and off (2026-11-27)
+      - auto_step: scenario auto_step  # the build's step made for you, on and off
         covers: [auto_step]
       - group: scenario group
         covers: [auto_group, auto_group.group2, auto_group.when, auto_group.tab]
-      - building_group: scenario building_group  # production buildings into group 4 (2026-11-29)
-        covers: [auto_group_buildings, auto_group.when, auto_group.tab]  # their timing: 2026-12-09
+      - building_group: scenario building_group  # production buildings into group 4
+        covers: [auto_group_buildings, auto_group.when, auto_group.tab]  # and their timing
       - zerg_cocontrol: scenario zerg_cocontrol
         covers: [auto_inject, takeback]
       - protoss_shield: scenario protoss_shield
         covers: [auto_shield]
       - t-micro:  # Terran, micro only (march and its front line, support_safety, auto_deploy, the flyers)
-          - march: scenario march  # one trial on: the hellions and medivacs held to the thors (2026-11-26)
+          - march: scenario march  # one trial on: the hellions and medivacs held to the thors
             covers: [march]
-          - march_front: scenario march_front  # front_first on, off: the marauders walk in front of the marines (2026-12-04)
+          - march_front: scenario march_front  # front_first on, off: the marauders walk in front of the marines
             covers: [march, march.front_first]
-          - march_hurt: scenario march_hurt  # hurt_back on, off: the hurt stalkers keep behind the healthy (2026-12-17; deviation 356)
+          - march_hurt: scenario march_hurt  # hurt_back on, off: the hurt stalkers keep behind the healthy
             covers: [march, march.hurt_back]
           - support_safety: scenario support_safety  # one trial on: the medivacs out of fire
             covers: [support_safety]
           - terran_deploy: scenario terran_deploy  # micro only: tanks and mines re-deploy after your A-move
             covers: [auto_deploy]
-          - air_micro: scenario air_micro  # flyers kite, pull back hurt (a BC firing), join (2026-12-10; deviations 240-242; a part since the test review, 2026-12-16)
+          - air_micro: scenario air_micro  # flyers kite, pull back hurt (a BC firing), join
             covers: [kite, kite.air, low_hp_retreat, low_hp_retreat.air, auto_join, auto_join.air]
-      - p-air:  # Protoss carriers, micro only (one game since the test review, 2026-12-16)
-          - carrier_kite: scenario carrier_kite  # the leash measured; a carrier off a turret, on and off; hydralisks left alone (2026-12-15; deviation 301)
+      - p-air:  # Protoss carriers, micro only, in one game
+          - carrier_kite: scenario carrier_kite  # the leash measured; a carrier off a turret, on and off; hydralisks left alone
             covers: [kite, kite.carrier]
-          - air_focus: scenario air_focus  # carriers past zealots at marines, on and off; an immortal with them: left alone (2026-12-15; deviation 306)
+          - air_focus: scenario air_focus  # carriers past zealots at marines, on and off; an immortal with them: left alone
             covers: [air_focus]
-          - armed_first: scenario armed_first  # carriers, stalkers on an evolution chamber switch to the spine crawler beside it, on and off (2026-12-15; deviation 312)
+          - armed_first: scenario armed_first  # carriers, stalkers on an evolution chamber switch to the spine crawler beside it, on and off
             covers: [armed_first]
       - protoss_repower: scenario protoss_repower
         covers: [auto_supply, auto_supply.repower, coach]
       - protoss_pylons: scenario protoss_pylons
         covers: [auto_supply, auto_supply.pylon_placement]
-      - zerg_build: scenario zerg_build  # in stream 1 since the groups (2026-11-27): even streams
+      - zerg_build: scenario zerg_build  # in stream 1: even streams
         covers: [load, auto_supply, auto_worker, idle_worker, auto_inject, coach]
-      # 7 game minutes, not 8 (2026-11-26): the copilot's macro made the game bigger (army 53 ->
+      # 7 game minutes, not 8: the copilot's macro made the game bigger (army 53 ->
       # 83 supply at the end), the wall time went 125 -> 180 s, at the 3-minute limit; the last
       # game minutes cost ~23 s of wall each
       - sim-t-tvz211: simtest --race terran --build tvz211 --vs zerg --difficulty Hard --ai-build Power --map Simple128 --seed 49 --profile sloppy --minutes 7
@@ -134,16 +134,16 @@ lean:
         covers: [auto_supply, coach]
       - auto_cancel: scenario auto_cancel
         covers: [auto_cancel]
-      - safe_placement: scenario safe_placement  # no depot where the last ones were shot, on and off (2026-12-14; deviation 295)
+      - safe_placement: scenario safe_placement  # no depot where the last ones were shot, on and off
         covers: [auto_supply, auto_supply.safe_placement, auto_cancel]
-      - abandoned_depot: scenario abandoned_depot  # a depot's SCV killed mid-build: off it sits, on an SCV finishes it; near an enemy it is left and a new one placed (2026-12-15; deviation 299); auto_step's barracks the same, the human's left alone (303)
+      - abandoned_depot: scenario abandoned_depot  # a depot's SCV killed mid-build: off it sits, on an SCV finishes it; near an enemy it is left and a new one placed; auto_step's barracks the same, the human's left alone
         covers: [auto_supply, auto_supply.finish_abandoned, auto_step.finish_abandoned]
-      - terran_repair: scenario terran_repair  # BCs: SCVs by the health missing, none mid-jump (2026-12-13; deviations 250-252)
+      - terran_repair: scenario terran_repair  # BCs: SCVs by the health missing, none mid-jump
         covers: [auto_repair, auto_repair.crew, rule3]
       - sim-p-sentryblink: simtest --race protoss --build sentryblink --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 57 --profile sloppy --assist auto_supply=remind,auto_worker=remind,auto_gas=remind --minutes 7  # 7: as sim-t-tvz211
         covers: [simtest, remind, auto_supply, auto_worker, auto_gas, idle_worker, coach]
       - z-arena:  # Zerg; the fights clear their own field; transfuse's creep last
-          - zerg_home: scenario zerg_home  # first: our hatchery stays (needs_start); 2026-12-08
+          - zerg_home: scenario zerg_home  # first: our hatchery stays (needs_start)
             covers: [auto_join, auto_creep]
           - join-zerg: scenario join --race zerg
             covers: [auto_join]
@@ -158,17 +158,17 @@ lean:
             covers: [auto_scan]
           - terran_siege: scenario terran_siege
             covers: [auto_deploy]
-          - terran_yamato: scenario terran_yamato  # before stim: it measures Yamato before the research (2026-12-10)
+          - terran_yamato: scenario terran_yamato  # before stim: it measures Yamato before the research
             covers: [auto_yamato, lease.keep_channels, rule3, remind]
           - terran_stim: scenario terran_stim
             covers: [auto_stim]
-      - march_deploy: scenario march_deploy  # march and deploy in one A-move: no unit fought over (2026-11-26)
+      - march_deploy: scenario march_deploy  # march and deploy in one A-move: no unit fought over
         covers: [march, auto_deploy]
-      - deploy_observer: scenario deploy_observer  # the observer's surveillance; out of fire first (2026-11-26)
+      - deploy_observer: scenario deploy_observer  # the observer's surveillance; out of fire first
         covers: [auto_deploy, support_safety]
       - deploy_overseer: scenario deploy_observer --race zerg  # the same for the overseer's oversight
         covers: [auto_deploy, support_safety]
-      - banelings-zerg: scenario banelings --race zerg --compare  # every race (Steven 2026-11-26): 8 zerglings vs 2
+      - banelings-zerg: scenario banelings --race zerg --compare  # every race: 8 zerglings vs 2
         covers: [baneling_split]
       - banelings-protoss: scenario banelings --race protoss --compare  # 6 adepts vs 6
         covers: [baneling_split]
@@ -176,9 +176,9 @@ lean:
         covers: [baneling_split]
       - zerg_deploy: scenario zerg_deploy  # micro only: lurkers at the front and on the way, crawlers root on creep
         covers: [auto_deploy]
-      - scout_run: scenario scout_run  # the scout key (2026-12-07): an SCV's route, report, shot and home; a reaper on watch, taken back
+      - scout_run: scenario scout_run  # the scout key: an SCV's route, report, shot and home; a reaper on watch, taken back
         covers: [scout_run, scout_after, scout_key, scout_run.watch, takeback]
-      - selected_worker: scenario selected_worker  # a probe he has selected is his: no command, another sent to mine (2026-12-16; deviation 348)
+      - selected_worker: scenario selected_worker  # a probe the player has selected is theirs: no command, another sent to mine
         covers: [idle_worker, lease.leave_selected_workers]
 
 nightly:
@@ -209,7 +209,7 @@ nightly:
         covers: [coach]
       - spend-zerg: scenario spend --race zerg
         covers: [coach]
-      - spend_expand: scenario spend_expand  # "开分矿" by auto_worker's count (2026-12-06; deviation 206)
+      - spend_expand: scenario spend_expand  # "开分矿" by auto_worker's count
         covers: [coach, auto_worker]
       - auto_step-terran: scenario auto_step --race terran  # the lean item plays Protoss
         covers: [auto_step]
@@ -221,15 +221,15 @@ nightly:
         covers: [auto_supply, auto_supply.money_hold]
       - expand: scenario expand
         covers: [idle_worker, idle_worker.balance]
-      - teammate_attack: scenario teammate_attack  # the Terran teammate goes with your attack, tanks too but the home ones, comes back, and pushes on its own near max (Steven 2026-12-16: "跟我打+满人口自己推"; deviation 351)
+      - teammate_attack: scenario teammate_attack  # the Terran teammate goes with your attack, tanks too but the home ones, comes back, and pushes on its own near max
         covers: [teammate]
-      - pinned_alone: scenario pinned_starts --matchup alone  # 1v2 and 1v3 (four and six start locations): every player on its start location pinned at launch, our side together, the enemies across (2026-12-17; deviation 359)
+      - pinned_alone: scenario pinned_starts --matchup alone  # 1v2 and 1v3 (four and six start locations): every player on its start location pinned at launch, our side together, the enemies across
         covers: [team_maps]
-      - pinned_teams: scenario pinned_starts --matchup teams  # 2v2, 2v3, 2v4 (start groups on two maps): every player on its start location pinned at launch, our side together, the enemies across (2026-12-17; deviation 359)
+      - pinned_teams: scenario pinned_starts --matchup teams  # 2v2, 2v3, 2v4 (start groups on two maps): every player on its start location pinned at launch, our side together, the enemies across
         covers: [team_maps, teammate]
-      - pinned_3v3: scenario pinned_starts --matchup 3v3  # 3v3 with the teammate and with two computer allies: every player on its start location pinned at launch, our side together, the enemies across (2026-12-17; deviation 359)
+      - pinned_3v3: scenario pinned_starts --matchup 3v3  # 3v3 with the teammate and with two computer allies: every player on its start location pinned at launch, our side together, the enemies across
         covers: [team_maps, teammate]
-      - teammate_dry: scenario teammate_dry  # 2v4: the teammate's main mined out, its idle SCVs mine at its natural, none walks across the map (2026-12-16; deviation 350)
+      - teammate_dry: scenario teammate_dry  # 2v4: the teammate's main mined out, its idle SCVs mine at its natural, none walks across the map
         covers: [teammate]
       - zerg_lowhp: scenario zerg_lowhp
         covers: [low_hp_retreat]
@@ -283,13 +283,13 @@ nightly:
         strict: false
     - - kite: scenario kite --compare
         covers: [kite]
-      - opening_supply: scenario opening_supply  # each race's first supply building (P10); in no suite until 2026-11-26
+      - opening_supply: scenario opening_supply  # each race's first supply building (P10)
         covers: [auto_supply]
       - xelnaga: scenario xelnaga  # a ladder map's tower: unit types burnysc2 lacks (AcropolisLE)
         covers: [unknown_ids]
       - zerg_lurker: scenario zerg_lurker  # one trial on: the lurkers burrow (m-lurker measures it)
         covers: [auto_deploy]
-      - march_front-protoss: scenario march_front --race protoss  # zealots in front of the faster stalkers (2026-12-04)
+      - march_front-protoss: scenario march_front --race protoss  # zealots in front of the faster stalkers
         covers: [march, march.front_first]
       - mineout_moves: scenario mineout_moves
         covers: [idle_worker, idle_worker.balance, auto_worker]
@@ -371,9 +371,9 @@ investigate:
         covers: [idle_worker, idle_worker.balance]
       - zerg_casts: scenario zerg_casts  # transfusion, bile, the lurker's burrow in this SC2
         covers: [rule3]
-      - air_moving: scenario air_moving  # which flyers fire on a MOVE (deviation 240)
+      - air_moving: scenario air_moving  # which flyers fire on a MOVE
         covers: [rule3, kite]
-      - perf_late: scenario perf_late  # where on_step's time goes in a late game (deviation 280)
+      - perf_late: scenario perf_late  # where on_step's time goes in a late game
         covers: [load, auto_repair]
 
 realtime:
@@ -387,7 +387,7 @@ realtime:
         covers: [autotest, realtime]
 
 value:
-  about: "the spotter's value on its own jobs (Steven, 2026-11-25: \"我们的关键点是要测我们的 Copilot 呀\"): one seeded player vs Medium, 1v1 and 2v2, the spotter on and off (--assist all=off), and the micro behaviors on and off; python -m scenarios.value FOLDER. Not in lean: nightly or on demand"
+  about: "the spotter's value on its own jobs: one seeded player vs Medium, 1v1 and 2v2, the spotter on and off (--assist all=off), and the micro behaviors on and off; python -m scenarios.value FOLDER. Not in lean: nightly or on demand"
   strict: false
   streams:
     - - mt-kite:  # Terran in the arena, about 105 s (kite alone about 85 s)
@@ -411,7 +411,7 @@ value:
             covers: [auto_shade]
           - m-protoss_prismatic: scenario protoss_prismatic --compare
             covers: [auto_prismatic]
-      # its own game (2026-11-27): last in mp-arena its trial 3's blink was refused
+      # its own game: last in mp-arena its trial 3's blink was refused
       # (CantFindPlacementLocation) 4 runs of 4, alone 0 of 4 (about 37 s); after shade alone,
       # or after shield, feedback and beam, it passed. tests/test_value.py
       - m-blink: scenario blink --compare

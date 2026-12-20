@@ -1,6 +1,5 @@
 # 2v3 and 2v4 with the spotter's Terran teammate: you attack with carriers, it holds the front
-# with siege tanks (Steven, 2026-12-15: "人族架坦克好防守，我用航母", "一个主防一个主攻，比如说
-# 2 打 4"; deviation 333).
+# with siege tanks: one side defends, one attacks.
 # Source: `masscarrier` (Probe's skytoss, https://lotv.spawningtool.com/build/179316/, PvX,
 # 5.0.11, 162 votes), made greedier, ours: the teammate's tanks and bunker hold the way in, so
 # the natural's battery, the two cannons at ~4:45 and most later cannons are left out; the
@@ -11,7 +10,7 @@
 # tanks (air and drops). The fleet moves out with six carriers and +1 (masscarrier: eight).
 # Written for 12 starting workers.
 # Carriers: the first four are steps; the rest is `army:` (a step counts living carriers, so
-# one lost in a fight would hold the tracker back: adept, 2026-12-04).
+# one lost in a fight would hold the tracker back, as in the adept build).
 # Left out: probes (auto_worker), chrono boosts, the pylons after the second (auto_supply).
 # `copilot play --mode 2v3 --build teamcarrier` (the default in 2v3 and 2v4 as Protoss).
 # Format: see stargate.yaml.

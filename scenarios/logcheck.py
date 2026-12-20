@@ -1,8 +1,7 @@
-"""logcheck: a run's logs, end to end in a real game (Steven, 2026-11-24: "make sure we have a
-mechanism which have good logging for future improve opportunity and debug troubleshoot").
+"""logcheck: a run's logs, end to end in a real game (good logs to debug and improve from).
 Fast (not realtime), Terran vs a very easy Zerg, about 6 game seconds:
 
-  MARK_AT_S    the bot types `!bug <note>` in the game chat, as Steven would: it comes back in
+  MARK_AT_S    the bot types `!bug <note>` in the game chat, as a player would: it comes back in
                the observation's chat and the copilot marks the moment (Copilot.mark)
   BREAK_AT_S   idle_worker raises once (injected): the copilot switches it off for the game
                (game.behavior_errors: isolate) and logs the traceback
@@ -103,7 +102,7 @@ def run(cfg: Config, **_: object) -> int:
 
 def judge(checks: dict[str, Any]) -> str:
     """PASS, or FAIL and the checks that came out False (None: not checked). Written to
-    scenario.json like the other scenarios' verdicts (test audit, 2026-11-25)."""
+    scenario.json like the other scenarios' verdicts."""
     failed = [k for k, v in checks.items() if v is False]
     return "FAIL: " + ", ".join(failed) if failed else "PASS"
 

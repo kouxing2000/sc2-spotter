@@ -1,10 +1,9 @@
-"""gas: auto_gas for every race (Steven, 2026-11-23: "the miner/worker auto build/assign seems
-not works for gas").
+"""gas: auto_gas for every race (workers put on and kept on a new gas building).
 
 Unattended, not realtime, one game per race (`--race` for one), on Simple64 vs a VeryEasy Zerg.
 auto_supply and auto_worker are off, so worker counts change only by auto_gas (and idle_worker
 sending a builder back); human_hold_s is HOLD_S here.
-   ~3 s  the synthetic human (as Steven would) has a mining worker build the gas building on the
+   ~3 s  the synthetic human (as a player would) has a mining worker build the gas building on the
          main's nearest geyser (refinery, assimilator, extractor), with a queued order back to
          the minerals; the copilot does nothing about the building itself
    built the copilot fills it to 3 within FILL_S (SC2's assigned_harvesters), never more

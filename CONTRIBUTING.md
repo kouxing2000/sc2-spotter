@@ -2,9 +2,9 @@
 
 Thanks for your interest. Bug reports, fixes, new builds and new assists are all welcome. Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md); what changed in each version is in the [changelog](CHANGELOG.md).
 
-A note on language: the code, the configuration, the [README](README.md) and the user guides ([setup](docs/setup.md), [usage](docs/usage.md), [features](docs/features.md)) are in English, and so are the comments, though many of them quote the author's requests in the original Chinese (the English around a quote says what it asks for). Issues and pull requests in English or Chinese are both fine.
+A note on language: the code, the configuration, the [README](README.md) and the user guides ([setup](docs/setup.md), [usage](docs/usage.md), [features](docs/features.md)) are in English, and so are the comments; Chinese appears where it is the subject (voice lines, the Chinese configuration and guides). Issues and pull requests in English or Chinese are both fine.
 
-How the code fits together, and where to add a new assist, coach rule, scenario or voice line: [docs/architecture.md](docs/architecture.md). The checks that need a person at the keyboard: [docs/manual-testing.md](docs/manual-testing.md). The development history before v0.1.0 (a log and the original specification, in Chinese) is kept in git under the `dev-history` tag: `git show dev-history:docs/progress.md`; code comments that cite "deviation N" refer to that log.
+How the code fits together, and where to add a new assist, coach rule, scenario or voice line: [docs/architecture.md](docs/architecture.md). The checks that need a person at the keyboard: [docs/manual-testing.md](docs/manual-testing.md). The development history before v0.1.0 (a log and the original specification, in Chinese) is kept in git under the `dev-history` tag: `git show dev-history:docs/progress.md`; commit messages from before v0.1.0 that cite "deviation N" refer to that log.
 
 ## Setup
 

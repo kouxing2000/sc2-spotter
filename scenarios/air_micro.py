@@ -1,6 +1,5 @@
-"""air_micro: flying units kite, pull back hurt and join fights (Steven, 2026-12-10, about
-battlecruisers and the air units that fire on the move; deviations 240-242: kite, low_hp_retreat
-and auto_join for flyers, copilot/micro/air.py).
+"""air_micro: flying units kite, pull back hurt and join fights (battlecruisers and the air
+units that fire on the move: kite, low_hp_retreat and auto_join for flyers, copilot/micro/air.py).
 
 One game, unattended, not realtime, in the arena (the map shown: keep_map), every micro behavior
 off but the one a trial tests (switched trial by trial). Each trial spawns our units at the

@@ -1,5 +1,5 @@
-# Example: PvZ gateway expand into a stargate (oracle), then charge and upgrades (Steven chose
-# examples first; replace it with your own later). `copilot play --build stargate`.
+# Example: PvZ gateway expand into a stargate (oracle), then charge and upgrades (replace it
+# with your own later). `copilot play --build stargate`.
 #
 # Each step: supply (fires at this supply) or time ("m:ss" game time), item (a UnitTypeId or
 # UpgradeId name, checked when the file loads), say (the words spoken), label (ASCII, on screen).

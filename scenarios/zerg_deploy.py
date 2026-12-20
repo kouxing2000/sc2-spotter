@@ -1,6 +1,6 @@
-"""zerg_deploy: the shared auto_deploy with Zerg's rows (copilot/micro/behaviors/auto_deploy.py;
-docs/races/zerg.md Z42; Steven, 2026-11-26: "你 A 或移动它们时, 拔起、走过去, 到了在菌毯上扎下",
-"潜伏者跟着部队前沿钻地"). Plays Zerg on Simple64, unattended, not realtime, micro only, in the
+"""zerg_deploy: the shared auto_deploy with Zerg's rows (copilot/micro/behaviors/auto_deploy.py:
+crawlers uproot when you A-move or move them, walk, and root again on creep; lurkers burrow with
+the army's front). Plays Zerg on Simple64, unattended, not realtime, micro only, in the
 shared arena (scenarios/arena.py Clearing, the map shown, `our_home`: our hatchery and its creep
 stay, the crawlers root on it; debug creep tumors spread too little). About a minute of wall time.
 
@@ -9,7 +9,7 @@ stay, the crawlers root on it; debug creep tumors spread too little). About a mi
                what the game does with the synthetic human's command to a lone rooted crawler, a
                lone burrowed lurker, two uprooted crawlers, and a group of a rooted crawler, a
                burrowed lurker and a zergling (its echo with their tags, an action error).
-               2026-11-26: no echo and no error for the lone ones; the group's echo has the
+               Seen: no echo and no error for the lone ones; the group's echo has the
                zergling only; the two uprooted crawlers' has the spine only (the spore stays)
   crawlers     a rooted spine and spore on our main's creep (A); the synthetic human moves both
                to B (creep, the other side of the hatchery). The game drops it (facts): the

@@ -1,9 +1,9 @@
 """terran_deploy: siege tanks, widow mines and a liberator your A-move sends 20 away undeploy,
 go, and deploy again at their places, mines ahead of the tanks, the liberator's circle before the
-army; on the way, an enemy deploys them there (auto_deploy, deviation 185; Steven, 2026-11-26).
+army; on the way, an enemy deploys them there (auto_deploy).
 Plays Terran on Simple64, unattended, without realtime, micro only: about a minute of wall time.
 
-Setup (Steven: no test that starts from mining): the shared field (scenarios/arena.py's
+Setup (no test that starts from mining): the shared field (scenarios/arena.py's
 Clearing) clears both sides' workers and bases (the enemy keeps its town hall, out of the way);
 the map stays shown (a sieged tank shoots farther than it sees), the camera on the field.
 micro_only, and the other micro behaviors off: the trials differ in auto_deploy alone. The
@@ -11,11 +11,11 @@ opponent's units are the rig's (debug_control_enemy).
 
   move (on)   TANKS tanks, MINES mines, LIBERATORS liberator and MARINES marines at A, idle:
               they must deploy by themselves (settle_s). Then the synthetic human selects the
-              army (F2, so the copilot sees the selection as Steven's) and A-moves all of it to
+              army (F2, so the copilot sees the selection as a player's) and A-moves all of it to
               B, GAP (20) away.
               Measured: the seconds to undeploy, to deploy again; where each deployed, along
-              A -> B: every mine ahead of every tank (Steven: "寡妇雷稍微靠前埋一点, 坦克可能
-              往后架一点"), side by side at least SPREAD apart; the liberator's circle (the
+              A -> B: every mine ahead of every tank (mines a little forward, tanks a little
+              back), side by side at least SPREAD apart; the liberator's circle (the
               point of its ground-mode command) before the marines' front
   move (off)  --compare: auto_deploy off; the synthetic human sieges, burrows and sets the
               circle itself, then the same A-move: the tanks and the liberator stay (the control)
@@ -31,7 +31,7 @@ ranges in the game data (config reach 13 and 5, unverified) are recorded. Also w
 echoed the human's A-move for the deployed units, or the copilot saw them by the selection.
 Value row (move): how many of the five ended deployed near B (on: all; off: none, they stay).
 
-A spec of scenarios/trials.py's rig (the code audit, 2026-11-26), in the arena with the map
+A spec of scenarios/trials.py's rig, in the arena with the map
 left shown: each trial runs from its setup (the spawn), its own steps as above, to its end.
 """
 
@@ -121,11 +121,11 @@ class DeploySpec(TerranSpec):
     name = "terran_deploy"
     behavior = SKILL
     trial_type = DeployTrial
-    micro_only = True  # Steven: no test that starts from the base (bot.py)
+    micro_only = True  # no test that starts from the base (bot.py)
     micro_off = (*OTHERS, "kite", "unseen_fire")
     feature_layer = True  # auto_group's feature layer: the synthetic human's F2
     arena = ArenaSetup(keep_map=True)  # a sieged tank shoots farther than it sees
-    # the liberator is yours by default (deviation 297); the scenario tests its row as before
+    # the liberator is yours by default; the scenario turns its row on to test it
     overrides = {"macro": {"auto_deploy": {"units": {"LIBERATOR": {"auto": True}}}}}  # noqa: RUF012
 
     def __init__(self, trials: int, compare: bool) -> None:

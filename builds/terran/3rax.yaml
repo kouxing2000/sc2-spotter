@@ -1,4 +1,4 @@
-# Example: TvZ reaper expand into 3 barracks, bio with medivacs (Steven chose examples first).
+# Example: TvZ reaper expand into 3 barracks, bio with medivacs.
 # Change it, or copy it under a new key for your own build.
 name:
   zh: "人族打虫族：死神开矿三兵营（示例）"
@@ -35,8 +35,7 @@ army:
 armies:
   bio: { MARINE: 12, MARAUDER: 3, MEDIVAC: 2 }
   mines: { MARINE: 10, MARAUDER: 2, MEDIVAC: 2, WIDOWMINE: 3 }
-  # marine-tank-medivac, as tvz211 and hellbanshee go on (a factory tech lab first; ours,
-  # 2026-12-04)
+  # marine-tank-medivac, as tvz211 and hellbanshee go on (a factory tech lab first; ours)
   marine_tank: { MARINE: 14, SIEGETANK: 3, MEDIVAC: 2 }
 
 # The plan is ours (the example has no source; format: builds/protoss/README.md): hold the

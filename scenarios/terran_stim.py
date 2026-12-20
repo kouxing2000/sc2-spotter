@@ -1,5 +1,5 @@
 """terran_stim: marines attack-moved into roaches stim together as the fight starts, and not in
-a fight they cannot win (auto_stim, deviation 182). Plays Terran on Simple64, unattended,
+a fight they cannot win (auto_stim). Plays Terran on Simple64, unattended,
 without realtime; about a minute of wall time.
 
 Setup (debug): every upgrade (debug_upgrade: Stimpack, also combat shields and +3, the same in
@@ -17,7 +17,7 @@ Checks: stimmed, together, buff, order_kept, held_losing, better (--compare: the
 sooner, and at most STIM_COST marines fewer live: a stim costs 10 life), ability_listed,
 no_refusal. Value rows: the seconds to kill the roaches, the marines alive.
 
-A spec of scenarios/trials.py's rig (the code audit, 2026-11-26), in the arena: a trial's setup
+A spec of scenarios/trials.py's rig, in the arena: a trial's setup
 spawns the marines, the settle waits for them (SETTLE_S), the run is the fight.
 """
 
@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 SKILL = "auto_stim"
 MOST = 3  # trials a side
 MARINES = 10
-ROACHES = 4  # the marines win (auto_join: even); with 6 they lost either way (run 2026-11-26)
+ROACHES = 4  # the marines win (auto_join: even); with 6 they lost either way
 ROACH_GAP = 12.0
 LOSING_MARINES = 3
 LOSING_ROACHES = 8
@@ -209,7 +209,7 @@ class StimSpec(TerranSpec):
             r.checks["no_stim_off"] = all(x.stims == 0 for x in off)
             gain, faster = self.gain(rig), self.faster(rig)
             # a stim trades life for speed: the roaches die sooner, at most one marine fewer
-            # lives on average (10 life each; run 2026-11-26: 2.6 s sooner, 0.67 fewer)
+            # lives on average (10 life each; measured: 2.6 s sooner, 0.67 fewer)
             r.checks["better"] = (
                 faster is not None and faster > 0 and gain is not None and gain >= -STIM_COST
             )

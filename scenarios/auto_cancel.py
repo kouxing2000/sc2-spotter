@@ -1,5 +1,5 @@
-"""auto_cancel: on and off, what a cancel keeps when enemies destroy work in progress (Steven,
-2026-11-25: "比如说马上被打爆了, Copilot 可以做吗"; copilot/macro/auto_cancel.py, deviation 150).
+"""auto_cancel: on and off, what a cancel keeps when enemies destroy work in progress
+(copilot/macro/auto_cancel.py).
 Plays Zerg on Simple64, unattended, not realtime; about 40 s.
 
 Setup (debug): 5000 / 5000, the starting drones killed (no income: the bank moves only by the
@@ -14,7 +14,7 @@ Once each runs (the cocoon: COCOON_WAIT_S, past your human_hold_s after the morp
 enemy roaches (debug, under debug_control_enemy) attack each target until it is gone (cancelled
 or destroyed), or TRIAL_S. Per trial: the bank's change, drones back, the roach back (counted the
 step its cocoon is a roach again: the attackers may kill it after, which is not the cancel's
-doing; lean 2026-11-26 failed 1 in 3 so, "roaches 1 -> 0"), what auto_cancel sent, and the
+doing; a lean run failed 1 in 3 so, "roaches 1 -> 0"), what auto_cancel sent, and the
 cocoon's hit points while attacked and the roach's when it came back.
 
 PASS: on, the evolution chamber and the cocoon are cancelled (the drone and the roach come back)

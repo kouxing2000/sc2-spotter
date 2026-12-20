@@ -1,6 +1,6 @@
-"""The arena: a micro scenario's game with nothing on the map but the fight (Steven,
-2026-11-26: "我们关于 Copilot 操作兵种的这些测试, 能不能不要每次都从基地采矿重新开始? 能不能
-直接把兵种做好, 设置好两军交战这样的场景? 因为这些都跟那些 building 没有关系啊").
+"""The arena: a micro scenario's game with nothing on the map but the fight. A micro test
+does not start from a base and mining: the armies are made and set against each other, since
+none of it has to do with buildings.
 
 `arena(scenario, keep=...)` wraps a scenario's hooks (on_start / on_step); every other attribute
 is the scenario's (its `micro_only`, its results). On the game's usual map (Simple64), it:
@@ -8,12 +8,12 @@ is the scenario's (its `micro_only`, its results). On the game's usual map (Simp
      the map's middle, a pathable spot), so we have not lost when our base is gone (melee: a
      side with no structure left loses); no side starts with a depot, so ours is the keeper. (A
      corner of the playable area was tried first: as Zerg the depot did not stand there and the
-     clear ended the game, join --race zerg 2026-11-26.) Shows the whole map (debug), so the
+     clear ended the game, join --race zerg.) Shows the whole map (debug), so the
      enemy's start is in the observation; switches every macro assist off but `keep` (the one
      under test, e.g. auto_shield) and the coach off: the copilot plays only its micro
   2. once the enemy's start is seen (at most CLEAR_TIMEOUT_STEPS): kills every unit of both
      sides (town hall, workers, larva, the overlord) but the keepers: ours, and the enemy's
-     town hall at its start. It keeps that one (the first arena runs, 2026-11-26): with no
+     town hall at its start. It keeps that one (seen in the first arena runs): with no
      base the computer AI moves its army on its own, and it walked kite_amove's roaches off
      the cliff before we ever saw them (so nothing could hold them there). With its town hall
      it keeps them home, as before; its 50 minerals make it a drone or so in a test's time,
@@ -28,7 +28,7 @@ The scenario starts only once the field is clear (its on_start too: group spawns
 there), so nothing it spawns is killed with the bases. It starts about 4 loops (0.2 s) later
 than without the arena: a check that hangs on the exact timing can flip (protoss_shield's one
 Guardian Shield casts two, with the arena and also without it started 4 loops late: not
-moved, 2026-11-26).
+moved).
 
 Why not an empty map of our own (copilot/mpq.py): burnysc2 sets the start location from our
 town hall in the first step (BotAI._prepare_first_step) and works out the expansions then; a
@@ -99,7 +99,7 @@ class Clearing:
     Zerg fights check 2 around the middle (their CREEP_CHECK). `enemy_home`: the enemy's town
     hall at its start stays (the module docstring); False: an enemy depot behind its start
     instead, and everything else dies. `our_home`: our town hall at our start stays too, with
-    its creep (the Zerg session's zerg_deploy, 2026-11-26: crawlers root only on creep, and a
+    its creep (zerg_deploy: crawlers root only on creep, and a
     debug tumor's creep did not reach 2 cells in 30 s). Macro switches are not touched: the
     scenario sets its own (arena() does it for you)."""
 

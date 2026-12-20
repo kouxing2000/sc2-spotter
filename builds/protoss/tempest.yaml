@@ -1,10 +1,9 @@
-# PvZ: tempests and a mothership, skytoss into the late game (Steven, 2026-12-15: "三个 build
-# (神族打人族的航母、人族机械化打虫族、风暴加母舰的后期) 可以加").
+# PvZ: tempests and a mothership, skytoss into the late game.
 # Source, to ~6:30: https://lotv.spawningtool.com/build/150068/ ("TLHarstem (MaxPax Tempest
 # Build PvZ) Copy", by kerimovich, "From Harstem Youtube Guide. Harass with two tempest, then
 # void ray"; PvZ timing attack, patch 4.11.0 on the page, May 2021; 100% of 22 votes: the only
-# voted tempest build there with game times). No build on Spawning Tool's listings read on
-# 2026-12-15 has a mothership (tempest and mothership searched; Liquipedia refused, HTTP 429).
+# voted tempest build there with game times). No build on Spawning Tool's listings (read in
+# Dec 2026) has a mothership (tempest and mothership searched; Liquipedia could not be read).
 # The source goes into high templar after ~6:31; here that is replaced by ours: the mothership,
 # more tempests from both stargates, +2 air weapons. Patch 4.11.0 (the source); the local game
 # is 5.0.17, also 12 starting workers.
@@ -13,7 +12,7 @@
 # harass, a battery, +1 air weapons and a forge ~5:10, void rays from ~5:16, flux vanes ~5:36;
 # ours from ~6:30: the mothership, tempests and void rays, +2, the fourth ~7:33 (the source's).
 # Units: the first two of each kind are steps; the rest is `army:` (a step counts living units,
-# so one lost in a fight would hold the tracker back: adept, 2026-12-04).
+# so one lost in a fight would hold the tracker back, as in the adept build).
 # Left out: probes and their chrono boosts (auto_worker), the pylons after the second (auto_supply), the
 # source's gateways, templar archives, zealots and high templar after ~6:31.
 # `copilot play --build tempest`. Format: see stargate.yaml.

@@ -1,6 +1,6 @@
 """zerg_money: the money the copilot holds for an overlord, and you spending it, on Simple64,
-unattended (Steven, 2026-11-24: "如果前面想预留的钱, 结果被我不小心花掉了怎么办"; the shared
-hold, copilot/macro/base.py; docs/races/zerg.md, Z21). About 20 s of wall time.
+unattended (money held for later that you spend by mistake; the shared hold,
+copilot/macro/base.py). About 20 s of wall time.
 
 The game's own opening: 12 drones, 12/14. The copilot morphs a drone (13/14) and saves for the
 13 overlord. Once it holds at least SPEND_AT minerals (and not yet 100), the synthetic human

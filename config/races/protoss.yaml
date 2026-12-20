@@ -4,14 +4,14 @@
 # override file can change them under `races: { protoss: ... }`.
 
 # `copilot play` without --build: opponent race -> build key (builds/protoss/; random: fallback).
-# 2v2: its own, first (Steven 2026-11-25: "when 2 v 2, and small map, should avoid create new
-# base"). onebase never expands; in the Protoss 2v2 simtests (Medium vs zerg + protoss, copilot
-# on, seeds 1-2) it killed 7250 / 8575 and lost 750 / 1350, against 5625 / 6175 and 1225 / 2625
-# for 3gatestalker and 575 / 2275 and ~4000 for chargearchon (the vs-zerg default it replaced).
+# 2v2: its own, first (on a small 2v2 map, better not to take a new base). onebase never
+# expands; in the Protoss 2v2 simtests (Medium vs zerg + protoss, copilot on, seeds 1-2) it
+# killed 7250 / 8575 and lost 750 / 1350, against 5625 / 6175 and 1225 / 2625 for 3gatestalker
+# and 575 / 2275 and ~4000 for chargearchon (the vs-zerg default it replaced).
 default_builds:
   { zerg: chargearchon, terran: blinkcolossus, protoss: sentryblink, random: robo, 2v2: onebase,
-    1v2: masscarrier, 1v3: masscarrier,  # you alone: the late-game carriers (deviation 302)
-    2v3: teamcarrier, 2v4: teamcarrier }  # the teammate's tanks hold: greedier (deviation 333)
+    1v2: masscarrier, 1v3: masscarrier,  # you alone: the late-game carriers
+    2v3: teamcarrier, 2v4: teamcarrier }  # the teammate's tanks hold: greedier
 
 # idle_production: the buildings it watches -> what to suggest when the build has no army
 # shares (the first the building can make and you can afford). Warp gates are idle as many as
@@ -29,7 +29,7 @@ suggest:
 casters: {}
 
 # Said with "next" and "make". SC2 Standard layout. All unverified: check each in the game
-# before relying on it (docs/races/protoss.md, the manual game). Structures: probe first
+# before relying on it. Structures: probe first
 # (B = basic, V = advanced); units and research: the building first.
 hotkeys:
   PYLON: B E
@@ -90,7 +90,7 @@ labels:
 
 # The shared macro behaviors with Protoss numbers (they replace config/default.yaml's
 # macro.<id>.<key> when Protoss plays).
-# The coach's upgrade_next (Steven, 2026-11-27: "他对我的兵种攻防也不管"): each chain's levels in
+# The coach's upgrade_next: each chain's levels in
 # order and the units it makes stronger; the first chains first. A chain is said when its units
 # are coach.upgrade_next.min_share of the build's army; what each level needs (a twilight council,
 # a lair, an armory) is burnysc2's RESEARCH_INFO.
@@ -105,8 +105,8 @@ upgrades:
     units: [VOIDRAY, ORACLE, PHOENIX, TEMPEST, CARRIER, MOTHERSHIP]
   - levels: [PROTOSSAIRARMORSLEVEL1, PROTOSSAIRARMORSLEVEL2, PROTOSSAIRARMORSLEVEL3]
     units: [VOIDRAY, ORACLE, PHOENIX, TEMPEST, CARRIER, MOTHERSHIP, WARPPRISM, OBSERVER]
-# Key research by unit (the coach's upgrade_next, said before the chains above; Steven,
-# 2026-11-27: "他也没有提醒我去升闪烁的技能"): said when we have upgrade_next.research_units of
+# Key research by unit (the coach's upgrade_next, said before the chains above): said when we
+# have upgrade_next.research_units of
 # its units. Where it is researched and what it needs is burnysc2's RESEARCH_INFO.
 research:
   - { item: BLINKTECH, units: [STALKER] }
@@ -117,8 +117,8 @@ research:
   - { item: DARKTEMPLARBLINKUPGRADE, units: [DARKTEMPLAR] }  # shadow stride
   - { item: VOIDRAYSPEEDUPGRADE, units: [VOIDRAY] }      # flux vanes
   - { item: PHOENIXRANGEUPGRADE, units: [PHOENIX] }      # anion pulse-crystals
-# production_more's number (coach.idle_production.more.spend_share; Steven 2026-11-27: "他没有说
-# 让我补到6个兵营啊"): minerals one production building spends a minute making units nonstop.
+# production_more's number (coach.idle_production.more.spend_share): minerals one production
+# building spends a minute making units nonstop.
 # Unverified (from the units' costs and build times):
 # a warp gate warping zealots (100 every 20 s) or stalkers (125 every 23 s); immortals (275, 39 s);
 # void rays (250, 37 s). WARPGATE counts as GATEWAY.
@@ -138,11 +138,11 @@ macro:
 
 # Macro leases at once (shared: 2). Protoss runs four macro behaviors plus idle_worker's base
 # balancing, all short (a pylon probe walks 2-3 s, the rest one step). With 2, two pylon probes
-# walking out took both slots and both nexuses sat idle 3 s (protoss_build 2026-11-23: 32
-# auto_worker rule-5 refusals).
+# walking out took both slots and both nexuses sat idle 3 s (scenario protoss_build: 32
+# auto_worker lease refusals).
 lease: { macro_max_concurrent: 4 }
 
-# Chrono Boost (Steven, 2026-11-22: "Yes, both"). !chrono off|remind|auto in game.
+# Chrono Boost. !chrono off|remind|auto in game.
 auto_chrono:
   mode: auto
   priority: 15               # below auto_worker (25): a nexus about to train is left to it
@@ -154,8 +154,7 @@ auto_chrono:
   remind_cooldown_s: 20.0    # remind: "星空加速星门：航母" (the building and what for) at most this often
   energy: 50.0               # one Chrono Boost (unverified)
   keep_energy: 0.0           # kept for Strategic Recall / Battery Overcharge; 0: chrono it all
-  # The key path first (Steven, 2026-12-15: "对开关分清楚是提醒还是自动帮忙加速，这种关键路径上的东西
-  # 都可以用来加速"; deviation 340): a busy building making what the plan's next phase waits for
+  # The key path first: a busy building making what the plan's next phase waits for
   # or a step marked `chrono: true`, then any other unfinished unit or upgrade step of the build;
   # within each the item that finishes latest; then `targets` below. false: `targets` only.
   key_path: true
@@ -178,7 +177,7 @@ auto_chrono:
   pending_s: 1.5             # a target just boosted counts as boosted this long (buff lag)
   finish_guard_s: 1.2        # a nexus whose probe is done within this is not a caster (lease cooldown)
 
-# Guardian Shield (Steven, 2026-11-24: "好，做这三项"; P16). !shield off|remind|auto. A sentry casts it when the
+# Guardian Shield (P16). !shield off|remind|auto. A sentry casts it when the
 # army around it is shot by ranged units (copilot/races/protoss_shield.py).
 auto_shield:
   mode: auto
@@ -200,7 +199,7 @@ auto_shield:
   hit_reach: 6.5             # own army shot this close to the sentry: the army is being shot
   in_range: 3                # or this many ranged enemies have our units in their own range: cast before the first hit (0: off)
 
-# The first batch of casts (Steven, 2026-11-26: "交给会话做第一批吧"): copilot/races/protoss_feedback.py,
+# The casts: copilot/races/protoss_feedback.py,
 # protoss_beam.py, protoss_shade.py. Ids checked in burnysc2 and data/stableid-98745.json; the
 # numbers marked unverified are the config's until a game says otherwise.
 auto_feedback:
@@ -245,7 +244,7 @@ auto_shade:
   last_s: 0.4                # less of the shade left than this: too late to cancel
   min_away: 3.0              # the shade this far from its adept at least; and where the adept stands is not lost as well
 
-# Prismatic Alignment (Steven, 2026-11-29: "可以加自动开启"; deviation 197). !prismatic (or !align,
+# Prismatic Alignment. !prismatic (or !align,
 # !voidray) off|remind|auto. Void rays fighting armored targets turn it on, every ready one of
 # the group at once; the game says when it is ready (copilot/races/protoss_prismatic.py).
 auto_prismatic:
@@ -270,18 +269,18 @@ auto_prismatic:
 
 # Warp gate cooldown after a warp-in, seconds, by unit (LotV). The coach (warp gate idle) and
 # auto_chrono count warp-ins with them: the game does not show a warp gate's cooldown
-# (docs/races/protoss.md P2). The zealot's 20 s measured 2026-11-23; the rest unverified.
+# (P2). The zealot's 20 s measured; the rest unverified.
 warpgate_cooldowns: { ZEALOT: 20.0, ADEPT: 20.0, STALKER: 23.0, SENTRY: 23.0, HIGHTEMPLAR: 32.0, DARKTEMPLAR: 32.0 }
 
 # The opening pylon gets its minerals first once supply left is this low: the second probe waits
-# for the pylon (Steven, 2026-11-23: "supply block should be avoided as much as possible";
-# copilot/races/protoss_supply.py). 0: off (the shared rule: the pylon when it can be paid).
+# for the pylon: a supply block is avoided as much as possible (copilot/races/protoss_supply.py).
+# 0: off (the shared rule: the pylon when it can be paid).
 pylon_save_supply_left: 2
 
-# Where auto_supply's pylons go (Steven, 2026-11-23: "要记得把它放得分散一点，不要挤在一起，否则兵营
-# 不好造"): spread out, each with room for gateways in its field (copilot/races/protoss_placement.py,
-# deviation 100). Only the copilot's pylons; yours stay where you put them. enabled: false gives the
-# shared placement (each pylon next to the last, as Terran's depots).
+# Where auto_supply's pylons go: spread out, not packed together, each with room for gateways in
+# its field (copilot/races/protoss_placement.py). Only the copilot's pylons; yours stay where you
+# put them. enabled: false gives the shared placement (each pylon next to the last, as Terran's
+# depots).
 pylon_placement:
   enabled: true
   min_spacing: 6.0           # center to center, from every other pylon (yours too)
@@ -297,7 +296,7 @@ pylon_placement:
   spot_tries: 2              # a spot given this often and never built is skipped
   shared_first: true         # the first pylon where the shared rule puts it (the tuned opening)
 
-# Buildings that lost their power (their pylon died; Steven, 2026-11-24; P17). auto_supply on
+# Buildings that lost their power (their pylon died; P17). auto_supply on
 # auto places a pylon that powers them again; the coach says so in every mode.
 repower:
   enabled: true
@@ -310,12 +309,12 @@ unpowered_alert:
   cooldown_s: 20.0           # again while they stay unpowered; at once when more lose power
   priority: 70
 
-# copilot autotest: leases each Protoss behavior must take in a game (calibration in
-# docs/races/protoss.md). The supply block uses the shared limit (8 s): with the opening pylon
-# paid first (pylon_save_supply_left) the opening block is about 4.6 s (protoss_build); it was
-# 15.1-15.5 s before, when the chrono'd probes took the minerals first.
+# copilot autotest: leases each Protoss behavior must take in a game. The supply block uses the
+# shared limit (8 s): with the opening pylon paid first (pylon_save_supply_left) the opening
+# block is about 4.6 s (protoss_build); it was 15.1-15.5 s without it, when the chrono'd probes
+# took the minerals first.
 # 3 minutes: everything a game with nobody playing does happens by about 40 s (16 probes by
-# 2 min); after that it only mines (Steven, 2026-11-23: "keep mining, what is the test point").
+# 2 min); after that it only mines, and there is nothing more to test.
 # The load is tested by `copilot scenario protoss_build`. The shared 4-minute worker checkpoint
 # is after the game, so it is skipped.
 autotest:

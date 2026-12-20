@@ -1,6 +1,6 @@
-"""The Protoss cast comparisons (the first batch of casts, 2026-11-26: protoss_shield --compare,
-protoss_feedback, protoss_beam, protoss_shade) on the shared trial rig, scenarios/trials.py (the
-code audit's second batch, 2026-11-27). One game as Protoss on Simple64, unattended, without
+"""The Protoss cast comparisons (protoss_shield --compare, protoss_feedback, protoss_beam,
+protoss_shade) on the shared trial rig, scenarios/trials.py. One game as Protoss on Simple64,
+unattended, without
 realtime, in the shared arena (scenarios/arena.py: no bases, no workers, the fight in the map's
 middle). With --compare the trials alternate the behavior on (auto) and off, at the same spot
 with the same units, so what differs is the cast:

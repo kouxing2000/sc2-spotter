@@ -1,6 +1,6 @@
 """zerg_morphs: the raw command for each Zerg morph in this SC2 (rule 3), the baneling's too
-(4124, not the game data's 80 or burnysc2's 4121: Z26; it replaced scenario baneling_morph).
-An investigation, not a regression test (docs/test-audit.md). On Simple64,
+(4124, not the game data's 80 or burnysc2's 4121; it replaced scenario baneling_morph).
+An investigation, not a regression test. On Simple64,
 unattended, not realtime, the copilot's assists off (the bank is the scenario's); about 40 s.
 
   setup   by debug, only what each morph needs: a zergling (baneling nest), a roach (roach
@@ -17,8 +17,8 @@ unattended, not realtime, the copilot's assists off (the bank is the scenario's)
           unit watched by its tag: its type and orders, until it is the morph's unit type
   end     every morph done, or END_S
 
-PASS when every morph was made with the id the source unit lists. The table goes into
-docs/races/zerg.md (Z27) for the coach's GameFacts (copilot/coach/facts.py).
+PASS when every morph was made with the id the source unit lists. The table is for the coach's
+GameFacts (copilot/coach/facts.py).
 """
 
 from __future__ import annotations

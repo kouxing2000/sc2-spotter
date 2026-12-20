@@ -1,11 +1,10 @@
-"""safe_placement: no new building where the last ones were shot (Steven, 2026-12-14: "如果我们的
-建筑能被敌人轻易打到, 我们的农民却一直孜孜不倦地在同一个位置修房子", then "三个都改"; deviation
-295; copilot/macro/danger.py). Plays Terran on Simple64 against a Zerg Computer (VeryEasy),
-unattended, not realtime; about 35 s of wall time.
+"""safe_placement: no new building where the last ones were shot (copilot/macro/danger.py).
+Plays Terran on Simple64 against a Zerg Computer (VeryEasy), unattended, not realtime; about
+35 s of wall time.
 
-His game (runs/20261214-204641, against Zerg): from 8:32 to 12:00 auto_supply put depots at the
-same few spots again and again; each was shot while being built, auto_cancel cancelled it, and
-the next one went to the same spot, more than 15 times.
+The loop it prevents, from a played game against Zerg: from 8:32 to 12:00 auto_supply put depots
+at the same few spots again and again; each was shot while being built, auto_cancel cancelled
+it, and the next one went to the same spot, more than 15 times.
 
 Setup (debug): resources, then an enemy roach SHOOTER_BEYOND past auto_supply's depot search
 point on the line from the start location (at the main's level), held there
@@ -13,7 +12,7 @@ point on the line from the start location (at the main's level), held there
 depot spots nearest the search point are in its range, the command center (4 + both radii: 7.4)
 and the mineral line are not. A roach and not a photon cannon: a cannon (range 7) far enough
 from the command center not to lock onto it stands off Simple64's main, or by its mineral line
-(tried, 2026-12-14). The copilot's assists are off but auto_supply and auto_cancel (auto). Two
+(tried). The copilot's assists are off but auto_supply and auto_cancel (auto). Two
 trials, macro.placement.safe on (ON_S), then off (OFF_S; off ignores the copilot's memory of
 lost buildings, so on goes first and the order cannot help it); medivacs (behind the command
 center; no weapon: with marines the held roach was shot dead, most likely from out of its
@@ -23,10 +22,10 @@ auto_supply wants a depot:
   on   every depot the copilot places: its spot, its distance from the roach, its fate.
        PASS: at least one placed, none in the roach's range (the game data's range + both
        radii, as SC2 measures), none cancelled or destroyed, one standing at the end
-  off  the same, and it must show the loop of his game: at least LOOP_MIN placed in the
+  off  the same, and it must show the loop of that game: at least LOOP_MIN placed in the
        roach's range, at least LOOP_MIN of them cancelled by auto_cancel, a spot used twice
        (each SCV the roach kills frees a supply: after two, 4 left, and no depot is wanted).
-       macro.auto_supply.finish_abandoned is off too: his game was before it (deviation 299),
+       macro.auto_supply.finish_abandoned is off too: that game had none,
        and a depot whose SCV the roach killed is otherwise left half-built and not counted
        (its own rules, scenario abandoned_depot)
 """
@@ -69,7 +68,7 @@ FILLERS_BACK = 5.0  # the fillers behind the command center, far from the roach
 ON_S = 40.0  # game seconds: the walk, 21 s of building, the next ask
 OFF_S = 75.0  # game seconds: the loop, each round an SCV's walk and a few roach shots
 SETTLE_S = 2.0  # before the first trial: the roach shows
-LOOP_MIN = 2  # off: at least this many placed in range and cancelled (his game: 15+)
+LOOP_MIN = 2  # off: at least this many placed in range and cancelled (the played game: 15+)
 SAME_SPOT = 0.5  # two depots this close stood at the same spot
 END_S = 150.0
 
@@ -242,7 +241,7 @@ class SafePlacementScenario:
         danger = self.danger(bot)
         danger.cfg = danger.cfg.model_copy(update={"safe": mode == "on"})
         supply = bot.copilot.behaviors["auto_supply"]
-        assert isinstance(supply, AutoSupply)  # off: as in his game, before deviation 299
+        assert isinstance(supply, AutoSupply)  # off: as in that game, without finish_abandoned
         supply.supply = supply.supply.model_copy(update={"finish_abandoned": mode == "on"})
         trial = Trial(mode)
         self.results.trials.append(trial)

@@ -70,7 +70,7 @@ uv run copilot preflight
 uv run copilot gui --shortcut
 ```
 
-桌面上会多一个 “SC2 Spotter” 快捷方式（图标是陪练的：星际争霸 II 的图标改成金色，右下角一个绿底耳机圆章；或者你自己的 [`images\icon.png`](../images/README.md)）。双击它打开开局窗口，不会出现黑色的命令行窗口；可以拖到任务栏或开始菜单固定。它运行的是 `uvw.exe run --directory <仓库> pythonw -m copilot.main gui`（uv 自带的无窗口版本）；仓库换了位置就再运行一次上面那条。2026-12-20 以前这个快捷方式叫 “SC2 Copilot”：桌面上有打开这个仓库窗口的旧快捷方式，这条命令会把它删掉，只留新的。
+桌面上会多一个 “SC2 Spotter” 快捷方式（图标是陪练的：星际争霸 II 的图标改成金色，右下角一个绿底耳机圆章；或者你自己的 [`images\icon.png`](../images/README.md)）。双击它打开开局窗口，不会出现黑色的命令行窗口；可以拖到任务栏或开始菜单固定。它运行的是 `uvw.exe run --directory <仓库> pythonw -m copilot.main gui`（uv 自带的无窗口版本）；仓库换了位置就再运行一次上面那条。桌面上打开这个仓库窗口的旧快捷方式 “SC2 Copilot” 会被这条命令删掉，只留新的。
 
 快捷方式不能直接用 PNG，这条命令会把图标（`icon.png`，或者陪练的）写成 `runs\copilot-icon.ico`。换了 `icon.png` 就再运行一次。Windows 资源管理器会缓存快捷方式的图标：桌面上还是旧图的话，运行 `ie4uinit.exe -show`，或者注销再登录。
 
@@ -91,10 +91,10 @@ burnysc2 只在两层里找地图：`Maps\<名字>.SC2Map` 和 `Maps\<文件夹>
 uv run copilot maps make-team Flat64 2v2
 ```
 
-复制 Flat64，在它的地图脚本里把 1、2 号玩家设成盟友（共享视野）、3、4 号设成盟友、两队互为敌人，写到 `Maps\Teams\Pinned\Flat64_2v2.SC2Map`（原图不动）。每局用它的一份副本开局，副本里写好了每家随机抽的出生点，所以队伍图放在 `Pinned` 里，burnysc2 不去那里找。2026-12-17 以前做的队伍图直接放在 `Maps\Teams`：它们的脚本会挪玩家，这个版本的陪练不读（以前的陪练还在用）。
+复制 Flat64，在它的地图脚本里把 1、2 号玩家设成盟友（共享视野）、3、4 号设成盟友、两队互为敌人，写到 `Maps\Teams\Pinned\Flat64_2v2.SC2Map`（原图不动）。每局用它的一份副本开局，副本里写好了每家随机抽的出生点，所以队伍图放在 `Pinned` 里，burnysc2 不去那里找。直接放在 `Maps\Teams` 里的队伍图（旧版本做的，脚本会挪玩家）陪练不读。
 
 - 陪练可以在上面打 2v2（`--mode 2v2`，见 [usage.zh.md](usage.zh.md#2v2)）；开局窗口里用 + 加到 2v2 就是它。
 - spike S8 也用它：`uv run python -m spikes.s8_teams --map Flat64_2v2`。
-- 加 `--teammate` 生成队友版 `Maps\Teams\Pinned\Flat64_2v2_teammate.SC2Map`，给陪练的 2v2 队友用（play、simtest、autotest 的 `--teammate`，见 [usage.zh.md](usage.zh.md#2v2)）。它的脚本还把 2 号的控制和花钱单向交给 1 号、让 2 号能花 1 号的钱（队友只花超过 `teammate.borrow_above` 的）、不让 2 号自己的电脑 AI 打也不让它派探机采气、让你选不上 2 号的单位，并把 2 号的钱告诉陪练（两个看不见的 2 号标记单位）。更新里改了这些时（最近一次 2026-12-14）要重新生成队友图。电脑盟友在这张图上不会打，队友也只在这种图上打。
+- 加 `--teammate` 生成队友版 `Maps\Teams\Pinned\Flat64_2v2_teammate.SC2Map`，给陪练的 2v2 队友用（play、simtest、autotest 的 `--teammate`，见 [usage.zh.md](usage.zh.md#2v2)）。它的脚本还把 2 号的控制和花钱单向交给 1 号、让 2 号能花 1 号的钱（队友只花超过 `teammate.borrow_above` 的）、不让 2 号自己的电脑 AI 打也不让它派探机采气、让你选不上 2 号的单位，并把 2 号的钱告诉陪练（两个看不见的 2 号标记单位）。更新里改了这些时要重新生成队友图。电脑盟友在这张图上不会打，队友也只在这种图上打。
 - 2v3、2v4、3v3：`uv run copilot maps make-team 图名 2v3`（或 `2v4`、`3v3`、`3v3 --teammate`；2v3、2v4 的图总是队友图），要有 6 个或 8 个出生点的图（2v4 要 8 个）。三种都默认用 Slowdive（一张 4v4 天梯图）。Melee 包和暴雪能下载的天梯地图包（都是 1v1 图）里都没有这样的图，这个项目也不带地图。开发时用的是 Battle.net 缓存里的 3v3、4v4 天梯图：在 Battle.net 里开多人房间时，它把地图下载到缓存（`C:\ProgramData\Blizzard Entertainment\Battle.net\Cache`，文件名是哈希、扩展名 `.s2ma`），从那里复制到 `Maps\`、改成 `.SC2Map`；项目里没有做这件事的工具。4v4 还不能打。
-- `uv run copilot maps make-team Flat64 1v3`（或 `1v2`）：你是 1 号，一个人对其他人，他们互为盟友。2026-12-15 在这台电脑上给 Flat64 和有 2v2 版本的 8 张四人图都做了。
+- `uv run copilot maps make-team Flat64 1v3`（或 `1v2`）：你是 1 号，一个人对其他人，他们互为盟友。

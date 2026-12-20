@@ -1,8 +1,8 @@
 """terran_scan: a burrowed widow mine no one detects fires on our marines; the orbital scans it
-and the marines shoot it (auto_scan, deviation 181). Plays Terran on Simple64, unattended,
+and the marines shoot it (auto_scan). Plays Terran on Simple64, unattended,
 without realtime; about a minute of wall time.
 
-Why a widow mine (run 2026-11-26): the first rig used a dark templar, and the game refused
+Why a widow mine: the first rig used a dark templar, and the game refused
 every command to it (attack on a marine or to a point: a bare Error), so the computer walked it
 away unseen. A cloaked enemy cannot be commanded by the rig; a widow mine is ordered to burrow
 while it is still seen, then sits cloaked and fires by itself.
@@ -14,14 +14,14 @@ does not attack buildings); ARM_S after it burrowed, MARINES marines spawn APPRO
 out of its reach and theirs, on hold position, and the synthetic human walks them onto it:
 moving units do not shoot, so the mine fires first, then they shoot it where they stop. The
 computer pulled its mine up as our marines showed (the Terran rig's old arena left it no base)
-and it never fired, re-burrowed or not, Zerg or Terran computer (runs 2026-11-26): so the rig
+and it never fired, re-burrowed or not, Zerg or Terran computer (as tried): so the rig
 keeps ordering it down, and when no hit came FIRE_WAIT_S after they set off, the rig takes
 RIG_HIT life off the marine nearest the mine (`debug_hit` in the trial). auto_scan must scan
 for that hit as for the mine's: a hit beside a hidden (burrowed) enemy, or damage nothing seen
 explains.
 (Burrowing next to the marines, it was not cloaked yet and they shot it. Spawned at the center,
 3 from it, on hold, the six marines killed it in every first trial before it fired: the lean
-run, one trial, failed each time, 2026-11-26.) A trial ends TRIAL_S after the marines set off,
+run, one trial, failed each time.) A trial ends TRIAL_S after the marines set off,
 or when the marines or the mine are dead.
   on    auto_scan on auto: a scan (SCANNERSWEEP_SCAN) must go down within SCAN_SLACK_S of the
         first hit; the marines then kill the mine
@@ -38,10 +38,10 @@ saves: our marines target a debug-spawned enemy widow mine burrowed or not (its 
 reads NotCloaked 3, or 0; their raw orders name it, its life drops), so it dies with or without
 the scan, and in some trials before it fires. The one unit that read Cloaked (1), a dark
 templar, takes no command from the rig. The cloaked path is unit-tested (tests/
-test_race_terran_skills.py); the value is left to a real game (docs/manual-test.md). Value rows:
+test_race_terran_skills.py); the value is left to a real game. Value rows:
 the share of trials the mine died, the marines alive.
 
-A spec of scenarios/trials.py's rig (the code audit, 2026-11-26), in the arena: the setup spawns
+A spec of scenarios/trials.py's rig, in the arena: the setup spawns
 the mine; the settle is its burrow, the marines' spawn, hold and walk (a mine that does not
 burrow, or marines that do not show: the trial is given up); the run is the fight.
 """
@@ -86,7 +86,7 @@ SCAN_SLACK_S = 3.0
 SETTLE_S = 1.5
 BURROW_WAIT_S = 6.0
 # burrowed this long before the marines come: with 2 s the marines shot it in one trial of
-# three before it fired (still burrowing; run 2026-11-26)
+# three before it fired (still burrowing)
 ARM_S = 5.0
 DEPOT_GAP = 4.0  # the vision depot, this far beyond the mine
 APPROACH_GAP = 9.0  # the marines spawn this far from the mine: beyond its reach (5) and theirs
@@ -190,7 +190,7 @@ class ScanSpec(TerranSpec):
         assert self.orbital is not None and self.mine_spot is not None
         await bot.client.debug_set_unit_value([self.orbital], ENERGY, 200)
         # the mine burrows before any marine is near: while it burrows it is not cloaked (raw
-        # CloakState 3) and held marines shot it within 1.3 s (run 2026-11-26). The depot
+        # CloakState 3) and held marines shot it within 1.3 s. The depot
         # (on_start) gives the rig vision to order it.
         await spawn(bot, MINE, self.mine_spot, 1, own=False)
         self.step, self.step_since = "burrow", bot.time
@@ -205,8 +205,8 @@ class ScanSpec(TerranSpec):
         if self.step == "burrow":
             await self._burrow(rig, bot, trial, now)
             return
-        # the computer unburrows its mine and walks it off once our marines show (run
-        # 2026-11-26: mobile at the spot, then 6 away): the rig keeps it burrowed, as
+        # the computer unburrows its mine and walks it off once our marines show (seen: mobile
+        # at the spot, then 6 away): the rig keeps it burrowed, as
         # terran_siege keeps ordering its roaches
         for m in bot.enemy_units(MINE):
             if m.tag == trial.mine:

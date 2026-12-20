@@ -1,6 +1,5 @@
-"""opening_supply: the opening's first supply building gets its minerals first (P10, shared for
-every race since 2026-11-26; Steven: "我觉得你要确保，如果适用的话，我们很多逻辑不是只在同一个种族上
-起作用"). Each race (`--race R`, default all three): one short game from the start, unattended,
+"""opening_supply: the opening's first supply building gets its minerals first (P10, shared by
+every race). Each race (`--race R`, default all three): one short game from the start, unattended,
 without realtime, the copilot doing the macro on its own.
 
 Measured until LIMIT_S: when the first supply building was started (Terran's depot, Protoss's
@@ -10,7 +9,7 @@ the rule off (macro.auto_supply.save_supply_left 0; Protoss: races.protoss
 .pylon_save_supply_left 0). Zerg's overlord keeps its own hold (zerg_macro.LarvaOverlords: Z3,
 Z21, Z38), so its two games show the same rule. Checks: every game started a supply building;
 with --compare, on is not later than off (OFF_SLACK_S) and not blocked longer.
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+"""
 
 from __future__ import annotations
 

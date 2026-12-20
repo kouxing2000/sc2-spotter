@@ -1,6 +1,5 @@
-"""A silent voice for scenarios: what the copilot says is recorded, not spoken (code audit,
-2026-11-26: seven scenarios had their own copy: coach, coach_steps, drain, gas_plan, mineout,
-money, simtest).
+"""A silent voice for scenarios: what the copilot says is recorded, not spoken (shared by
+coach, coach_steps, drain, gas_plan, mineout, money, simtest).
 
 `silent_voice(bot, heard)` is a Voice (copilot/coach/voice.py) whose process is FakeSay: it
 "speaks" for as long as the real one would, in game time, so the voice's queue, its urgent lines
@@ -23,7 +22,7 @@ Heard = Callable[[float, str], None]  # (game time, rounded to 0.1 s; the text w
 class FakeSay:
     """A Popen stand-in: 'speaks' for 0.6 s + 0.15 s per character of game time (Mandarin); an
     English line (all ASCII, game.language en) for 1.0 s + 0.04 s per character. Measured
-    2026-11-27 into WAV files, Microsoft David at Rate 2: 14 characters 1.85 s, 32 2.70 s, 46
+    into WAV files, Microsoft David at Rate 2: 14 characters 1.85 s, 32 2.70 s, 46
     3.03 s, 67 3.80 s (the Mandarin rate made English lines twice as long as they are)."""
 
     def __init__(self, bot: CopilotBot, text: str) -> None:

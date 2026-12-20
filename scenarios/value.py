@@ -1,6 +1,5 @@
-"""The copilot's value, measured on its own jobs (Steven, 2026-11-25: "我们的关键点是要测我们的
-Copilot 呀"): the same seeded simulated player and seeds with the copilot on and off, and the
-micro behaviors on and off in the same trials.
+"""The copilot's value, measured on its own jobs: the same seeded simulated player and seeds with
+the copilot on and off, and the micro behaviors on and off in the same trials.
 
 `copilot suite value` plays it (config/suites.yaml `value`: each race, 2 seeds, 1v1 and 2v2
 against Medium, copilot on and `--assist all=off`; and the micro A/B scenarios); this reads its
@@ -11,28 +10,26 @@ folder:
 Macro, per game (`v-<race>-<mode>-<on|off>-s<seed>`), from what the game already records
 (summary.json, and simtest.json's tally: scenarios/simtest.py): supply blocked, worker
 production idle (auto_worker's job; the time Zerg's auto_worker keeps the build's next step
-its minerals, Z39, is a row of its own, not judged) and army production idle (the player's:
+its minerals is a row of its own, not judged) and army production idle (the player's:
 building-seconds that could have made an army unit, money and supply for its cheapest; and
-the seconds of it with 500 minerals banked, which runs from before 2026-11-26 have too),
-idle workers,
-bases out of balance, minerals banked, workers at 3:00 / 5:00 / 8:00, waiting on gas, commands
-refused, the copilot's commands and the player's (what it saved him). Seconds and counts are
-per 10 game minutes: a game won early is not better for being short. A run from before the
+the seconds of it with 500 minerals banked, which older runs have too), idle workers, bases out
+of balance, minerals banked, workers at 3:00 / 5:00 / 8:00, waiting on gas, commands refused,
+the copilot's commands and the player's (what it saved the player). Seconds and counts are per
+10 game minutes: a game won early is not better for being short. A run from before the
 tally gets the workers, idle workers and bases out of balance from its events.jsonl samples
 (every 5 s), and no production idle or gas wait. Per race: the means on and
 off; per metric: copilot better / worse / same, with the numbers.
 
 Micro (`m-<scenario>`): each scenario's own on/off numbers, from its scenario.json's
-`value_rows`, the one on/off format (code audit 2026-11-26): a list of {what, on, off, better}
+`value_rows`, the one on/off format: a list of {what, on, off, better}
 (`value_row`; better "lower" or "higher"; optional `scenario`, a label of its own such as a
 matchup; else the scenario.json's `scenario`). A scenario.json without `value_rows` is read the
 old way (LEGACY, `legacy_rows`): runs from before them (kite: units lost, damage taken per
 matchup; banelings and storm: marines alive; lowhp and blink: the hurt unit lived, its damage,
 the group's losses, blink's off side low_hp_retreat walking it back; kite_amove: cliff vs
 cliff_off, unseen_fire's marines lost and damage taken; march and support_safety: CASTS'
-rows; these write the same rows as value_rows now: scenarios/trials.py, the code audit's second
-batch), and the scenarios that still write only their own fields (the Protoss casts: CASTS).
-An m- item whose
+rows; these write the same rows as value_rows now: scenarios/trials.py), and the scenarios
+that still write only their own fields (the Protoss casts: CASTS). An m- item whose
 run gives no row (no scenario.json, or no on/off: run without --compare, or a format the
 report does not read) is missing, said at the bottom; tests/test_value.py has every m- item of
 the value suite give at least one row.
@@ -60,7 +57,7 @@ RACES = {"t": "terran", "p": "protoss", "z": "zerg"}
 PER_S = 600.0  # seconds and counts: per 10 game minutes
 IMBALANCE = 4  # a base this many over its ideal while another is this many under (simtest's)
 SAME_SHARE = 0.05  # a difference within 5% of the larger mean: the same
-# The Protoss casts' comparisons (scenarios/protoss_casts.py; 2026-11-26): scenario -> (trial
+# The Protoss casts' comparisons (scenarios/protoss_casts.py): scenario -> (trial
 # kind, measure, the report's words, better)
 CASTS: dict[str, list[tuple[str, str, str, str]]] = {
     "protoss_shield": [
@@ -72,8 +69,8 @@ CASTS: dict[str, list[tuple[str, str, str, str]]] = {
         ("all", "enemy_life", "enemy life left", "lower"),
     ],
     "protoss_beam": [("all", "energy_left", "oracle energy left", "higher")],
-    # the shared micro behaviors on the same rig (2026-11-26); kept for their old runs: they
-    # write value_rows since refactor batch 2 (2026-11-27)
+    # the shared micro behaviors on the same rig; kept for their old runs: they write
+    # value_rows now
     "march": [
         ("all", "ahead_s", "s fast/support units ahead", "lower"),
         ("all", "hellions_lost", "hellions lost (of 4)", "lower"),
@@ -322,8 +319,8 @@ def rows_of(data: dict[str, Any], run: str = "") -> list[MicroRow]:
 
 
 # The scenarios whose own fields legacy_rows reads: runs from before `value_rows` (kept: old runs
-# must still read; march and support_safety write value_rows since refactor batch 2), and the
-# scenarios that do not write them yet (the Protoss casts in CASTS: their session moves them)
+# must still read; march and support_safety write value_rows now), and the scenarios that do
+# not write them yet (the Protoss casts in CASTS)
 LEGACY = frozenset({"kite", "banelings", "storm", "lowhp", "blink", "kite_amove", *CASTS})
 
 
@@ -353,7 +350,7 @@ def legacy_rows(data: dict[str, Any], run: str = "") -> list[MicroRow]:
         )
     elif name in ("lowhp", "blink") and data.get("compare"):
         lived, lost = data.get("victim_lived") or {}, data.get("group_lost") or {}
-        # blink_back off: low_hp_retreat walks the stalker back instead (2026-11-25)
+        # blink_back off: low_hp_retreat walks the stalker back instead
         name = "blink (off: walks)" if name == "blink" else name
         row(name, "hurt unit lived (share)", lived.get("on"), lived.get("off"), "higher")
         row(name, f"group lost (of {data.get('group')})", lost.get("on"), lost.get("off"), "lower")
@@ -427,7 +424,7 @@ def _mean(games: list[Game], key: str) -> float | None:
 def macro_table(games: list[Game]) -> dict[str, dict[str, dict[str, Any]]]:
     """group ("terran 1v1", ..., "all 2v2") -> metric -> {on, off, verdict, games}. By mode:
     a 2v2 base the enemy razes leaves its workers idle and none at 8:00, which a mean over 1v1
-    and 2v2 together read as the copilot's (the first run, 2026-11-25)."""
+    and 2v2 together read as the copilot's."""
     groups: dict[str, list[Game]] = {}
     for g in games:
         groups.setdefault(f"{g.race} {g.mode}", []).append(g)

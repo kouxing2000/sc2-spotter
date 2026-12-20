@@ -1,8 +1,8 @@
-"""mineout: a base mined all the way down, to check two numbers of the worker scheduling
-(Steven, 2026-11-24: "can you verify the miner count required in a long test run, use fast
-mode"; deviation 161). SC2 has no debug command that sets a field's minerals, so the fields are
-mined. Unattended, not realtime, Terran on Simple64 vs a VeryEasy Zerg (its units that come
-near are removed, so no worker is lost); two parts, each its own command (3-minute rule):
+"""mineout: a base mined all the way down, to check two numbers of the worker scheduling (the
+workers a base needs, over a long run in fast mode). SC2 has no debug command that sets a
+field's minerals, so the fields are mined. Unattended, not realtime, Terran on Simple64 vs a
+VeryEasy Zerg (its units that come near are removed, so no worker is lost); two parts, each its
+own command (the time limit of a test):
 
   mineout        SC2 alone (the copilot's workers, supply and coach off; it only counts):
                  the main keeps KEEP of its 900 fields, the rest are removed; FIRST_WORKERS
@@ -19,7 +19,7 @@ near are removed, so no worker is lost); two parts, each its own command (3-minu
                  stay (the copilot never removes workers). It ends at MOVES_END_S, so runs
                  with another idle_worker.lookahead_s (`--config`) compare at the same time:
                  the most workers, the extra at the end, minerals collected, when the third
-                 was full (deviation 162).
+                 was full.
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ class Results:
     moved: int = 0  # SCVs moved to another base (mineout_moves)
     third_at: float | None = None  # mineout_moves: when the third base was made
     third_spot: list[float] | None = None
-    # mineout_moves, to compare idle_worker.lookahead_s (deviation 162)
+    # mineout_moves, to compare idle_worker.lookahead_s
     lookahead_s: float = 0.0
     third_full_at: float | None = None  # the third first had its ideal (SC2's)
     most_workers: int = 0  # alive and training

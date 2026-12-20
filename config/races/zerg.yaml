@@ -2,10 +2,10 @@
 # `larva:` and `auto_inject:`). The game facts (drones, larva, hatcheries, aliases, units that are
 # never army) are in copilot/races/zerg.py; the voice words in zerg.zh.yaml. Loaded into
 # `races.zerg`; an override file can change them under `races: { zerg: ... }`.
-# Why each value: docs/races/zerg.md (deviations Z1, Z2...).
+# Z1, Z2...: tags for the Zerg rules, shared with the code that implements them.
 
 # `copilot play --race zerg` without --build: opponent race -> build key (builds/zerg/)
-default_builds: { terran: zvtroach, protoss: zvpmacro, zerg: zvzstd, random: hgp, 2v2: onebase }  # 2v2 on a small map: one base (Steven 2026-11-25; onebase beat zvpmacro on seeds 1-2)
+default_builds: { terran: zvtroach, protoss: zvpmacro, zerg: zvzstd, random: hgp, 2v2: onebase }  # 2v2 on a small map: one base (onebase beat zvpmacro on seeds 1-2)
 
 # idle_production: larva piling up -> what to suggest when the build has no army shares (the
 # first one you can make now and afford)
@@ -15,10 +15,10 @@ suggest: { LARVA: [ZERGLING, ROACH, HYDRALISK, MUTALISK] }
 # auto_inject.late_s); the line is energy.QUEEN in zerg.zh.yaml
 casters: { QUEEN: 25 }
 
-# Said with "next" (Steven: "同时提醒快捷键"). SC2 Standard layout. All unverified: check each in
-# the game before relying on it. Structures: the drone first (B = basic, V = advanced); units
-# from larva: S (select larva, with a hatchery selected) then the unit; morphs and research: the
-# unit or building first.
+# Said with "next": the coach says the hotkeys too. SC2 Standard layout. All unverified: check
+# each in the game before relying on it. Structures: the drone first (B = basic, V = advanced);
+# units from larva: S (select larva, with a hatchery selected) then the unit; morphs and
+# research: the unit or building first.
 hotkeys:
   HATCHERY: B H
   EXTRACTOR: B E
@@ -38,7 +38,7 @@ hotkeys:
   HYDRALISK: S H
   MUTALISK: S T
   CORRUPTOR: S C
-  INFESTOR: S F                 # was S I: wrong (Steven, 2026-12-07)
+  INFESTOR: S F                 # not S I
   ULTRALISK: S U
   QUEEN: Q
   LAIR: L
@@ -69,7 +69,7 @@ labels:
 # The shared macro behaviors, for Zerg (they replace config/default.yaml's values when Zerg
 # plays; keys of copilot.config.MacroConfig). A larva morph is one command: the lease ends on
 # the next step and the egg does the rest.
-# The coach's upgrade_next (Steven, 2026-11-27: "他对我的兵种攻防也不管"): each chain's levels in
+# The coach's upgrade_next: each chain's levels in
 # order and the units it makes stronger; the first chains first. A chain is said when its units
 # are coach.upgrade_next.min_share of the build's army; what each level needs (a twilight council,
 # a lair, an armory) is burnysc2's RESEARCH_INFO.
@@ -84,8 +84,8 @@ upgrades:
     units: [MUTALISK, CORRUPTOR, BROODLORD]
   - levels: [ZERGFLYERARMORSLEVEL1, ZERGFLYERARMORSLEVEL2, ZERGFLYERARMORSLEVEL3]
     units: [MUTALISK, CORRUPTOR, BROODLORD, OVERSEER, VIPER]
-# Key research by unit (the coach's upgrade_next, said before the chains above; Steven,
-# 2026-11-27: "他也没有提醒我去升闪烁的技能"): said when we have upgrade_next.research_units of
+# Key research by unit (the coach's upgrade_next, said before the chains above): said when we
+# have upgrade_next.research_units of
 # its units. Where it is researched and what it needs is burnysc2's RESEARCH_INFO.
 research:
   - { item: ZERGLINGMOVEMENTSPEED, units: [ZERGLING] }  # metabolic boost
@@ -117,7 +117,7 @@ macro:
   auto_worker:
     label: AI-drone
 
-# Zerg's larva rules (docs/races/zerg.md, Z2, Z4)
+# Zerg's larva rules (Z2, Z4)
 larva:
   share: 0.5                 # auto_worker: drone eggs at most half of your larva and eggs...
   opening_share: 1.0         # ...all of them before a spawning pool is finished
@@ -128,7 +128,7 @@ larva:
   # Z37, Z39: macro.auto_worker count_building, build_yield_s, build_react_s (every race now)
   full: 3                    # the coach: a hatchery with 3 larva has stopped making more
 
-# auto_inject (Steven, 2026-11-22: "Yes, both"): !inject off|remind|auto in game. In remind and
+# auto_inject: !inject off|remind|auto in game. In remind and
 # off the copilot does not inject; the coach's energy_ready says "注卵" when an inject is late.
 auto_inject:
   mode: auto
@@ -142,7 +142,7 @@ auto_inject:
   max_distance: 10.0         # a queen injects a hatchery this close (her own)
   late_s: 4.0                # the coach: an inject due this long
 
-# auto_queens (Steven, 2026-11-23: inject queens and creep queens): !queens off|remind|auto.
+# auto_queens (inject queens and creep queens): !queens off|remind|auto.
 # One inject queen per finished hatchery plus creep_queens, once a spawning pool is finished.
 # remind: "补女王" (reminders.queens_short). auto: the same line first when it cannot pay.
 auto_queens:
@@ -163,7 +163,7 @@ auto_queens:
   follow_build: true         # queens leave the build's step its money; its queen is saved for (Z45)
   human_hold_s: 20.0         # a hatchery you commanded (cancel, rally, lair) trains none this long
 
-# auto_creep (Steven, 2026-11-23): !creep off|remind|auto. Creep queens put tumors toward the
+# auto_creep: !creep off|remind|auto. Creep queens put tumors toward the
 # next bases and the front; each burrowed tumor spreads once. remind: "可以铺军毯".
 auto_creep:
   mode: auto
@@ -186,7 +186,7 @@ auto_creep:
   keep_off_structure: 1.5    # beyond a building's radius
   safe_distance: 10.0        # no enemy this close to the queen or the spot
   human_hold_s: 20.0         # a queen you ordered is yours this long (a tumor/inject order: no)
-  # Steven, 2026-11-24 ("Yes, those three"), Z16, Z17:
+  # Z16, Z17:
   inject_queens: true        # an inject queen's spare energy makes a tumor on her own creep...
   inject_min_energy: 50      # ...only from 50 energy: 25 stays for the next inject
   inject_reach: 8.5          # ...within 8.5 of her hatchery (she stays in auto_inject's 10)
@@ -195,22 +195,22 @@ auto_creep:
   home: true                 # a creep queen waiting for energy walks back near a hatchery
   home_distance: 4.0         # to 4 from the nearest hatchery, on her side
   home_slack: 4.0            # when she is further than 4 + 4 = 8 from it
-  # Steven 2026-12-08 (docs/progress.md deviation 223): while a fight is at our base
+  # While a fight is at our base
   # (behaviors.auto_join.home_radius), no queen goes to place a tumor (spare ones too), and a
   # queen walking home attack-moves (fights on the way)
   give_way: true
 
-# Z18 (Steven, 2026-11-24): the coach says 补领主 while auto_supply is on auto when the copilot
+# Z18: the coach says 补领主 while auto_supply is on auto when the copilot
 # could not make the overlord (your money or larva went to your own units): blocked, or 2 supply
 # left from cap 15 while you make things, with no overlord on the way for 3 s.
 supply_warn: { enabled: true, starved_s: 3.0, from_cap: 15, supply_left: 2, rising_s: 15.0 }
 
-# Z19 (Steven, 2026-11-24, "让虫族会话也提前补领主"): auto_supply on auto, after the opening, with
+# Z19: overlords early. auto_supply on auto, after the opening, with
 # at most 1 idle larva (your units take the rest): an overlord the lead rule (lead_s 25) would
 # want within 12 s more is morphed now (its minerals held until a larva is there).
 early_overlords: { enabled: true, scarce_larva: 1, extra_lead_s: 12.0 }
 
-# Z20 (Steven, 2026-11-24, "虫卵不够是不是会提醒补基地"): the coach says to build a hatchery when,
+# Z20: larva short means another hatchery. The coach says to build a hatchery when,
 # over 20 s, 0.5 or fewer larva sat idle per hatchery on average, with 300 minerals banked,
 # injects on time, not blocked: at a
 # free base within 40 of one of yours with no enemy within 15, else at home.
@@ -222,7 +222,7 @@ larva_short:
   expand_within: 40.0
   safe_distance: 15.0
 
-# auto_transfuse (Z40; Steven 2026-11-26, the first casts): !transfuse off|remind|auto. A queen
+# auto_transfuse (Z40): !transfuse off|remind|auto. A queen
 # transfuses an own unit or building hurt in a fight and worth it; she keeps her job's energy.
 # Measured (scenario zerg_casts): 50 energy, 75 life at once, the buff 7.14 s, cast range 7.
 auto_transfuse:
@@ -267,7 +267,7 @@ auto_bile:
 # macro leases at the same time; the shared cap is 2. Z13: queens, creep queens and tumors too.
 lease: { macro_max_concurrent: 8 }
 
-# copilot autotest: unattended, nobody plays (docs/races/zerg.md, Z7; the numbers seen there).
+# copilot autotest: unattended, nobody plays (Z7; the numbers seen in its games).
 #   - spawn (test help, autotest only): nobody builds a spawning pool, so without it there is
 #     never a queen and no inject. The queen takes 2 supply (12/14 -> 14/14 at 0:00): one
 #     overlord with her keeps the supply as a real game has it when the first queen comes. The

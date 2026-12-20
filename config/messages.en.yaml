@@ -1,4 +1,4 @@
-# Voice lines (docs/design.md section 8) in English (game.language en): the same keys and
+# Voice lines in English (game.language en): the same keys and
 # {placeholders} as messages.zh.yaml (tests/test_languages.py); the code fills them in.
 copilot_on: "Spotter on"
 copilot_off: "Spotter off"
@@ -25,32 +25,32 @@ reminders:
   worker: "a worker"   # with its article: "send {worker}"
   idle_worker: "Idle worker"
   gas_short: "Gas needs workers"
-  gas_needed: "Not enough gas: send workers to gas"      # Steven: the build wants more gas soon than comes in
-  gas_plenty: "Too much gas: move a few workers to minerals"  # Steven: gas banked for what comes, minerals short
+  gas_needed: "Not enough gas: send workers to gas"      # the build wants more gas soon than comes in
+  gas_plenty: "Too much gas: move a few workers to minerals"  # gas banked for what comes, minerals short
   cancel_now: "Cancel it now!"            # auto_cancel, remind: a building or cocoon about to die before it is done
   deploy_now: "Stopped: deploy them"      # auto_deploy, remind: a unit of its table stopped (a race's own words win)
   undeploy_now: "Moving out: pack them up first"  # auto_deploy, remind: your order sends a deployed unit far
   supply_soon: "Supply block soon"
   supply_blocked: "Supply blocked!"
-  money_taken: "The money was spent: {name} first"   # Steven: the money held for supply was spent
-  expand_soon: "{base} is mining out: time to expand"   # Steven: a base running low on minerals
+  money_taken: "The money was spent: {name} first"   # the money held for supply was spent
+  expand_soon: "{base} is mining out: time to expand"   # a base running low on minerals
   expand_main: "The main"
   expand_other: "The expansion"
-  building_lost: "{name} lost: build another"   # a key building lost, none left (Steven 2026-12-15; deviation 304)
+  building_lost: "{name} lost: build another"   # a key building lost, none left
   building_lost_blocks: "{name} lost, {unit} needs it: build another"   # with the unit it stops
-  map_bases: "This map has only {count} bases for you: the build's later expansions are skipped; spend extra money on army and tech"   # once, the build plans more bases than the map has (Steven 2026-12-15; deviation 313)
+  map_bases: "This map has only {count} bases for you: the build's later expansions are skipped; spend extra money on army and tech"   # once, the build plans more bases than the map has
   map_base_3: "the third"   # the words for the Nth base: a build's words naming one the map does not have
   map_base_4: "the fourth"
   map_base_5: "the fifth"
   map_base_6: "the sixth"
   map_base_7: "the seventh"
   map_base_8: "the eighth"
-  open_map: "Open map: no choke to hold, no rocks in the way. Hard alone against several"   # 1v2/1v3 on an open map (deviation 315)
+  open_map: "Open map: no choke to hold, no rocks in the way. Hard alone against several"   # 1v2/1v3 on an open map
   repair: "A building is damaged: repair it"
-  unseen_fire_high: "Unseen enemies on the high ground: pull back or get vision"   # unseen_fire (Steven 2026-11-25)
+  unseen_fire_high: "Unseen enemies on the high ground: pull back or get vision"   # unseen_fire
   unseen_fire: "Unseen enemies are shooting: pull back or get vision"
-  join_outnumbered: "Too many enemies: don't feed units in"   # auto_join: a losing fight holds idle units back (Steven 2026-11-25)
-  # the build's plan (copilot/coach/plan.py; Steven 2026-11-26: "什么时候该去进攻, 以及进攻部队大概怎么分")
+  join_outnumbered: "Too many enemies: don't feed units in"   # auto_join: a losing fight holds idle units back
+  # the build's plan: when to attack, how to split the army (copilot/coach/plan.py)
   plan_hold: "Army too small: defend, build up, then attack"
   plan_early: "Your army is ahead: you can attack early"
   plan_fall_back: "Losing the fight: fall back and rebuild"
@@ -58,7 +58,7 @@ reminders:
   plan_home_hold: "They are attacking: hold first"
   plan_ally_help: "Your ally's base is under attack: go help"
   plan_ally_attack: "Your ally is attacking: attack with them"
-  # scouting (copilot/coach/scout.py; Steven 2026-11-26: "提醒一下去做侦查")
+  # scouting reminders (copilot/coach/scout.py)
   scout_timing: "Scout: {who} to look at {what}"
   scout_timing_any: "Scout: {who} to look at them"
   scout_who_worker: "send {worker}"
@@ -95,11 +95,11 @@ reminders:
   scout_gas: "gas"
   scout_natural_taken: "natural taken"
   scout_natural_empty: "no natural yet"
-  # coach.scout.report_new_only (Steven 2026-12-14: "前面那个发现敌方建筑的播报太烦人了"): only what is new
+  # coach.scout.report_new_only: only what is new
   scout_new: "Newly seen: {what}"
   scout_new_bases: "They expanded again: {what}"   # {what}: one base, two bases
   scout_base: base
-  # the scout key (scout_run; Steven, 2026-12-06/07)
+  # the scout key (scout_run)
   scout_run_sent: "Scouting: {what}"
   scout_run_back: "Scout called back: {what}"
   scout_run_none: "Select a unit to scout with first"
@@ -128,18 +128,18 @@ reminders:
   plan_to_enemy_mineral_line: ", harass their mineral line"
   plan_to_map_center: ", to the map center"
   plan_to_ally_main: ", to your ally's base"
-  # the coach (section 8)
-  idle_production: "{name} idle: make {unit}"   # Steven: say which army to make
+  # the coach
+  idle_production: "{name} idle: make {unit}"   # says which army to make
   worker_idle: "Make workers"
   bank_minerals: "Too many minerals: spend them"
-  production_more: "Every {name} is busy and money is banking: build another {name}"   # every production building busy (2026-11-26)
-  gas_more: "Gas short and every gas is taken: build another gas"   # gas short, every gas building full (2026-11-26)
-  bank_minerals_step: "Too many minerals: {verb} {name} first"   # the build is behind on it (deviation 171)
-  # Steven, 2026-11-27 ("我的钱花不光, 他也不知道怎么让我去花掉它", "他对我的兵种攻防也不管")
+  production_more: "Every {name} is busy and money is banking: build another {name}"   # every production building busy
+  gas_more: "Gas short and every gas is taken: build another gas"   # gas short, every gas building full
+  bank_minerals_step: "Too many minerals: {verb} {name} first"   # the build is behind on it
+  # what to spend money on: more production, a step left behind, upgrades
   production_more_to: "Every {name} is busy and money is banking: get to {target}"   # with the number to have
   build_skip: "Skip {name} for now"                       # a step left behind; build_next names the next one
   # you clearly went another way: the build's prompts paused, once, with the command of the build
-  # closest to yours (Steven 2026-12-18; deviation 366)
+  # closest to yours
   build_pause: "New style: build prompts paused; to switch, type !build {key}"
   build_pause_none: "New style: build prompts paused"   # no build fits
   build_helped: "Made {name} for you"                   # auto_step made the build's step
@@ -149,7 +149,7 @@ reminders:
   spend_upgrades: "Too many minerals: build a {building} for upgrades"   # no upgrade building yet
   spend_expand: "Too many minerals and every base is full: expand"          # every base full of workers
   group_unavailable: "Auto grouping is off this game: turn it on in the config for the next one"
-  # auto_group's groups (chosen before the game, 2026-11-29): after its state in !status and
+  # auto_group's groups (chosen before the game): after its state in !status and
   # after `!group on` (copilot/control/listing.py group_detail)
   group_detail: "group {group}, not {exclude}"
   group_detail_all: "group {group}"                # exclude_group none
@@ -165,7 +165,7 @@ reminders:
   army_list: "Armies: {names}"
   army_set: "Army: {name}"
   army_unknown: "No such army: {name}"
-  # !status and !help (copilot/control/listing.py, deviation 190): the voice says what is off or
+  # !status and !help (copilot/control/listing.py): the voice says what is off or
   # on remind, then status_rest; the game chat gets every switch, by group, or every command
   status_rest: "everything else is on"
   status_all: "everything is on"
@@ -184,17 +184,17 @@ reminders:
   help_scout_send: "the units selected go scouting (as the scout key)"
   help_reinforce: "reinforcements for the Computer (N: percent of your army), or their mode"
   help_restart: "this game again from the start (a game you play; unattended runs ignore it)"
-  # !restart (deviation 347): said, then the game starts again on the same StarCraft II
+  # !restart: said, then the game starts again on the same StarCraft II
   restart: "Restarting"
   restart_not_here: "This game can't be restarted"
   menu_restart: "The spotter can't follow the menu's Restart; next time type restart in the chat"
-  # the Computer's reinforcements (copilot/reinforce.py, deviation 264)
+  # the Computer's reinforcements (copilot/reinforce.py)
   reinforce_ask: "Fight won! Give the Computer reinforcements for one more round? Type !reinforce"
   reinforce_sent: "The Computer got {value} worth of army, {percent} percent of yours, at {where}"
   reinforce_where_main: "its main"
   reinforce_where_base: "its base"
   reinforce_chat: "Reinforcements {value} ({percent}% of yours): {units}"
-  # a team game (deviation 368): your side's army (yours and your allies'), split over the
+  # a team game: your side's army (yours and your allies'), split over the
   # Computers still in
   reinforce_sent_team: "Reinforcements for {count} of the Computers: {value} worth of army, {percent} percent of our side's"
   reinforce_chat_team: "Reinforcements {value} ({percent}% of our side, to {count} of the Computers): {units}"
@@ -202,16 +202,16 @@ reminders:
   reinforce_limit: "Already {count} reinforcements this game"
   reinforce_wait: "Reinforced just now; again in {seconds} seconds"
   reinforce_enough: "The Computer's army is big enough already"
-  # nobody to give them to: no Computer building ever seen (deviation 369)
+  # nobody to give them to: no Computer building ever seen
   reinforce_nobody: "No Computer to reinforce: none of their buildings seen"
   energy_ready: "Energy is full"
-  # the hotkeys are said after these, slowly, one by one (Steven: say the hotkeys too)
+  # the hotkeys are said after these, slowly, one by one
   build_next: "Next: {name}"
   build_behind: "Behind: {name}"
-  build_afford: "Money's ready: {name}"   # said once when a step's money comes after its line (Steven 2026-11-26)
+  build_afford: "Money's ready: {name}"   # said once when a step's money comes after its line
   build_many: "{count} {name}"
-  build_prereq: "Build a {building} first, {item} needs it"      # Steven: remind the missing building
-  # Steven, 2026-11-24: research and units made at a building that is still being built
+  build_prereq: "Build a {building} first, {item} needs it"      # the missing building first
+  # research and units made at a building that is still being built
   build_after: "{verb} {item} when the {maker} is done"
   build_ready: "{maker} is done: {verb} {item}"
   verb_upgrade: "research"
@@ -238,25 +238,25 @@ names:
   auto_cancel: "Auto cancel"
   auto_deploy: "Auto deploy"
   coach: "Coach"
-  # the coach's rules switched on their own (deviation 190): !plan !scout !afford !more !gasmore
+  # the coach's rules switched on their own: !plan !scout !afford !more !gasmore
   plan: "Battle plan"
   scout: "Scouting"
   build_afford: "Money ready reminder"
   production_more: "More production"
   gas_more: "More gas"
-  build_skip: "Skip steps left behind"   # !skip, !upgrade (2026-11-30): two more of the coach's rules switched on their own
+  build_skip: "Skip steps left behind"   # !skip, !upgrade: two more of the coach's rules switched on their own
   upgrade_next: "Upgrade reminders"
   auto_group: "Auto grouping"
   auto_group_buildings: "Group production buildings"
-  army_group: "New army's group"          # auto_group's numbers (the start window, 2026-11-29)
+  army_group: "New army's group"          # auto_group's numbers (the start window)
   exclude_group: "Your own group"
   buildings_group: "Production buildings' group"
-  scout_run: "One-key scout"       # the scout key (2026-12-07); its two choices in the start window:
+  scout_run: "One-key scout"       # the scout key; its two choices in the start window:
   scout_after: "After scouting"    # home | watch | loop
   scout_key: "Scout key"
-  reinforce: "Reinforcements"   # the Computer's reinforcements (deviation 264)
+  reinforce: "Reinforcements"   # the Computer's reinforcements
   reinforce_percent: "Reinforcements, % of your army"  # 50 | 70 | 100 | 120 | 150
-  chat: "Coach lines in the chat"  # steps | all | off (voice.chat; deviations 344, 346)
+  chat: "Coach lines in the chat"  # steps | all | off (voice.chat)
 # Count words for several of one item ("two Gateways"); other counts are said as digits.
 numbers: { 1: one, 2: two, 3: three, 4: four, 5: five, 6: six, 7: seven, 8: eight, 9: nine, 10: ten }  # 1: the plan's squads ("one Oracle")
 # Buildings the build steps and their prerequisites name ("two Engineering Bays", "Build a Twilight Council first"), for

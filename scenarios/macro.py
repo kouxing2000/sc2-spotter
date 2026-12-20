@@ -1,37 +1,37 @@
-"""macro: the three auto-macro behaviors in one game on Simple64, unattended (deviation 36).
+"""macro: the three auto-macro behaviors in one game on Simple64, unattended.
 
   idle    spawn IDLE_SCVS idle SCVs next to the Command Center; each must get a mining order
           (HARVEST_GATHER_SCV) within idle_s + JOB_SLACK_S (idle_worker)
   supply  the game starts at 12/15, at the early threshold: the copilot must start a supply depot,
           never two at once, finish it, and the builder must be back mining within
           JOB_SLACK_S of the depot finishing (auto_supply, then idle_worker's quick return:
-          Steven, G3 game 2026-11-22, "should go back immediately")
+          the builder goes back at once)
   repair  damage the Command Center to REPAIR_FRACTION; its health must go up within
-          REPAIR_WAIT_S. All SCVs are mining, so SC2's autocast does nothing here (verified
-          2026-11-22); auto_repair has to pull a miner (Steven's choice, 2026-11-22).
+          REPAIR_WAIT_S. All SCVs are mining, so SC2's autocast does nothing here (verified);
+          auto_repair has to pull a miner (by design).
   scv     the idle Command Center must start an SCV within its idle_s + JOB_SLACK_S of the
           moment one is possible (idle, 50 minerals, 1 supply left; the 3 spawned SCVs fill
-          the supply at first) (auto_worker; Steven, after game 3)
+          the supply at first) (auto_worker)
   load    a mid-game supply cap (LOAD_DEPOTS more depots: past the opening's one-at-a-time
-          rule, as in Steven's game 3, blocked from cap 54 on) and 5000 minerals, then
+          rule, as in a played game, blocked from cap 54 on) and 5000 minerals, then
           marines faster and faster, as production grows in a game: one
           every LOAD_START_EVERY_S, down to every LOAD_EVERY_S (0.5 supply/s) over
           LOAD_RAMP_S, for LOAD_S in all; auto_supply must keep up, supply blocked at most
-          LOAD_BLOCK_OK_S (Steven's game 3: one depot at a time, blocked 5 times). A jump
+          LOAD_BLOCK_OK_S (a played game: one depot at a time, blocked 5 times). A jump
           straight to 0.5/s with 5 left cannot be covered by any depot timing (21 s to build):
           the first try did that and was blocked 13 s before the depots landed.
-  gas     (deviation 212) after the load, the marines are removed and the main is at
-          auto_worker's target (the command center idle); the synthetic human (as Steven
-          would) has a mining SCV build a refinery on the nearest geyser. The command center
-          must start an SCV within its idle_s + JOB_SLACK_S of the refinery being placed,
-          before the refinery is done: a gas building being built counts in the target
-          (Steven's 3rax game: no SCV from 0:55 to 1:10, the 3 for the refinery came only once
-          it was done). With macro.auto_worker.count_gas_building false this part fails.
-  ring    (deviation 285) every free spot of auto_supply's first ring (placement_distance
-          around the depot search point, placement.py's grid) gets a missile turret (2x2 like a
+  gas     after the load, the marines are removed and the main is at auto_worker's target
+          (the command center idle); the synthetic human (as a player would) has a mining SCV
+          build a refinery on the nearest geyser. The command center must start an SCV within
+          its idle_s + JOB_SLACK_S of the refinery being placed, before the refinery is done: a
+          gas building being built counts in the target (a played 3rax game: no SCV from 0:55
+          to 1:10, the 3 for the refinery came only once it was done). With
+          macro.auto_worker.count_gas_building false this part fails.
+  ring    every free spot of auto_supply's first ring (placement_distance around the depot
+          search point, placement.py's grid) gets a missile turret (2x2 like a
           depot, no supply), then marines fill the supply to RING_LEFT left: the copilot's next
           depot must stand beyond placement_distance, at the main's level, within RING_WAIT_S
-          (r3-terran-111, 2026-12-14: 12 depots filled the ring, no depot came after 7:12)
+          (an autotest game: 12 depots filled the ring, no depot came after 7:12)
 
 Each part reports PASS / FAIL with its numbers; the scenario passes when all of them do.
 """
@@ -257,7 +257,7 @@ class MacroScenario:
                         await bot.client.debug_create_unit(
                             [(UnitTypeId.SUPPLYDEPOT, 1, spot, player(bot.player_id))]
                         )
-                # at the cap (deviation 213: the marines come by debug, nothing waits)
+                # at the cap (the marines come by debug, nothing waits)
                 self._load_blocked_start = bot.copilot.stats.supply_capped_loops
                 self.phase, self.since, self._load_next = "load", t, t
             return

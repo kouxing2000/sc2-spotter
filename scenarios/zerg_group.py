@@ -2,10 +2,10 @@
 
 auto_group can only group what select_army (F2) selects (copilot/control/auto_group.py). The
 copilot counts queens and overseers as never army (copilot/races/zerg.py `non_army`), but the
-game decides what F2 takes: docs/progress.md asked to check it in a game. Unattended:
+game decides what F2 takes, so this checks it in a game. Unattended:
 
-  0.5 s  the rig clicks our hatchery (the stand-in for the human's selection; an idle drone
-         until 2026-12-06: a worker selected now holds every update, deviation 204)
+  0.5 s  the rig clicks our hatchery (the stand-in for the human's selection; not an idle
+         drone: a worker selected holds every update)
   2 s    4 zerglings          -> 5 s:    group 2 must hold 4 (the update 3 s after the click:
                                          auto_group's pause rule, quiet_s)
   6 s    1 roach, 2 queens    -> 7.5 s:  group 2 holds 5, or 7 if F2 takes queens

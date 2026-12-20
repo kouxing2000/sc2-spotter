@@ -1,6 +1,5 @@
-"""The take-back drills, unattended, with the synthetic human (deviation 72; scenarios cocontrol,
-protoss_cocontrol, zerg_cocontrol): one rig, each race's lease and checks as hooks (the code
-audit's second batch, 2026-11-27: the three were one file each, 366, 356 and 418 lines).
+"""The take-back drills, unattended, with the synthetic human (scenarios cocontrol,
+protoss_cocontrol, zerg_cocontrol): one rig, each race's lease and checks as hooks.
 
 A race's copilot holds a lease on one of its units (TakebackDrill.holder): Terran auto_repair's
 SCV repairing the command center, Protoss auto_supply's probe walking to place a pylon, Zerg
@@ -12,8 +11,8 @@ auto_inject's queen walking to inject. While it runs, the synthetic human
             unit stay in HUMAN_COOLDOWN for lease.human_cooldown_s (3 s, within
             COOLDOWN_SLACK_S), and nothing may lease it before.
   group     moves the unit and two others (`group_others`) at once (>= lease.group_order_min_units,
-            3): his, as an order to one unit (Steven, 2026-12-17, "Right-click gives back";
-            deviation 355). single's checks, and the take-back is a group one
+            3): the human's, as an order to one unit (a right-click gives the unit back).
+            single's checks, and the take-back is a group one
             (group_order_takebacks +1), no lease kept.
   amove     attack-moves the unit and the two others to the same point (an a-move on the ground,
             the one group order that keeps a lease). The lease must stay, the bot re-send its
@@ -37,7 +36,7 @@ orders kept, group take-backs, the bot's re-sends, superseded human commands; th
 `extra_counters`) as deltas over the trial.
 
 Each race's run turns lease.takeback_backoff off: single and group take the same unit back
-within takeback_window_s, and the second cooldown would be 6 s (deviation 171, its own tests).
+within takeback_window_s, and the second cooldown would be 6 s (the backoff has its own tests).
 """
 
 from __future__ import annotations
@@ -214,7 +213,7 @@ class TakebackDrill:
         return sorted(out)
 
     async def back_to_mining(self, bot: CopilotBot, trial: Trial) -> None:
-        """The human sends the units he ordered back to mining."""
+        """The human sends the units it ordered back to mining."""
         ordered = [t for t in (trial.unit, *trial.others) if t is not None]
         if ordered and self.human is not None and bot.townhalls and bot.mineral_field:
             mineral = bot.mineral_field.closest_to(bot.townhalls.first)
@@ -322,7 +321,7 @@ class TakebackDrill:
         trial.order_loop = bot.state.game_loop
         if trial.task == "single":
             await self.take_back(bot, tag)
-        elif trial.task == "group":  # a group move: his at once (deviation 355)
+        elif trial.task == "group":  # a group move: the human's at once
             trial.others = self.group_others(bot, tag)
             await human.move([tag, *trial.others], self.point)
         elif trial.task == "amove":  # a group a-move on the ground: the lease keeps helping

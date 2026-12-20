@@ -1,4 +1,4 @@
-"""lowhp / blink: a hurt unit under attack backs off (section 10: "lowhp").
+"""lowhp / blink: a hurt unit under attack backs off.
 
 Each trial:
   1. spawn GROUP own units (marines for `lowhp`, stalkers for `blink`) at the arena
@@ -9,36 +9,36 @@ Each trial:
   4. watch the victim's lease: the behavior it got, where the victim was when the lease started
      and ended, how long it lasted; finish when the lease ends, the victim dies, or TIMEOUT_S
 
-Pass (section 10): in every trial the victim was taken by the expected behavior, ended further
+Pass: in every trial the victim was taken by the expected behavior, ended further
 from the enemy than it started (blink: it jumped at least BLINK_JUMP), and the lease lasted no
 longer than the behavior's max_duration_s, give or take one step: the scenario runs before the
-copilot each step, so it sees a lease end a step after the manager released it (2026-11-27: a
+copilot each step, so it sees a lease end a step after the manager released it (measured: a
 lease the manager let go after 44 loops of 45 measured 46 here). A victim killed under the
 behavior's lease passes the trial when it was the enemy's first target as the lease began (the
 group's unit nearest an enemy, `victim_rank` 0): three marines' first shots (18) take its 13.5
-life wherever it turns (2026-11-27: 2 of 55 on-trials, both 36 loops into the lease, both from
+life wherever it turns (measured: 2 of 55 on-trials, both 36 loops into the lease, both from
 6.62 away); killed while another unit was nearer, it fails (a retreat that should have saved it).
 
---compare (the value report, 2026-11-25): the trials alternate the behavior on, off, on, off...
+--compare (the value report): the trials alternate the behavior on, off, on, off...
 and every trial watches the same window, COMPARE_S from the enemy's spawn (or until the victim
 dies), not the lease: did the victim live, the damage it took (health and shields), how many
 of the group died. The on trials are judged as above; the verdict fails when the victim lived
-in fewer than MIN_LIVED_ON of the on trials, or less often on than off (measured 2026-11-27, 11
+in fewer than MIN_LIVED_ON of the on trials, or less often on than off (measured over 11
 runs of 5 + 5: on 0.8-1.0 a run, 0.96 in all; off 0.69; on minus off 0 to 0.6 a run).
 
 unseen_fire is off for the whole game, in every mode (the trial measures one behavior): the
 victim's debug hurt, seen in the same observation as the enemy ENEMY_GAP away (out of its
 range), reads to unseen_fire as a shot from high ground ("unseen fire (high ground; seen MARINE
-7.2/5)"), and it took the victim first: once in 5 on 2026-11-25 (then only --compare turned it
-off), 3 runs in 4 in the arena, which starts the scenario 4 loops later (2026-11-26).
+7.2/5)"), and it took the victim first: once in 5 (when only --compare turned it off), 3 runs
+in 4 in the arena, which starts the scenario 4 loops later.
 
 `blink` plays Protoss and turns on debug_tech_tree and debug_upgrade so Blink is researched.
 
 In the arena (scenarios/arena.py): no bases, no macro, only the copilot's micro.
 
-A spec of scenarios/trials.py's rig (the code audit's second batch, 2026-11-27), each step as
-its own loop ran it (gap_style "next", auto_group on, no fixed seed). Value rows: the hurt unit
-lived, the group's losses, the hurt unit's damage, on and off.
+A spec of scenarios/trials.py's rig, each step as its own loop ran it (gap_style "next",
+auto_group on, no fixed seed). Value rows: the hurt unit lived, the group's losses, the hurt
+unit's damage, on and off.
 """
 
 from __future__ import annotations
@@ -354,7 +354,7 @@ class LowHpSpec(Spec):
         }
 
     def value_rows(self, rig: TrialRig) -> list[dict[str, Any]]:
-        # blink_back off: low_hp_retreat walks the stalker back instead (2026-11-25)
+        # blink_back off: low_hp_retreat walks the stalker back instead
         label = "blink (off: walks)" if self.mode == "blink" else self.mode
         return [
             rig.row("hurt unit lived (share)", "victim_lived", "higher", scenario=label),

@@ -1,5 +1,5 @@
 """banelings_workers: the race's workers mining in its main, banelings rolling down the mineral
-line (baneling_split for workers; Steven 2026-11-26, every race where it applies). One game per
+line (baneling_split for workers, every race where it applies). One game per
 command: `--race terran|zerg|protoss` (default terran). See scenarios/banelings.py."""
 
 from __future__ import annotations

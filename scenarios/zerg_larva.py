@@ -1,6 +1,6 @@
 """zerg_larva: overlords when your units take the larva, and the coach's larva-short line, on
-Simple64, unattended (Steven, 2026-11-24: "让虫族会话也提前补领主, 同时, 虫卵不够是不是会提醒
-补基地"; docs/races/zerg.md, Z19, Z20). About 30 s of wall time a game; `--compare` plays a
+Simple64, unattended (overlords made ahead of time; when larva is short, a reminder to add a
+hatchery). About 30 s of wall time a game; `--compare` plays a
 second game with early overlords off (both under 3 minutes together).
 
 Setup (debug): a finished spawning pool, a hatchery at the natural, a queen at each, two
@@ -103,7 +103,7 @@ class ZergLarvaScenario:
             ]
         )
         await bot.client.debug_all_resources()
-        self._blocked_start = bot.copilot.stats.supply_capped_loops  # at the cap (deviation 213)
+        self._blocked_start = bot.copilot.stats.supply_capped_loops  # at the cap
         self.phase, self.since, self._next_human = "play", bot.time, bot.time + HUMAN_EVERY_S
 
     async def _play(self, bot: CopilotBot) -> None:

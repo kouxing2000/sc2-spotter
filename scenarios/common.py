@@ -74,8 +74,8 @@ def mean(values: list[int]) -> float | None:
 
 
 # ------------------------------------------------------------ the rigs' shared tools
-# (docs/code-audit.md, the first batch, 2026-11-26: these were scenarios/protoss_rig.py's and
-# scenarios/terran_rig.py's, used by every race's scenarios)
+# (once scenarios/protoss_rig.py's and scenarios/terran_rig.py's, used by every race's
+# scenarios)
 
 ENERGY, LIFE, SHIELDS = 1, 2, 3  # debug_set_unit_value
 
@@ -108,12 +108,12 @@ def vitality(unit: Unit) -> float:
 
 
 def life(units: Iterable[Unit]) -> float:
-    """Life + shields of the units together (protoss_casts' `life`, refactor batch 2)."""
+    """Life + shields of the units together (once protoss_casts' `life`)."""
     return sum(vitality(u) for u in units)
 
 
 def offset(p: Point2, dx: float, dy: float = 0.0) -> Point2:
-    """`p` moved by (dx, dy) (protoss_casts' `offset`, refactor batch 2)."""
+    """`p` moved by (dx, dy) (once protoss_casts' `offset`)."""
     return Point2((p.x + dx, p.y + dy))
 
 
@@ -163,7 +163,7 @@ def refusals(bot: CopilotBot, behavior: str) -> dict[str, int]:
 
 def plan(trials: int, compare: bool, most: int) -> list[bool]:
     """The trials, True = the behavior on: on, off, on, off... with --compare. At most `most` a
-    side, so one scenario stays within 3 minutes (Steven, 2026-11-23)."""
+    side, so one scenario stays within the time limit of a test."""
     n = max(1, min(trials, most))
     return [True, False] * n if compare else [True] * n
 

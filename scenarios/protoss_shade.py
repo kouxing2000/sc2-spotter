@@ -1,5 +1,4 @@
-"""protoss_shade: a safe shade (auto_shade, the first batch of Protoss casts, 2026-11-26). The rig:
-scenarios/protoss_casts.py.
+"""protoss_shade: a safe shade (auto_shade). The rig: scenarios/protoss_casts.py.
 
 Each trial: ADEPTS adepts at the map center; the synthetic human shades them (Psionic Transfer,
 ADEPTPHASESHIFT_ADEPTPHASESHIFT) to SHADE_TO east, as a player would.

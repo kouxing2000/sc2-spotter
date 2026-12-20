@@ -1,5 +1,5 @@
-"""money: the money the copilot holds for the supply building (Steven, 2026-11-24: "如果前面想
-预留的钱, 结果被我不小心花掉了怎么办? 有没有一种办法可以避免这种情况"; deviation 97).
+"""money: the money the copilot holds for the supply building (and what happens when you spend
+it by accident).
 
 SC2 takes a building's money when the worker gets the build order (this scenario's first runs:
 100 -> 0 minerals in one step, the building placed 2.5 s later), so what the copilot holds is
@@ -9,15 +9,15 @@ Unattended, not realtime, one short game per race (`--race` for one), on Simple6
 Zerg. auto_supply and auto_worker are on auto; the coach speaks into a fake voice
 (scenarios/coach_steps.py's).
   protoss  the copilot saves for the opening pylon ("Save 100: Pylon" on screen, at most
-           max_hold_s ahead); while it saves, the synthetic human (as Steven might, by
+           max_hold_s ahead); while it saves, the synthetic human (as a player might, by
            accident) trains a probe with it. Supply will block soon, so the coach says
            "钱被用了, 先补水晶塔", at most twice (on auto). The copilot saves again and builds
            the pylon; then no Save line.
   terran   the human trains an SCV while the depot is wanted but not paid for and nothing is
            held: that money was not held, nothing is said. The copilot then saves for the
            depot ("Save 100: Supply Depot"), at most max_hold_s: the opening's supply building
-           gets its minerals first for every race since 2026-11-26 (P10; before, Terran held
-           nothing, and this check allowed 1 s: the nightly of 2026-12-01 held 3.9 s).
+           gets its minerals first for every race (P10; a nightly run held 3.9 s, so the check
+           allows max_hold_s, not 1 s).
 Checks: those lines, the human's spending took money, the building placed afterwards, the
 summary's hold lengths (short), no error and ledger refused 0.
 """
@@ -47,8 +47,8 @@ TRAIN = {"terran": AbilityId.COMMANDCENTERTRAIN_SCV, "protoss": AbilityId.NEXUST
 WORDS = {"terran": "钱被用了，先补补给站", "protoss": "钱被用了，先补水晶塔"}
 SAVE = {"terran": "Save 100: Supply Depot", "protoss": "Save 100: Pylon"}
 SAID = {"terran": (0, 0), "protoss": (1, 2)}  # how many times the line may be said
-# the longest hold allowed. Terran: P10 holds for the opening's depot too (every race since
-# 2026-11-26), at most max_hold_s once it can be paid (None: the config's, and HOLD_SLACK_S)
+# the longest hold allowed. Terran: P10 holds for the opening's depot too (every race), at
+# most max_hold_s once it can be paid (None: the config's, and HOLD_SLACK_S)
 MAX_HOLD_S: dict[str, float | None] = {"terran": None, "protoss": 10.0}
 HOLD_SLACK_S = 0.25  # a few steps
 WORKER_COST = 50

@@ -1,5 +1,5 @@
 """protoss_shield: Guardian Shield when the army is shot by ranged units, never for melee, and one
-sentry per spot (auto_shield, P16). Plays Protoss on Simple64, unattended, without realtime;
+sentry per spot (auto_shield). Plays Protoss on Simple64, unattended, without realtime;
 about 30 s of wall time.
 
 Setup (debug): two sentries (100 energy) and four stalkers in the middle of the map.
@@ -12,12 +12,12 @@ Setup (debug): two sentries (100 energy) and four stalkers in the middle of the 
           every sentry that cast before, at its cast. The sentry that cast first must still
           carry the human's order (the cast is instant and keeps it: restore keep is right).
 Checks: melee_none, shielded, one_per_spot, order_kept, no_refusal. In the shared arena
-(scenarios/arena.py, 2026-11-26) the second sentry cast too, 4.4 s after the first: "exactly
+(scenarios/arena.py) the second sentry cast too, 4.4 s after the first: "exactly
 one", the check before, flipped with the timing (the arena's how-to says so). `casts` records
 each cast, the earlier casters still alive (a dead sentry's shield is gone with it) and the
 distance to the nearest of them: a second shield for the same units fails.
 
---compare (the value suite, 2026-11-26; the rig: scenarios/trials.py, with protoss_casts.py's
+--compare (the value suite; the rig: scenarios/trials.py, with protoss_casts.py's
 CastSpec): instead, trials with
 auto_shield on and off alternating. Each: SENTRIES sentries (100 energy) and STALKERS stalkers hold
 position at the center, MARINES marines attack-move at them from COMPARE_GAP for COMPARE_S. The

@@ -1,7 +1,7 @@
-"""march_front: march's front line, on and off (Steven, 2026-12-04: "有时候机枪兵和光头在一起，
-光头没有放在机枪兵的前面 ... 让 Copilot 每次自动把那些重甲的放在前面"; copilot/micro/behaviors/
-march.py, the docstring's Front). On scenarios/trials.py, played in the arena, the copilot's
-micro only, as `march` (so it shares t-micro's game).
+"""march_front: march's front line, on and off (marauders walking with marines should lead:
+the armored units go in front; copilot/micro/behaviors/march.py, the docstring's Front). On
+scenarios/trials.py, played in the arena, the copilot's micro only, as `march` (so it shares
+t-micro's game).
 
 Each trial: OTHERS marines stand AHEAD in front of FRONT marauders and a medivac (the marines
 rallied first), WEST of the map center; ENEMY roaches hold position EAST of it, an own observer
@@ -22,9 +22,9 @@ radii), along the march (start: their center at the order; toward the roaches):
 Checks (one trial a side: on, then off, in one game): on, at least FRONT_MIN of FRONT ahead and
 more than off; on, the walk at most MORE_S longer than off; on, every ground unit attack-moving
 at contact; on, some unit waited (else nothing was tested); contact in every trial.
-First runs (2026-12-04, seed 1): Terran 4 of 4 ahead on, 0 off, the walk +0.54 s (alone) and
+First runs (seed 1): Terran 4 of 4 ahead on, 0 off, the walk +0.54 s (alone) and
 +0.36 s (in t-micro's game); Protoss 4 of 4 and 0, +0.89 s.
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+"""
 
 from __future__ import annotations
 

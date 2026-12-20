@@ -1,5 +1,5 @@
-# Any matchup: turtle skytoss, carriers to the late game (Steven, 2026-12-14: "我想玩一个航母的战术，
-# 可能一个可以 1V 好几个的", then "航母打大部队", "1v3 比如"). `carrier` stops at ~5:40 and
+# Any matchup: turtle skytoss, carriers to the late game, against a big army (a 1v3 too).
+# `carrier` stops at ~5:40 and
 # attacks with four; this one sits on three, then four bases behind cannons and batteries, adds
 # stargates and air weapons, and moves out with a fleet.
 # Source: https://lotv.spawningtool.com/build/179316/ ("Probe Beginner Skytoss Build Order
@@ -17,7 +17,7 @@
 # The source's supply drops from 70 (the third nexus, 5:10) to 68 (5:30): the nexus step is at 68
 # so the steps go in order. Carriers: the first four are steps (to 5:45); the source's next eight
 # (6:32-8:18) are left to `army:` (an idle stargate is asked for a carrier): a step counts living
-# carriers, so one lost in a fight would hold the tracker back (adept, 2026-12-04).
+# carriers, so one lost in a fight would hold the tracker back, as in the adept build.
 # Left out: probes and their chrono boosts (auto_worker), the pylons after the second (auto_supply).
 # `copilot play --build masscarrier`. Format: see stargate.yaml.
 name:

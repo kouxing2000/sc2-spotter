@@ -1,5 +1,5 @@
-# PvZ / PvP: two-base skytoss, void rays until the fleet beacon, then carriers (Steven,
-# 2026-12-04: "我发现我们的战术种类还是有点过于少啊"; a late-game air style the list had not).
+# PvZ / PvP: two-base skytoss, void rays until the fleet beacon, then carriers (a late-game air
+# style).
 # Source: https://lotv.spawningtool.com/build/199825/ ("PvZ skytoss smasher carriers", by Ayzen;
 # listed as PvX; patch 5.0.11 on the page, Jan 2026; 31 votes, 90%: the top-rated carrier build
 # there since 2024. "Opens with an adept and a stalker, makes void rays until carriers unlock, then
@@ -26,7 +26,7 @@ vs: [zerg, protoss]
 description:
   zh: "神族空军：一个使徒一个追猎者守家，3:10 虚空辉光舰，3:40 第二个星门，4:00 舰队航标，约 4:45 两个航母，5:10 开三矿，光子炮守家（Spawning Tool）"
   en: "Skytoss: adept and stalker at home, void ray 3:10, 2nd stargate 3:40, fleet beacon 4:00, two carriers ~4:45, third 5:10, cannons (Spawning Tool)"
-# chrono: true where the source's "(Chrono Boost)" line names a unit (deviation 340); its
+# chrono: true where the source's "(Chrono Boost)" line names a unit; its
 # "Action (Chrono Boost)" and "Pylon (Chrono Boost)" lines name none, so nothing for them.
 steps:
   - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }

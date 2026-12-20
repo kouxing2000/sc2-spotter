@@ -1,5 +1,5 @@
 """march_deploy: march and auto_deploy in one attack-move, and they do not fight over units
-(the coordinator, 2026-11-26: deploy goes first; march must not touch what deploy holds and does
+(deploy goes first; march must not touch what deploy holds and does
 not count sieged units in its group; unsieged, the tanks walk your order and march may pace
 them; at the end, placing and sieging is deploy's). Terran, unattended, without realtime, micro
 only, in the shared arena (scenarios/arena.py): about half a minute of wall time.

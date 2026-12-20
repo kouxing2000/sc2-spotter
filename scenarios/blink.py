@@ -1,4 +1,4 @@
-"""blink: a hurt, shieldless stalker under attack blinks back (blink_back's scenario, rule 7).
+"""blink: a hurt, shieldless stalker under attack blinks back (blink_back's scenario).
 
 The trial is `scenarios/lowhp.py` with stalkers; the game is played as Protoss. --compare:
 blink_back on and off, as lowhp's.

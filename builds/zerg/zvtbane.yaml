@@ -62,7 +62,7 @@ armies:
   lingbane: { ZERGLING: 10, BANELING: 5 }
   hydra: { ZERGLING: 8, BANELING: 3, HYDRALISK: 6 }
   lurker: { HYDRALISK: 6, LURKERMP: 3, ZERGLING: 6, BANELING: 2 }
-  # 2026-12-04: ling bane muta, Serral's two-base muta ZvT (builds/zerg/zvtmuta.yaml)
+  # ling bane muta, Serral's two-base muta ZvT (builds/zerg/zvtmuta.yaml)
   lingbanemuta: { ZERGLING: 12, BANELING: 4, MUTALISK: 6 }
 
 # The plan (format: builds/protoss/README.md). From the source (SortOf, Spawning Tool 201910):

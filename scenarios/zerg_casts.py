@@ -1,6 +1,6 @@
 """zerg_casts: what the three Zerg casts the copilot uses are in this SC2 (rule 3): Transfusion
 (1664), Corrosive Bile (2338) and the lurker's burrow (2108 / 2110). An investigation, not a
-regression test (docs/test-audit.md). Simple64, unattended, not realtime, the copilot's assists
+regression test. Simple64, unattended, not realtime, the copilot's assists
 off; about 30 s.
 
   setup   by debug: a queen (energy set to 200), a roach (life set to 30), a ravager, a lurker
@@ -17,7 +17,7 @@ off; about 30 s.
                       range then; a move order to it burrowed (SC2's answer, does it move or
                       come up); then up: when it is LURKERMP again
 PASS when SC2 lists and accepts each of the four, and each has its effect. The numbers go into
-docs/races/zerg.md (Z40) and the three behaviors' configs.
+the three behaviors' configs.
 """
 
 from __future__ import annotations

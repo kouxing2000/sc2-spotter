@@ -53,7 +53,7 @@ armies:
   harass: { HELLION: 6, BANSHEE: 2, MARINE: 8 }
   bio: { MARINE: 24, MARAUDER: 4, MEDIVAC: 4, SIEGETANK: 2 }
   # marines, tanks and liberators against mutalisks (Wasa's TvZ, Spawning Tool 188544: two
-  # liberators at 7:01 with the bio; 2026-12-04)
+  # liberators at 7:01 with the bio)
   libs: { MARINE: 24, MEDIVAC: 4, SIEGETANK: 2, LIBERATOR: 3 }
 
 # The plan (format: builds/protoss/README.md). From the source's notes (HeroMarine, Spawning

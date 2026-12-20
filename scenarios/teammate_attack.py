@@ -1,19 +1,19 @@
-"""teammate_attack: the defender attacks with Steven and pushes on its own near max (deviation 351).
+"""teammate_attack: the defender attacks with the player and pushes on its own near max.
 
-Steven, 2026-12-16, on his 2v4 (runs/20261216-194747): "我的盟友只是防守…造了一堆坦克也不知道
-进攻". 47 tanks trained, every one sieged at home; only marines went with his attacks; it ended
-at 200/200 with 13185 minerals banked. He chose "跟我打+满人口自己推": while it joins his attack
-its whole army goes, tanks too, but terran.home_tanks; near max supply (army.push_supply) it
-attacks on its own until its army out is below army.push_until.
+Seen in a played 2v4: the Terran ally only defended. 47 tanks trained, every one sieged at
+home; only marines went with the player's attacks; it ended at 200/200 with 13185 minerals
+banked. So now, while it joins the player's attack its whole army goes, tanks too, but
+terran.home_tanks; near max supply (army.push_supply) it attacks on its own until its army out
+is below army.push_until.
 
 One game, 2v2 on Flat64_2v2_teammate (small: the tanks reach an enemy base in seconds) against
 two very easy Zergs, the teammate Terran (a defender), not in real time. Debug units set it up:
 
   SETUP_S     the teammate gets TANKS siege tanks and MARINES marines at its front (they
               take their spots there and siege)
-  JOIN_S      Steven's army: STEVEN_MARINES marines near the enemy start nearest the map
+  JOIN_S      the player's army: STEVEN_MARINES marines near the enemy start nearest the map
               center (out, at an enemy base, winning): the teammate joins
-  JOIN_END_S  his army killed: the join ends, its tanks come home
+  JOIN_END_S  the player's army killed: the join ends, its tanks come home
   PUSH_S      the teammate gets PUSH_TANKS tanks and PUSH_THORS thors: about 190 supply
               (push_supply), no join: it pushes on its own
   END_S       the end (a Tie)
@@ -52,7 +52,7 @@ TANKS = 8
 MARINES = 14
 JOIN_S = 16.0
 STEVEN_MARINES = 12
-STEVEN_OFF = 11.0  # his army this far from the enemy start, toward the map center
+STEVEN_OFF = 11.0  # the player's army this far from the enemy start, toward the map center
 JOIN_END_S = 46.0
 BACK_S = 22.0  # after the join ends: the tanks home by then
 PUSH_S = 70.0
@@ -61,7 +61,7 @@ PUSH_THORS = 20  # with its own 50-60 supply and the 12 tanks: 206-216 (190 on 1
 END_S = 104
 SAMPLE_S = 2.0
 # from the teammate's nearest town hall, built or building (the front moves to a new one: in
-# a run of 2026-12-16 its home tanks drove to the front of a command center it started). A
+# one run its home tanks drove to the front of a command center it started). A
 # tank's spot at home: the front is rally_out + 4 = 10 out from its newest hall, the spot 3-6
 # behind it and up to 4.5 aside, so at most 17.5 from that hall
 OUT_FAR = 25.0  # a tank this far from every one of them: out
@@ -86,7 +86,7 @@ class Attack:
         self.next_sample = SETUP_S
         self.note: str | None = None
         self.target: tuple[float, float] | None = None
-        self.before_steven: set[int] | None = None  # our units before his army came
+        self.before_steven: set[int] | None = None  # our units before the player's army came
 
     async def on_start(self, bot: CopilotBot) -> None:
         return None
@@ -285,7 +285,7 @@ def check(hooks: Attack, folder: Path) -> dict[str, Any]:
     out["came_back"] = bool(back) and out["back_farthest"] <= HOME_NEAR
     out["push_supply"] = max((s["supply"] or 0 for s in push), default=0)
     out["pushed"] = any(s["pushing"] for s in push)
-    out["push_joined_samples"] = sum(1 for s in push if s["joined"])  # his army is dead: 0
+    out["push_joined_samples"] = sum(1 for s in push if s["joined"])  # the player's army is dead: 0
     out["push_out_far"] = out_far(push)
     out["push_tanks_out"] = out["push_out_far"] >= OUT_FAR
     out["push_home_farthest"] = home_farthest(push)

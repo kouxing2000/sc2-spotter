@@ -1,13 +1,13 @@
 """group: auto_group puts new army into control group 2, keeps group 1's units out of it, and
-gives the human's selection back (unattended; Steven 2026-11-25, copilot/control/auto_group.py),
-at a moment that closes no menu of his (2026-12-06, deviation 204).
+gives the human's selection back (unattended; copilot/control/auto_group.py), at a moment that
+closes no menu of the human's.
 
 The synthetic human (scenarios/synthetic_human.py) plays the human's part: what it selects and
 the group 1 it makes. Each stage is what it does, the units that appear, then a check of the
 groups (ObservationUI counts; the feature layer the runner turns on for auto_group) and of its
 selection (the selected tags, raw `is_selected`). Its "nothing of the army" selection is a
-barracks, clicked on the screen (a feature-layer click; an SCV until 2026-12-06: now an SCV
-selected holds every update, `worker` below):
+barracks, clicked on the screen (a feature-layer click; not an SCV: an SCV selected holds
+every update, `worker` below):
 
   idle     the barracks selected; 4 marines (A)      -> group 2 = 4, group 1 empty, the barracks
   group1   it puts A in group 1 and in group 3 (F2, Ctrl+1, Ctrl+3), clicks the barracks again
@@ -22,45 +22,45 @@ selected holds every update, `worker` below):
                                                      -> the copilot waits: group 2 still 7,
                                                         the same 10 selected
   after    the barracks again                        -> group 2 = 8, the barracks
-  worker   an idle SCV (Steven, 2026-12-06: his build menu closed); 2 marines (W), checked
+  worker   an idle SCV (an update closed its build menu); 2 marines (W), checked
            4.5 s later (past the pause rule's 3)     -> the copilot waits: group 2 still 8,
                                                         the SCV still selected
   release  the barracks again                        -> group 2 = 10 (W too), the barracks
   command  F2; 1 marine (K); 0.5 s later it orders the army to move, checked 1 s after that
                                                      -> group 2 = 11 before the pause rule's
-                                                        3 s: right after his command, all
+                                                        3 s: right after its command, all
                                                         army selected
   merge    it selects group 2 (11) and appends it to group 1 (2, then Shift+1); 1 marine (G)
                                                      -> group 2 = 1 (G), group 1 = 15, group 1
                                                         selected, without G, though group 1 is
-                                                        now the whole army (Steven 2026-11-26)
+                                                        now the whole army
   refill   the barracks; 3 marines (H)               -> group 2 = 4, the barracks
   partial  it selects group 2 (4), Shift-clicks 2 out (one a step), appends the other 2 to
            group 1
                                                      -> group 2 = 2, group 1 = 17, group 1
                                                         selected
-  tab      the Tab rule on (below); F2: marines, marauders and the tank (he may have pressed
-           Tab); 1 marine (T), checked 4.5 s later (past the pause rule's 3)
+  tab      the Tab rule on (below); F2: marines, marauders and the tank (the human may have
+           pressed Tab); 1 marine (T), checked 4.5 s later (past the pause rule's 3)
                                                      -> the copilot waits: group 2 still 2, the
                                                         same 19 selected
   untab    the barracks again                        -> group 2 = 3 (T), the barracks
 
-When: a selection of his with no command yet is the middle of something, so after one the
-update comes `quiet_s` (3) later; the checks are 3.5 s after the units appear (WAIT_S), the
-human's last act 0.5 s before them. `command` checks the other way: right after his command.
-Tab (2026-12-09, deviation 236): giving the selection back puts his Tab subgroup back to the
-first, so no update while more than one unit type is selected (`wait_while_mixed`). The stages
-before `tab` measure how each selection comes back, most of them of several types, so they run
-with that rule off (as before); `tab` turns it on.
+When: a selection of the human's with no command yet is the middle of something, so after one
+the update comes `quiet_s` (3) later; the checks are 3.5 s after the units appear (WAIT_S), the
+human's last act 0.5 s before them. `command` checks the other way: right after its command.
+Tab: giving the selection back puts the human's Tab subgroup back to the first, so no update
+while more than one unit type is selected (`wait_while_mixed`). The stages before `tab` measure
+how each selection comes back, most of them of several types, so they run with that rule off;
+`tab` turns it on.
 
 Group 1 must hold what the human put in it: A (4) from `group1` on, and what it appends
 (merge, partial); the copilot never changes it. After a merge the selection is group 1: the
-units he appended are in it, and the steal takes them out of group 9 too, so the copilot
-leaves the group he just added to selected (copilot/control/auto_group.py, `restore`
+units it appended are in it, and the steal takes them out of group 9 too, so the copilot
+leaves the group it just added to selected (copilot/control/auto_group.py, `restore`
 "excluded"). Group 3 is measured, not judged: the steal takes group 1's units out of every
 other group, so it is expected to empty.
 
-The numbers are the config's (2026-11-29: chosen in the start window, or `copilot scenario
+The numbers are the config's (chosen in the start window, or `copilot scenario
 group --assist army_group=3`): "group 2" above is auto_group.group, "group 1" its
 exclude_group, and "group 3" the first of OTHER_GROUPS none of auto_group's has (5 when the
 copilot's is 3). scenario.json keeps the three (`groups`), and auto_group's counts: updates,
@@ -129,15 +129,15 @@ STAGES = [
     Stage("f2", [(UnitTypeId.MARINE, 1)], 7, "army", "select_army"),
     Stage("mixed", [(UnitTypeId.MARINE, 1)], 7, "same", "mixed"),
     Stage("after", [], 8, "rax", "click_rax"),
-    # Steven, 2026-12-06: an SCV selected (his build menu may be open): nothing until it changes
+    # an SCV selected (its build menu may be open): nothing until it changes
     Stage("worker", [(UnitTypeId.MARINE, 2)], 8, "scv", "select_scv", wait_s=4.5),
     Stage("release", [], 10, "rax", "click_rax"),
-    # right after his command (1 s after it, 2 s after his F2: before quiet_s)
+    # right after the human's command (1 s after it, 2 s after its F2: before quiet_s)
     Stage("command", [(UnitTypeId.MARINE, 1)], 11, "army", "select_army", (), ("move",), 1.0),
     Stage("merge", [(UnitTypeId.MARINE, 1)], 1, "group1", "recall2", ("append1",)),
     Stage("refill", [(UnitTypeId.MARINE, 3)], 4, "rax", "click_rax"),
     Stage("partial", [], 2, "group1", "recall2", ("deselect", "deselect", "append1")),
-    # Tab (2026-12-09): several types selected, nothing until one type (or a building) is
+    # Tab: several types selected, nothing until one type (or a building) is
     Stage("tab", [(UnitTypeId.MARINE, 1)], 2, "before", "tab_on", wait_s=4.5),
     Stage("untab", [], 3, "rax", "click_rax"),
 ]
@@ -279,7 +279,7 @@ class GroupScenario:
         elif act == "append1":  # Shift+1: what it selected (seen now) joins group 1
             await human.append_group(self.exclude)
             self.group1 = self.group1 | selected_tags(bot)
-        elif act == "move":  # a command of his: the army it selected, a few steps on
+        elif act == "move":  # a command of the human's: the army it selected, a few steps on
             point = bot.start_location.towards(bot.game_info.map_center, 12)
             await human.move(selected_tags(bot), point)
         elif act in steps:
@@ -370,7 +370,7 @@ def run(cfg: Config, **_: object) -> int:
         cfg,
         {
             "game": {"opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
-            # the Tab rule off until the `tab` stage (the docstring), as before 2026-12-09
+            # the Tab rule off until the `tab` stage (the docstring)
             "auto_group": {"enabled": True, "wait_while_mixed": False},
             "macro": {"idle_worker": {"mode": "off"}},  # the stand-in SCV stays idle
         },
@@ -381,7 +381,7 @@ def run(cfg: Config, **_: object) -> int:
     other = next(g for g in OTHER_GROUPS if g not in used)
     print(f"[group] groups: spotter {groups.group}, yours {exclude}, other {other}", flush=True)
     scenario = GroupScenario(groups.group, exclude, other)
-    # 120 s: 16 stages of 4.5-6 s each (the pause rule's waits, 2026-12-06) in the arena
+    # 120 s: 16 stages of 4.5-6 s each (the pause rule's waits) in the arena
     return run_scenario(cfg, "group", scenario, 120, arena=ArenaSetup(), show=show)
 
 

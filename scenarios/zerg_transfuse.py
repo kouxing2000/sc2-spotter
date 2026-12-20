@@ -1,4 +1,4 @@
-"""zerg_transfuse: auto_transfuse's fight (scenarios/zerg_fight.py TRANSFUSE; docs/races/zerg.md).
+"""zerg_transfuse: auto_transfuse's fight (scenarios/zerg_fight.py TRANSFUSE).
 --compare: the behavior on and off in turn, the same fight."""
 
 from __future__ import annotations

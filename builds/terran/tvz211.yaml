@@ -52,7 +52,7 @@ armies:
   drop: { MARINE: 16, MEDIVAC: 2, HELLION: 2 }
   mines: { MARINE: 20, MEDIVAC: 4, SIEGETANK: 2, WIDOWMINE: 4 }
   # marines, tanks and liberators against mutalisks (Wasa's TvZ, Spawning Tool 188544: two
-  # liberators at 7:01 with the bio; 2026-12-04)
+  # liberators at 7:01 with the bio)
   libs: { MARINE: 20, MEDIVAC: 4, SIEGETANK: 2, LIBERATOR: 3 }
 
 # The plan (format: builds/protoss/README.md). From the source as this file's header has it
@@ -94,4 +94,4 @@ plan:
 scout:
   - { who: worker, when: { BARRACKS: 1 }, look: [gas, natural], source: "ours: an SCV once the barracks is done, hatch first or pool first" }
   - { who: reaper, when: { REAPER: 1 }, look: [natural, third], source: "ours (the source opens reaper expand): the reaper looks at their natural and third" }
-  - { who: scan, when: { time: "5:45" }, look: [tech, army], source: "ours: a scan before the stim drop (banelings, mutas and spores, or roaches); the hellions' run to their third is the plan's (HELLION: 2), not a step here: said at the same moment, behind the plan's long line, a scout step waited past the voice's 5 s and was lost (simtest 2026-11-26)" }
+  - { who: scan, when: { time: "5:45" }, look: [tech, army], source: "ours: a scan before the stim drop (banelings, mutas and spores, or roaches); the hellions' run to their third is the plan's (HELLION: 2), not a step here: said at the same moment, behind the plan's long line, a scout step waited past the voice's 5 s and was lost (in a simtest)" }

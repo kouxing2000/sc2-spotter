@@ -1,15 +1,15 @@
-"""expand: idle_worker's base balancing (Steven, 2026-11-23: "I see there are 27/16 workers").
+"""expand: idle_worker's base balancing (a main seen at 27/16 workers).
 
 Unattended, not realtime, Terran:
    0 s   EXTRA_SCVS extra SCVs at the main; with no other base idle_worker sends them to mine
-         there: about 28 on the main's 16 (SC2's own saturation counter, as Steven sees it)
-   ~3 s  the synthetic human (as Steven would) has a miner build a refinery on the main's
+         there: about 28 on the main's 16 (SC2's own saturation counter, as a player sees it)
+   ~3 s  the synthetic human (as a player would) has a miner build a refinery on the main's
          nearest geyser
   10 s   a finished command center at the natural (the nearest expansion location); the
          human then has a miner build a refinery at the natural's geyser too
          -> the balancing must bring the main down to ideal + balance_slack within BALANCE_S,
             the surplus mining at the natural, and never overfill the natural
-         -> auto_gas (Steven, 2026-11-23: "not works for gas") must put 3 on each refinery
+         -> auto_gas must put 3 on each refinery
             within GAS_FILL_S of it finishing, never more
   END_S  leave
 auto_supply, auto_worker and auto_repair are off, so the counts only change by balancing and
@@ -53,8 +53,8 @@ class Results:
     natural_ideal: int | None = None
     natural_max: int = 0
     transfers: int = 0
-    # the natural's mineral fields still snapshots when its CC first showed (the Protoss
-    # session's retagged gathers): balancing must wait for them, the ledger must match
+    # the natural's mineral fields still snapshots when its CC first showed (retagged gathers,
+    # found with Protoss): balancing must wait for them, the ledger must match
     natural_snapshot_fields: int | None = None
     echoes_missing: int | None = None
     retagged_targets: int | None = None

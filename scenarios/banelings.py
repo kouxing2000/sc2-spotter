@@ -1,5 +1,5 @@
-"""banelings: charging banelings into each race's units (section 10, gate G1; every race
-where it applies, Steven 2026-11-26; docs/progress.md).
+"""banelings: charging banelings into each race's units (gate G1; every race where it
+applies).
 
 `--race` picks the side that is split (SIDES; default terran, the G1 gate: 10 marines vs 4
 banelings). `scenario banelings_workers --race R` is the mineral line: the race's workers in
@@ -18,16 +18,16 @@ alike. Pass: mean survivors with the behavior on beat the control by at least th
 `min_gain`.
 
 The spawn distance decides whether the banelings reach the marines at all. The default is 4.0,
-the trigger range: they hit, and the gate measures what the split saves (Steven's choice for G1,
-2026-11-22). From 6.0 on, ten idle marines shoot most of them down first and the split shows no
-measurable effect. `--gap` overrides it (docs/progress.md, Phase 1 gate G1, deviation 34).
+the trigger range: they hit, and the gate measures what the split saves (the choice for G1).
+From 6.0 on, ten idle marines shoot most of them down first and the split shows no measurable
+effect. `--gap` overrides it.
 
 Rule 3: the start prints the game data's attributes of every race's listed units (light or
 not) and the baneling's weapon; scenario.json keeps them (`game_data`).
 
 No human plays, so every human override in a trial is a false positive of the IntentDetector;
 the summary counts them. `--drill` is the exception: a realtime version near the human's base
-for the manual G1 check (docs/manual-test.md), where overrides are the point.
+for the manual G1 check (docs/manual-testing.md), where overrides are the point.
 
 The unattended runs are in the arena (scenarios/arena.py): no bases, no macro, only the
 copilot's micro; the mineral line (`banelings_workers`) with our town hall kept (`our_home`),
@@ -56,13 +56,13 @@ if TYPE_CHECKING:
 BEHAVIOR = "baneling_split"
 MARINES = 10
 BANELINGS = 4
-# Spawn distance from the marines; = trigger_range (4.0). Marine range is 5. Steven chose 4 for G1.
+# Spawn distance from the marines; = trigger_range (4.0). Marine range is 5. G1 uses 4.
 DEFAULT_GAP = 4.0
 RESOLVE_S = 1.5
-# The banelings' attack-move, re-sent this often: every step. Every 8 loops (before 2026-11-27)
+# The banelings' attack-move, re-sent this often: every step. Every 8 loops (as it once was)
 # the Computer AI's own orders took them toward our base in between: from (28.5, 60.5) they first
-# rolled away from the units, from (59.5, 27.5) straight in, and the gain followed the spawn
-# (docs/progress.md "毒爆拉散和出生点"). lowhp and zerg_fight re-send theirs every step too
+# rolled away from the units, from (59.5, 27.5) straight in, and the gain followed the spawn.
+# lowhp and zerg_fight re-send theirs every step too
 RETARGET_LOOPS = 0
 MIN_GAIN = 2.0  # marines; "clearly better than the control" made concrete
 DRILL_BASE_OFFSET = 12.0  # drill arena: this far from the start location toward the map center
@@ -73,8 +73,8 @@ MINERAL_RADIUS = 10.0  # the main's mineral fields: this close to its townhall
 LIFE, SHIELDS = 2, 3  # debug_set_unit_value
 # SC2's random seed: our start on Simple64, (28.5, 60.5) with 1. Unseeded, the start was either,
 # and while the AI steered the banelings (RETARGET_LOOPS) the gain went with it (6 adepts: +2.4
-# there, +1.2 to +1.6 at (59.5, 27.5); 10 marines +1.6 there, +4.0 at the other; 2026-11-27,
-# docs/progress.md "毒爆拉散和出生点"). Re-sent every step the two agree; fixed all the same
+# there, +1.2 to +1.6 at (59.5, 27.5); 10 marines +1.6 there, +4.0 at the other). Re-sent
+# every step the two agree; fixed all the same
 SEED = 1
 
 
@@ -97,12 +97,12 @@ class Side:
         return sum(n for _, n in self.units)
 
 
-# The setups and gains measured 2026-11-26, 3 trials a side (docs/progress.md, "毒爆拉散三族"):
-# 16 zerglings vs 2 or 4 banelings gained 0.3-1.7, 8 vs 2 1.7; 6 adepts vs 6 2.3 (4 high
-# templar vs 4: 2.0, 4 zealots vs 6: 1.3, a mix of the three: -0.7, the rule 5 share is 3 of 8).
-# Those were against banelings the Computer AI also steered (RETARGET_LOOPS). Re-sent every
-# step, both starts, 5 trials a side (2026-11-27): marines +3.2 / +2.6 (off: 0 alive), zerglings
-# +1.0 / +1.4 (off 0), adepts +1.2 / +1.4 (off 2 every trial; on 3-4)
+# The setups and gains measured, 3 trials a side: 16 zerglings vs 2 or 4 banelings gained
+# 0.3-1.7, 8 vs 2 1.7; 6 adepts vs 6 2.3 (4 high templar vs 4: 2.0, 4 zealots vs 6: 1.3, a mix
+# of the three: -0.7, the lease cap's share is 3 of 8). Those were against banelings the
+# Computer AI also steered (RETARGET_LOOPS). Re-sent every step, both starts, 5 trials a side:
+# marines +3.2 / +2.6 (off: 0 alive), zerglings +1.0 / +1.4 (off 0), adepts +1.2 / +1.4 (off 2
+# every trial; on 3-4)
 SIDES: dict[str, Side] = {
     "terran": Side("terran", (("MARINE", MARINES),), BANELINGS, MIN_GAIN),
     # one baneling kills a zergling (35 life, light: 16 + 19): the split saves a few
@@ -113,7 +113,7 @@ SIDES: dict[str, Side] = {
 WORKERS: dict[str, str] = {"terran": "SCV", "zerg": "DRONE", "protoss": "PROBE"}
 # A worker lives through one baneling (SCV 45, drone 40, probe 20 + 20), not two. Measured with
 # 6 banelings, 5 trials a side: SCVs +4.2, probes +3.2, drones +2.4 (3 a side: +1.7, +4.0, +0.3).
-# In the arena (our_home, 2026-11-26): probes +1.0 and +1.8, drones +0.6 and +1.4 (two runs):
+# In the arena (our_home): probes +1.0 and +1.8, drones +0.6 and +1.4 (two runs):
 # more of them live with the split off than before, so the probes' bar is 1.0 too
 WORKER_GAINS: dict[str, float] = {"terran": 1.0, "zerg": 1.0, "protoss": 1.0}
 WORKER_SIDES: dict[str, Side] = {
@@ -180,7 +180,7 @@ DRILL_TEXT: dict[str, dict[str, list[str]]] = {
             "its circle must vanish at once (yours for 3 s).",
         ],
     },
-    "group": {  # only an a-move on the ground keeps the help (deviation 355)
+    "group": {  # only an a-move on the ground keeps the help
         "settle": [
             "This wave: box-select ALL marines now and wait.",
             "When circles show: A-move the whole group (A, click the ground).",
@@ -600,8 +600,8 @@ def scenario_name(side: Side) -> str:
 
 
 def exit_code(verdict: str, error: str | None) -> int:
-    """1 on a game error or FAIL; EXIT_NOT_JUDGED for RAN (no control group: not a pass, test
-    audit 2026-11-25); 0 for PASS and DRILL (the human judges a drill)."""
+    """1 on a game error or FAIL; EXIT_NOT_JUDGED for RAN (no control group: not a
+    pass); 0 for PASS and DRILL (the human judges a drill)."""
     if error:
         return 1
     if verdict.startswith("RAN"):

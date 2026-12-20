@@ -1,5 +1,5 @@
-# Example: PvT one gate expand into a robotics facility, then blink stalkers and colossus
-# (Steven chose examples first). `copilot play --build robo`. Format: see stargate.yaml.
+# Example: PvT one gate expand into a robotics facility, then blink stalkers and colossus.
+# `copilot play --build robo`. Format: see stargate.yaml.
 name:
   zh: "神族打人族：一门开矿机械台（示例）"
   en: "PvT: 1-gate expand into robo (example)"

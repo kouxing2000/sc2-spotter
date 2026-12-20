@@ -1,19 +1,18 @@
 # You alone against two or three computers (1v2, 1v3): turtle on two bases behind cannons and
-# batteries, void rays to hold, then carriers; the third once six carriers fly (Steven,
-# 2026-12-15: "航母 1 打 3 到底是一个什么样的防守策略呀？我们 Build 里面都有没有把它做得很好，
-# 包括是不是要堵路口什么的？", then "交给航母会话"). `masscarrier` is a 1v1 build: its nexus at
+# batteries, void rays to hold, then carriers; the third once six carriers fly; a wall where the
+# natural has a choke. `masscarrier` is a 1v1 build: its nexus at
 # 1:35, a void ray at 3:11 and one battery are greedy when three computers come at ~3:00 (it lost
 # at 8:35 to three Medium computers on RhoskallianLE_1v3, no carrier made).
 # Ours: no sourced build turtles against several opponents (Spawning Tool, searched for "cannon",
 # "turtle", "FFE": cannon rushes and Terran/Zerg turtles only). The opening is ours, from the
-# plan Steven was given: a forge early, cannons and batteries at the natural by ~2:30, two bases
+# plan: a forge early, cannons and batteries at the natural by ~2:30, two bases
 # only until six carriers, spend on defense and stargates. Cannons before a stargate into
 # skytoss as in https://lotv.spawningtool.com/build/84641/ (zuka, "PvZ - Cannon rush Into
 # Macro", patch 4.7.1, 20 votes, 100%: a forge at 1:14, three cannons at 1:52, a stargate at
 # 3:34, a fleet beacon at 5:33, the third at 5:34); the carriers, +1 and +2 air weapons as
 # `masscarrier`'s source (https://lotv.spawningtool.com/build/179316/, Probe's beginner skytoss).
 # Where: "分矿" (the natural) and "三矿" (the third) in a step's words; the others in the main.
-# A wall only where the natural has a choke (config/map_terrain.yaml, deviation 315): the 1v2/1v3
+# A wall only where the natural has a choke (config/map_terrain.yaml): the 1v2/1v3
 # maps (FearandFaithLE 4.7 cells, RustBucketLE 7.5) have one, and the cannons and batteries go 4
 # cells inside it; on an open map (Flat128) they ring the natural's pylon in front of the nexus.
 # Left out: probes (auto_worker), chrono boosts, the pylons (auto_supply; the simulated player

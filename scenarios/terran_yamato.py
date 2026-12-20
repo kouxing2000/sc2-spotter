@@ -1,6 +1,5 @@
-"""terran_yamato: the Battlecruiser's Yamato Cannon in this SC2, and auto_yamato (Steven,
-2026-12-10, "三项都做"; deviations 245-249). Plays Terran on Simple64 in the shared arena,
-unattended, without realtime; about 25 s of wall time.
+"""terran_yamato: the Battlecruiser's Yamato Cannon in this SC2, and auto_yamato. Plays Terran on
+Simple64 in the shared arena, unattended, without realtime; about 25 s of wall time.
 
   facts     (auto_yamato off) rule 3: the game data's cast range; whether the game lists Yamato
             (YAMATO_YAMATOGUN, 401) for a fresh Battlecruiser before any research, and after
@@ -21,16 +20,16 @@ from enemies that hold still (the opponent's, under debug_control_enemy):
   thor      on auto, a Thor and MARINES marines: one Yamato, at the Thor; none at the marines
             (not worth it), and no second one (160 left: less than a whole Yamato)
   capitals  on auto, a Carrier and a Tempest: two Yamatos, one BC each, different targets
-  human     the synthetic human fires BC1 at the Thor; auto_yamato on once his order is on:
-            BC2 fires nothing (his shot is on the way, then the Thor is at 160)
+  human     the synthetic human fires BC1 at the Thor; auto_yamato on once that order is on:
+            BC2 fires nothing (the human's shot is on the way, then the Thor is at 160)
   remind    on remind, a Thor: the line said, no cast, no lease
   cheap     on auto, a Ravager (200: below min_value 250) and a Corruptor (250, 200 life: half a
-            Yamato or more left; 2026-12-13, deviation 253): one Yamato, at the Corruptor, none
+            Yamato or more left): one Yamato, at the Corruptor, none
             at the Ravager; the Corruptor dies of it and auto_yamato counts that as a hit,
-            killed (deviation 254: its summary said "0 hits seen" for Steven's 12 casts)
+            killed (the summary once said "0 hits seen" for a played game's 12 casts)
 Every fight trial: each Yamato order hits its target within LAND_S of going (the order goes as
 the shot is fired: nothing cut it), auto_yamato's leases end as done, not as your take-back
-(the game's attack after the shot is ATTACK_BATTLECRUISER: deviation 248), and the game refuses
+(the game's attack after the shot is ATTACK_BATTLECRUISER), and the game refuses
 none of its commands (the casts, the restores). Recorded too: the BC's raw orders a second after
 the shot, and how long the game's attack at the target stays its first order (`tail_s`).
 """
@@ -118,13 +117,13 @@ class YamatoTrial(Trial):
     cut: list[str] = field(default_factory=list)  # a Yamato order gone, no hit within LAND_S
     takebacks: int = 0  # auto_yamato's leases ended as your take-back (none of yours here)
     hits_seen: int = 0  # auto_yamato's own count in the trial (its summary's "hits seen")
-    killed: int = 0  # ... of them, the target died (deviation 254)
+    killed: int = 0  # ... of them, the target died
     orders_after: dict[str, list[int]] = field(default_factory=dict)  # raw, AFTER_ORDERS_S on
     # the game's attack at the target after the shot (ATTACK_BATTLECRUISER): how long it is the
     # BC's first order (our restore waits behind it)
     tail_s: dict[str, float] = field(default_factory=dict)
-    human_sent: float = 0.0  # human: his Yamato's time
-    auto_from: float = 0.0  # human: auto_yamato on from (his order seen on BC1)
+    human_sent: float = 0.0  # human: the human's Yamato's time
+    auto_from: float = 0.0  # human: auto_yamato on from (the human's order seen on BC1)
     checks: dict[str, bool] = field(default_factory=dict)
 
 

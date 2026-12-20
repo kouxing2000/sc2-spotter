@@ -1,9 +1,8 @@
-"""building_lost: the coach's lost-building line, every race (Steven, 2026-12-15: "如果发现是
-一个关键建筑会影响我们出兵什么的, 那我们需要 Copilot 提醒我们去把它 rebuild 出来呀";
-copilot/coach/rules_lost.py, deviation 304; rule 7). `--race terran` (default), `protoss`,
-`zerg`. On Simple64 vs a VeryEasy
-Zerg, nobody plays but the synthetic human, not realtime; auto_worker, auto_supply and auto_gas off
-(nothing else builds; auto_step is off by default).
+"""building_lost: the coach's lost-building line, every race (a key building lost, one the army
+needs, is worth a reminder to rebuild it; copilot/coach/rules_lost.py). `--race terran`
+(default), `protoss`, `zerg`. On Simple64 vs a VeryEasy Zerg, nobody plays but the synthetic
+human, not realtime; auto_worker, auto_supply and auto_gas off (nothing else builds; auto_step
+is off by default).
 
 Setup (debug, at the start): minerals; two of the race's key building (two barracks, two
 cybernetics cores with a gateway, two spawning pools) and its never-key building (two supply

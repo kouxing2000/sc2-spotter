@@ -1,9 +1,9 @@
 """protoss_build: a load test. The synthetic human plays the default PvZ build while the copilot
 does the macro on auto, unattended and fast (no realtime), GAME_S of game time vs a VeryEasy
-Zerg on Simple64 (docs/races/protoss.md). It replaces most of what a 5-minute "nobody plays"
-autotest shows (Steven, 2026-11-23: "keep mining, what is the test point"), with real load.
+Zerg on Simple64. It replaces most of what a 5-minute "nobody plays" autotest shows, with
+real load.
 
-The synthetic human (scenarios/synthetic_human.py, outside the ledger, as Steven would):
+The synthetic human (scenarios/synthetic_human.py, outside the ledger, as a player would):
   - follows builds/protoss/stargate.yaml step by step (pylon steps are the copilot's), each when
     the coach would say "next" (within coach.build_next.supply_ahead of its supply): a mining
     probe places each building near a pylon (the nexus at the next expansion, assimilators on
@@ -24,28 +24,28 @@ Checks (read from the game each step, before the pipeline; raw protos for orders
               on the pipeline's last snapshot: each base's need ahead, each assimilator at
               auto_gas's plan) with the minerals and supply for a probe; probes counted with
               the ones inside an assimilator (SC2's worker supply: they are not in the
-              observation). Until 2026-11-24 SC2's ideal (16 + 3 a gas) and the probes seen:
-              short whenever two were inside, while the plan wanted one fewer on gas (FAIL,
-              25 s "late" with the copilot rightly idle; deviation 105). auto_worker waits its
-              idle_s (0.5 s) by design, so only the
-              part of each idle stretch beyond idle_s + GAP_SLACK_S counts ("late"), after the
-              opening <= NEXUS_LATE_OK_S (in the opening the second probe waits for the pylon
-              on purpose: reported as nexus_late_opening_s); every stretch: nexus_idle_short_s.
-              Not late either: the build's due step keeping its minerals (Z39, every race since
-              deviation 188: auto_worker's own step_hold, as zerg_build reads it), reported as
-              nexus_build_wait_s (2026-11-27: the 3:12 gap of 2.7 s was the oracle's 150 kept
-              for build_react_s, auto_worker "waited 2 s for the build's next step")
+              observation). Not SC2's ideal (16 + 3 a gas) and the probes seen: that was short
+              whenever two were inside, while the plan wanted one fewer on gas (a FAIL, 25 s
+              "late" with the copilot rightly idle). auto_worker waits its idle_s (0.5 s) by
+              design, so only the part of each idle stretch beyond idle_s + GAP_SLACK_S counts
+              ("late"), after the opening <= NEXUS_LATE_OK_S (in the opening the second probe
+              waits for the pylon on purpose: reported as nexus_late_opening_s); every stretch:
+              nexus_idle_short_s.
+              Not late either: the build's due step keeping its minerals (every race:
+              auto_worker's own step_hold, as zerg_build reads it), reported as
+              nexus_build_wait_s (a 2.7 s gap at 3:12 was the oracle's 150 kept for
+              build_react_s, auto_worker "waited 2 s for the build's next step")
   probes_not_over  no probe started while the probes (with those inside assimilators) plus
               the ones in production already met that target (<= OVER_TARGET_OK)
   saturation  at 3, 5 and 6 min no nexus more than SATURATION_SLACK over its ideal while
-              another nexus has room (Steven, 2026-11-23: "I see there are 27/16 workers")
+              another nexus has room (a played game showed 27/16 workers)
   idle        idle probe-seconds <= WORKER_IDLE_OK_S
   chrono      Chrono Boost on something besides nexuses (research, production), and some of
-              it on the key path (deviation 340: the build's warp gate research, oracle, +1,
+              it on the key path (the build's warp gate research, oracle, +1,
               charge; auto_chrono's own count)
   build       >= STEPS_OK of the build's non-pylon steps done
   ledger      refused 0 (echoes missing are reported: a kept group order is re-sent twice
-              and SC2 does not echo the second, shared, reported 2026-11-23)
+              and SC2 does not echo the second)
   error       none
 """
 
@@ -117,14 +117,14 @@ class Results:
     supply_blocked_after_opening_s: float = 0.0
     first_pylon_s: float | None = None  # when the first pylon was placed
     nexus_idle_short_s: float = 0.0  # every idle stretch, the designed 0.5 s waits included
-    nexus_build_wait_s: float = 0.0  # idle while the build's due step kept its minerals (Z39)
+    nexus_build_wait_s: float = 0.0  # idle while the build's due step kept its minerals
     nexus_late_opening_s: float = 0.0  # in the opening: the probe that waits for the pylon
     nexus_late_s: float = 0.0  # after the opening, beyond idle_s + GAP_SLACK_S
     saturation: dict[str, list[str]] = field(default_factory=dict)  # "5m" -> ["27/16", ...]
     oversaturated: list[str] = field(default_factory=list)  # a base over while another short
     nexus_late_gaps: list[str] = field(default_factory=list)  # "m:ss +s" of each late one
     # probes started while the probes there (in assimilators too) plus in production already
-    # met the copilot's target (deviation 105: 43 for a target of 41)
+    # met the copilot's target (say 43 for a target of 41)
     probes_over_target: int = 0
     worker_target_end: int = 0  # the copilot's target and the probes at the end
     workers_end: int = 0
@@ -133,7 +133,7 @@ class Results:
     nexuses: int = 0
     army_supply: float = 0.0
     chrono_types: dict[str, int] = field(default_factory=dict)  # type -> boosts seen
-    # auto_chrono's own count: its casts on the key path, by why (deviation 340)
+    # auto_chrono's own count: its casts on the key path, by why
     chrono_key_path: dict[str, int] = field(default_factory=dict)
     acquires: dict[str, int] = field(default_factory=dict)
     human_overrides: dict[str, int] = field(default_factory=dict)
@@ -215,7 +215,7 @@ class ProtossBuildScenario:
     @staticmethod
     def build_keeps(bot: CopilotBot) -> bool:
         """auto_worker leaves the build's due step its minerals and has none above them for a
-        probe (Z39: its own step_hold on the pipeline's last snapshot, as zerg_build asks it).
+        probe (its own step_hold on the pipeline's last snapshot, as zerg_build asks it).
         step_hold notes when the step's money came (its build_react_s count from then): that
         note is put back, so the rig asking cannot change when the copilot goes on."""
         worker = bot.copilot.behaviors.get("auto_worker")
@@ -419,7 +419,7 @@ class ProtossBuildScenario:
         if self.index >= len(self.steps):
             return False
         step, t, r = self.steps[self.index], bot.time, self.results
-        # as Steven would: on the coach's "next" line, within supply_ahead of the step's supply
+        # as a player would: on the coach's "next" line, within supply_ahead of the step's supply
         # (auto_worker stops at 16 per base before gas is taken, so supply alone may stall)
         due = (step.supply is not None and bot.supply_used + self.ahead >= step.supply) or (
             step.time_s is not None and t >= step.time_s

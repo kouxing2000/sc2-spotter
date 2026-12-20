@@ -1,5 +1,5 @@
 """protoss_repower: a pylon dies under two gateways; the coach says so, and auto_supply places
-one pylon that powers both again (P17). Plays Protoss on Simple64, unattended, without
+one pylon that powers both again. Plays Protoss on Simple64, unattended, without
 realtime (debug_fast_build: a pylon stands the moment it is placed); about 30 s of wall time.
 
 Setup (debug): a pylon toward the map center and two gateways in its field; auto_worker off

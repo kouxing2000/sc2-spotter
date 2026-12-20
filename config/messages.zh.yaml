@@ -1,4 +1,4 @@
-# Voice lines (docs/design.md section 8). Mandarin; {name} and {state} are filled in by the code.
+# Voice lines. Mandarin; {name} and {state} are filled in by the code.
 copilot_on: 陪练开启
 copilot_off: 陪练关闭
 voice_on: 语音开启
@@ -24,20 +24,20 @@ reminders:
   worker: 农民   # the scout's word for our worker; each race's file has its own (工程车, 探机, 工蜂)
   idle_worker: 有农民闲着
   gas_short: 气矿缺农民
-  gas_needed: 气不够了，派农民去采气      # Steven: the build wants more gas soon than comes in
-  gas_plenty: 气太多了，可以拉几个去采矿  # Steven: gas banked for what comes, minerals short
+  gas_needed: 气不够了，派农民去采气      # the build wants more gas soon than comes in
+  gas_plenty: 气太多了，可以拉几个去采矿  # gas banked for what comes, minerals short
   cancel_now: 快取消！            # auto_cancel, remind: a building or cocoon about to die before it is done
   deploy_now: 停下了，架起来      # auto_deploy, remind: a unit of its table stopped (a race's own words win)
   undeploy_now: 要走了，先收起来  # auto_deploy, remind: your order sends a deployed unit far
   supply_soon: 快卡人口了
   supply_blocked: 卡人口！
-  money_taken: "钱被用了，先补{name}"   # Steven: the money held for supply was spent
-  expand_soon: "{base}快挖完了，该开分矿了"   # Steven: a base running low on minerals
+  money_taken: "钱被用了，先补{name}"   # the money held for supply was spent
+  expand_soon: "{base}快挖完了，该开分矿了"   # a base running low on minerals
   expand_main: 主矿
   expand_other: 分矿
-  building_lost: "{name}没了，补一个"   # a key building lost, none left (Steven 2026-12-15; deviation 304)
+  building_lost: "{name}没了，补一个"   # a key building lost, none left
   building_lost_blocks: "{name}没了，{unit}出不来，补一个"   # with the unit it stops: 控制核心没了，追猎者出不来
-  map_bases: "这张图只有{count}个矿，后面的开矿步骤跳过，钱多了就多造兵和科技"   # once, the build plans more bases than the map has (Steven 2026-12-15; deviation 313)
+  map_bases: "这张图只有{count}个矿，后面的开矿步骤跳过，钱多了就多造兵和科技"   # once, the build plans more bases than the map has
   map_base_3: 三矿   # the words for the Nth base: a build's words naming one the map does not have
   map_base_4: 四矿
   map_base_5: 五矿
@@ -45,11 +45,11 @@ reminders:
   map_base_7: 七矿
   map_base_8: 八矿
   repair: 有建筑受伤，记得修
-  open_map: 这张图很开阔，没有路口可守，也没有石头挡路，一打多会很难   # 1v2/1v3 on an open map (Steven 2026-12-15; deviation 315)
-  unseen_fire_high: 高地上有看不见的敌人，拉开或拿视野   # unseen_fire (Steven 2026-11-25)
+  open_map: 这张图很开阔，没有路口可守，也没有石头挡路，一打多会很难   # 1v2/1v3 on an open map
+  unseen_fire_high: 高地上有看不见的敌人，拉开或拿视野   # unseen_fire
   unseen_fire: 有看不见的敌人在打，拉开或拿视野
-  join_outnumbered: 敌人太多，先别上，兵齐了再打   # auto_join: a losing fight holds idle units back (Steven 2026-11-25; 2026-12-14 "别添油是什么意思？": plain words)
-  # the build's plan (copilot/coach/plan.py; Steven 2026-11-26: "什么时候该去进攻, 以及进攻部队大概怎么分")
+  join_outnumbered: 敌人太多，先别上，兵齐了再打   # auto_join: a losing fight holds idle units back (plain words, no jargon)
+  # the build's plan: when to attack, how to split the army (copilot/coach/plan.py)
   plan_hold: 兵力不够，先守，补兵再打
   plan_early: 兵力占优，可以提前打
   plan_fall_back: 打不过了，撤回来，补兵再打
@@ -57,7 +57,7 @@ reminders:
   plan_home_hold: 对面打过来了，先守住
   plan_ally_help: 盟友家被打了，去帮盟友
   plan_ally_attack: 盟友在进攻，跟盟友一起打
-  # scouting (copilot/coach/scout.py; Steven 2026-11-26: "提醒一下去做侦查")
+  # scouting reminders (copilot/coach/scout.py)
   scout_timing: "侦查：{who}去看{what}"
   scout_timing_any: "侦查：{who}去看看对面"
   scout_who_worker: "派{worker}"
@@ -94,11 +94,11 @@ reminders:
   scout_gas: 气矿
   scout_natural_taken: 已开分矿
   scout_natural_empty: 还没开分矿
-  # coach.scout.report_new_only (Steven 2026-12-14: "前面那个发现敌方建筑的播报太烦人了"): only what is new
+  # coach.scout.report_new_only: only what is new
   scout_new: "新发现：{what}"
   scout_new_bases: "又开了{what}"   # {what}: 一个分矿, 两个分矿
   scout_base: 分矿
-  # the scout key (scout_run; Steven, 2026-12-06/07: "设置某一个键，就能让这个兵去探路")
+  # the scout key (scout_run)
   scout_run_sent: "去探路：{what}"
   scout_run_back: "探路取消：{what}"
   scout_run_none: 先选中要去探路的单位
@@ -127,29 +127,28 @@ reminders:
   plan_to_enemy_mineral_line: 骚扰对面矿区
   plan_to_map_center: 到地图中间
   plan_to_ally_main: 去盟友家
-  # the coach (section 8)
-  idle_production: "{name}空闲：造{unit}"   # Steven: say which army to make
+  # the coach
+  idle_production: "{name}空闲：造{unit}"   # says which army to make
   worker_idle: 补农民
   bank_minerals: 晶矿多了，花钱
-  production_more: "{name}都在忙，钱也攒着：再造一个{name}"   # every production building busy (2026-11-26)
-  gas_more: 气不够，气矿都满了：再造一个气矿   # gas short, every gas building full (2026-11-26)
-  bank_minerals_step: "晶矿多了，先{verb}{name}"   # the build is behind on it (deviation 171)
-  # Steven, 2026-11-27 ("我的钱花不光, 他也不知道怎么让我去花掉它", "他对我的兵种攻防也不管")
+  production_more: "{name}都在忙，钱也攒着：再造一个{name}"   # every production building busy
+  gas_more: 气不够，气矿都满了：再造一个气矿   # gas short, every gas building full
+  bank_minerals_step: "晶矿多了，先{verb}{name}"   # the build is behind on it
+  # what to spend money on: more production, a step left behind, upgrades
   production_more_to: "{name}都在忙，钱也攒着：补到{target}"   # with the number to have: 补到六个传送门
   build_skip: "先跳过{name}"                       # a step left behind; build_next names the next one
   # you clearly went another way: the build's prompts paused, once, with the command of the build
-  # closest to yours (Steven 2026-12-18: "现在只做最简短的提醒，或者告知用户可以通过什么命令来切换到
-  # 某个 build"; deviation 366)
+  # closest to yours
   build_pause: "换打法了，不再提示开局；要换打 !build {key}"
   build_pause_none: "换打法了，不再提示开局"   # no build fits
-  build_helped: "帮你造了{name}"                   # auto_step made the build's step (Steven 2026-11-27)
+  build_helped: "帮你造了{name}"                   # auto_step made the build's step
   upgrade_next: "{maker}空着：升{item}"            # an idle upgrade building: 锻炉空着：升地面攻击二级
   upgrade_prereq: "{item}要先有{building}"         # its building missing: 地面攻击二级要先有暮光议会
   spend_tech: "晶矿多了：造{building}，{unit}要用"   # a building the build's army needs
   spend_upgrades: "晶矿多了：造{building}，升攻防"   # no upgrade building yet
   spend_expand: 晶矿多了，农民也满了：开分矿          # every base full of workers
   group_unavailable: 这局没开自动编队，下一局在配置里打开
-  # auto_group's groups (chosen before the game, 2026-11-29): after its state in !status and
+  # auto_group's groups (chosen before the game): after its state in !status and
   # after `!group on` (copilot/control/listing.py group_detail)
   group_detail: "{group}队，不动{exclude}队"
   group_detail_all: "{group}队"                # exclude_group none
@@ -165,7 +164,7 @@ reminders:
   army_list: "可选的部队：{names}"
   army_set: "部队换成：{name}"
   army_unknown: "没有这个部队：{name}"
-  # !status and !help (copilot/control/listing.py, deviation 190): the voice says what is off or
+  # !status and !help (copilot/control/listing.py): the voice says what is off or
   # on remind, then status_rest; the game chat gets every switch, by group, or every command
   status_rest: 其余都开着
   status_all: 全都开着
@@ -184,20 +183,19 @@ reminders:
   help_scout_send: 选中的单位去探路（和探路键一样）
   help_reinforce: 给电脑补兵（N 是你兵力的百分之几），或者改补兵的模式
   help_restart: 这一局从头再来（你自己玩的局；无人值守的测试不理它）
-  # !restart (deviation 347): said, then the game starts again on the same StarCraft II; in an
+  # !restart: said, then the game starts again on the same StarCraft II; in an
   # unattended run or the sandbox and the drill restart_not_here. menu_restart: SC2's own menu
   # Restart cut the copilot off (it cannot follow it), said as SC2 closes
   restart: 重新开始
   restart_not_here: 这局不能重开
   menu_restart: 菜单里的重新开始陪练跟不上，下次在聊天里打 restart
-  # the Computer's reinforcements (copilot/reinforce.py; Steven 2026-12-14: "给对手加一点兵，
-  # 让他们能跟我们再来作战一次"; deviation 264)
+  # the Computer's reinforcements (copilot/reinforce.py)
   reinforce_ask: 打赢了！要给电脑补兵再打一波吗？敲 !reinforce
   reinforce_sent: "给电脑补了{value}的兵，你兵力的百分之{percent}，在{where}"
   reinforce_where_main: 它的主矿
   reinforce_where_base: 它的基地
   reinforce_chat: "补兵 {value}（你的{percent}%）：{units}"
-  # a team game (deviation 368): your side's army (yours and your allies'), split over the
+  # a team game: your side's army (yours and your allies'), split over the
   # Computers still in
   reinforce_sent_team: "给{count}个电脑补了{value}的兵，我方兵力的百分之{percent}"
   reinforce_chat_team: "补兵 {value}（我方的{percent}%，分给{count}个电脑）：{units}"
@@ -205,16 +203,16 @@ reminders:
   reinforce_limit: "这局已经补了{count}次了"
   reinforce_wait: "刚补过，{seconds}秒后再补"
   reinforce_enough: 电脑的兵已经够多了，不用补
-  # nobody to give them to: no Computer building ever seen (deviation 369)
+  # nobody to give them to: no Computer building ever seen
   reinforce_nobody: 没看到电脑的建筑，不知道补给谁
   energy_ready: 能量满了
-  # the hotkeys are said after these, slowly, one by one (Steven: say the hotkeys too)
+  # the hotkeys are said after these, slowly, one by one
   build_next: "下一步：{name}"
   build_behind: "落后了：{name}"
-  build_afford: "钱够了：{name}"   # said once when a step's money comes after its line (Steven 2026-11-26)
+  build_afford: "钱够了：{name}"   # said once when a step's money comes after its line
   build_many: "{count}个{name}"                  # several steps of one item at once: 两个传送门
-  build_prereq: "先造{building}，{item}要用"      # Steven: remind the missing building
-  # Steven, 2026-11-24: research and units made at a building that is still being built
+  build_prereq: "先造{building}，{item}要用"      # the missing building first
+  # research and units made at a building that is still being built
   build_after: "{maker}造好后{verb}{item}"        # 暮光议会造好后升闪烁
   build_ready: "{maker}好了，{verb}{item}"        # 暮光议会好了，升闪烁 (once, when it is done)
   verb_upgrade: 升
@@ -241,25 +239,25 @@ names:
   auto_cancel: 自动取消
   auto_deploy: 自动收放
   coach: 教练
-  # the coach's rules switched on their own (deviation 190): !plan !scout !afford !more !gasmore
+  # the coach's rules switched on their own: !plan !scout !afford !more !gasmore
   plan: 作战计划
   scout: 侦查
   build_afford: 钱够了提醒
   production_more: 再造生产建筑
   gas_more: 再造气矿
-  build_skip: 跳过落后的步骤       # !skip, !upgrade (2026-11-30): two more of the coach's rules switched on their own
+  build_skip: 跳过落后的步骤       # !skip, !upgrade: two more of the coach's rules switched on their own
   upgrade_next: 升级提醒
   auto_group: 自动编队
   auto_group_buildings: 造兵建筑编队
-  army_group: 新兵进的队          # auto_group's numbers (the start window, 2026-11-29)
+  army_group: 新兵进的队          # auto_group's numbers (the start window)
   exclude_group: 你手编的队
   buildings_group: 造兵建筑进的队
-  scout_run: 一键探路             # the scout key (2026-12-07); its two choices in the start window:
+  scout_run: 一键探路             # the scout key; its two choices in the start window:
   scout_after: 探路之后           # home | watch | loop
   scout_key: 探路键
-  reinforce: 补兵                 # the Computer's reinforcements (deviation 264)
+  reinforce: 补兵                 # the Computer's reinforcements
   reinforce_percent: 补兵多少       # 50 | 70 | 100 | 120 | 150 (percent of your army)
-  chat: 发到聊天的话               # steps | all | off (voice.chat; deviations 344, 346)
+  chat: 发到聊天的话               # steps | all | off (voice.chat)
 # Count words for several of one item ("两个传送门"); other counts are said as digits.
 numbers: { 1: 一, 2: 两, 3: 三, 4: 四, 5: 五, 6: 六, 7: 七, 8: 八, 9: 九, 10: 十 }  # 1: the plan's squads ("一个先知")
 # Buildings the build steps and their prerequisites name ("两个工程站", "先造暮光议会"), for

@@ -1,5 +1,5 @@
-# scenario afford --race protoss: a forge at 12 supply. It needs power: "钱够了" must wait for
-# the first pylon (auto_supply's) to be finished.
+# scenario afford --race protoss: a forge at 12 supply. It needs power: the "can afford it now"
+# line (钱够了) must wait for the first pylon (auto_supply's) to be finished.
 name: "afford test (protoss)"
 key: affordtestprotoss
 race: protoss
