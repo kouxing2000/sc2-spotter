@@ -12,10 +12,10 @@ Before each one, run `uv run copilot preflight` (the last line should be `result
 uv run copilot scenario banelings --drill --gap 4
 ```
 
-Six waves of Banelings run at ten Marines; the top-left text says what to do in each wave. Units the copilot has taken carry an orange circle and the label `AI-split`.
+Six waves of Banelings run at ten Marines; the top-left text says what to do in each wave. Units the spotter has taken carry an orange circle and the label `AI-split`.
 
 - Waves 1–2, hands off: circled Marines spread and the circles go after about a second.
-- Waves 3–4, click one circled Marine and right-click the ground: its circle goes at once, it follows you, and the copilot does not take it again for about 3 seconds even with Banelings next to it.
+- Waves 3–4, click one circled Marine and right-click the ground: its circle goes at once, it follows you, and the spotter does not take it again for about 3 seconds even with Banelings next to it.
 - Waves 5–6, select all ten and attack-move on the ground (A, then click the ground): circled Marines finish dodging first (at most 1.2 s from the circle appearing), then follow your attack-move. A group right-click instead takes them all back at once.
 - In any wave, selecting a circled Marine without giving an order leaves its circle on.
 
@@ -29,7 +29,7 @@ uv run copilot scenario sandbox --waves 2
 
 A mid-game army in front of your base and two waves of Zerg. Check your mouse buttons first with `uv run copilot keytest` if you are not sure which side button is which.
 
-- Front side button (mouse5) while units are circled: every circle goes in that frame, the status line turns red (`Copilot OFF`) and you hear it. Press again to turn it back on. The summary's `kill switch:` line ends in `leases left in that frame: 0`.
+- Front side button (mouse5) while units are circled: every circle goes in that frame, the status line turns red (`Spotter OFF`) and you hear it. Press again to turn it back on. The summary's `kill switch:` line ends in `leases left in that frame: 0`.
 - Back side button (mouse4) mutes the voice (`| voice:off` on the status line); press again to unmute.
 - Chat (Enter): `!split off` and `!split on`, `!status` (the state of every switch, spoken and in the chat), `!help` (the commands in the chat), `!foo` (heard as not understood).
 - Leave with F10 (Surrender; the result is Defeat, which is expected).
@@ -52,14 +52,14 @@ Then a Terran game. Select a mining SCV and press Ctrl+E:
 
 - You hear that it goes scouting; it heads for the enemy natural, circles their main, runs from anything shooting it, reports what it sees, and goes back to mining at the end.
 - SC2 must do nothing with Ctrl+E itself. Try it with an SCV after pressing B (no Engineering Bay placement starts), with an Orbital Command selected (no MULE cursor) and with a Hellion when an Armory is up (it does not transform).
-- Holding Ctrl+E sends one scout only; E alone does nothing for the copilot; any order you give the scout takes it back; Ctrl+E again with it selected calls it back.
+- Holding Ctrl+E sends one scout only; E alone does nothing for the spotter; any order you give the scout takes it back; Ctrl+E again with it selected calls it back.
 - With a keyboard that has F13–F16, choose one as the scout key on the start window's Assists tab and repeat.
 
 ## 5. The menus stay open
 
 A game (Terran or Protoss: `uv run copilot play --race protoss`) with production running.
 
-- Select a worker, press B or V and wait on the menu for ten seconds: the copilot sends that worker nothing and the menu stays open. Place a building and keep the worker selected: it is not sent back to mining until you select something else.
+- Select a worker, press B or V and wait on the menu for ten seconds: the spotter sends that worker nothing and the menu stays open. Place a building and keep the worker selected: it is not sent back to mining until you select something else.
 - Box a mixed group (Marines and Marauders), press Tab to the second subgroup and wait: the panel stays on that subgroup while new units arrive (they join control group 2 once you select something else, `auto_group`).
 - Press A on your army and wait a second before clicking: the attack cursor is still there.
 
@@ -74,7 +74,7 @@ After a game you win or lose:
 
 ## 7. Restarting a game
 
-In a game, type `!restart` in the chat. The replay and summary of the game are kept, SC2 loads for a few seconds without closing, and a new game starts with the copilot's status line back in the top-left corner. Do it twice in one game, and once in a 1v3 (`uv run copilot play --mode 1v3`). Choosing Restart in SC2's own F10 menu instead prints one line (`SC2's menu Restart can't be followed; type !restart in the game chat next time`) and closes SC2.
+In a game, type `!restart` in the chat. The replay and summary of the game are kept, SC2 loads for a few seconds without closing, and a new game starts with the spotter's status line back in the top-left corner. Do it twice in one game, and once in a 1v3 (`uv run copilot play --mode 1v3`). Choosing Restart in SC2's own F10 menu instead prints one line (`SC2's menu Restart can't be followed; type !restart in the game chat next time`) and closes SC2.
 
 ## 8. How SC2 opens
 
@@ -83,7 +83,7 @@ Open the start window (`uv run copilot gui`) and start one short game for each *
 - Windowed has a title bar; fullscreen takes the screen and goes black for a moment on Alt+Tab; borderless takes the screen and stays visible on Alt+Tab. `sc2` opens as SC2's own setting does. The console's `[copilot] display:` line says which mode and number was sent. Which of SC2's numbers 1 and 2 is fullscreen and which is borderless is not documented by Blizzard: if they come out swapped, `NUMBERS` in `copilot/display.py` is the one line to change.
 - With two monitors, choose each **Screen**: SC2 ends up on the chosen monitor within a few seconds (the console's `[copilot] screen:` line says whether it was moved). In fullscreen it may not move; report it.
 - Mouse clicks land where you click, and the voice and side buttons work in every mode.
-- `Documents\StarCraft II\Variables.txt` is never written by the copilot.
+- `Documents\StarCraft II\Variables.txt` is never written by the spotter.
 
 Unattended games (autotest, scenario, simtest, suite, spike) always open windowed, whatever is chosen here.
 

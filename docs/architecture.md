@@ -12,12 +12,12 @@ copilot play / the start window
        └─ bot.py      CopilotBot(BotAI): every step builds a Snapshot, then
             ├─ pipeline.py   Copilot.step(snapshot): pure Python, no awaits
             │    intent → controls → leases → behaviors → coach → reinforcements → commands
-            ├─ teammate/     the copilot's own teammate (player 2), when there is one
+            ├─ teammate/     the spotter's own teammate (player 2), when there is one
             ├─ overlay/      circles, labels and status lines drawn with SC2's debug draw
             └─ awaited requests after the step: commands sent, placement queries, chat, spawns
 ```
 
-The player and the copilot control the same units. The copilot takes a unit only for a moment (a *lease*), and the player's next order to that unit takes it back at once.
+The player and the spotter control the same units. The spotter takes a unit only for a moment (a *lease*), and the player's next order to that unit takes it back at once.
 
 ## Module map
 
@@ -40,7 +40,7 @@ Line counts are rounded; the biggest modules are marked.
 | `ids.py`, `unit_forms.py` | burnysc2's ids against the game's own list (`data/stableid-98745.json`); a unit's other forms (a sieged tank, a burrowed roach). |
 | `display.py`, `screens.py`, `sc2_window.py`, `console.py` | How SC2 opens for a person's game (windowed, fullscreen, borderless), on which monitor, moving its window there, and the console's QuickEdit mode switched off while a command runs. |
 
-### The copilot's decisions
+### The spotter's decisions
 
 | Package | What it does |
 | --- | --- |
@@ -53,7 +53,7 @@ Line counts are rounded; the biggest modules are marked.
 | `control/` | The switches (`switches.py`, `names.py`: every id and chat word written once), chat commands (`chat.py`), global hotkeys with pynput (`hotkeys.py`), applying them each step (`commands.py`), `!status` and `!help` (`listing.py`), and `auto_group.py` (control groups). |
 | `overlay/` | `draw.py`: a coloured circle and an ASCII label on every leased unit, and the status lines in the top-left corner. |
 | `reinforce.py` (1,000) | Reinforcements for the Computer after a won fight (below). |
-| `teammate/` | The copilot's teammate, player 2 (below). `teammate.py` (1,900) is the biggest module after the config and the window. |
+| `teammate/` | The spotter's teammate, player 2 (below). `teammate.py` (1,900) is the biggest module after the config and the window. |
 | `assists.py` | The catalog of every switch a player can set before a game, read from the code and the config; `--assist`, the start window and the README's tables use it. |
 
 ### Team games and maps
@@ -139,10 +139,10 @@ The other files in `config/` belong to the tests: `suites.yaml`, `changed.yaml`,
 
 ## The teammate
 
-`--teammate` (2v2, 3v3) and the 2v3 / 2v4 lineups give the player an ally that the copilot plays itself, instead of SC2's computer AI.
+`--teammate` (2v2, 3v3) and the 2v3 / 2v4 lineups give the player an ally that the spotter plays itself, instead of SC2's computer AI.
 
-- SC2 refuses a game with two API clients and Computers ("Only 1v1 is supported when using multiple agents"), so the teammate cannot be a second bot. Instead, the teammate map's script gives player 1 control of player 2's units (one way), turns player 2's own AI off, and lets player 2 spend player 1's money (the teammate does so only above `teammate.borrow_above`). The copilot commands player 2 from the same process.
-- `Teammate.step(bot)` runs after the pipeline each step, with its own `CommandLedger` and `BurnySink(ally=True)`. The player cannot select player 2's units (the map deselects them), so every observed command on one is the teammate's own echo, and the copilot's Snapshot leaves those units out.
+- SC2 refuses a game with two API clients and Computers ("Only 1v1 is supported when using multiple agents"), so the teammate cannot be a second bot. Instead, the teammate map's script gives player 1 control of player 2's units (one way), turns player 2's own AI off, and lets player 2 spend player 1's money (the teammate does so only above `teammate.borrow_above`). The spotter commands player 2 from the same process.
+- `Teammate.step(bot)` runs after the pipeline each step, with its own `CommandLedger` and `BurnySink(ally=True)`. The player cannot select player 2's units (the map deselects them), so every observed command on one is the teammate's own echo, and the spotter's Snapshot leaves those units out.
 - The observation shows less for an ally's units: no orders, no harvester counts, no money, no supply. The teammate keeps its own books, and reads its money from two hidden marker units the map gives it (`teammate/bank.py` estimates it on a map without them).
 - Decisions: `teammate/plan.py` (what to build next, pure functions) and `teammate/army.py` (`ArmyBrain`, shared with the simulated player of `copilot simtest`). Race differences are in `teammate/kit.py`: Protoss in 2v2, Terran (the defender, tanks behind a bunker) in 2v3 and 2v4.
 
@@ -165,8 +165,8 @@ After the player wins a big fight, the Computer usually leaves within a minute. 
 | --- | --- | --- |
 | `tests/` | pytest unit tests. Fakes in `tests/fakes.py`, `fakes_bot.py`, `fakes_gui.py`. `tests/conftest.py` fails any test that tries to start SC2. Guard tests keep the project consistent: `test_rules_static.py` (the rules a source scan can check), `test_suite_covers.py`, `test_changed.py`, `test_feature_tables.py`, `test_window_covers.py`, `test_languages.py`, `test_config_defaults.py`, `test_build_check.py`. | no |
 | `scenarios/` | `copilot scenario NAME`: a small scene laid out with debug commands on Simple64, run unattended and scored. `scenarios/__init__.py` lists them (`INVESTIGATE`: measurements; `YOU`: played by a person). `trials.py` runs a behavior's trials on and off at the same spot; `arena.py` and `together.py` put several in one game start. `synthetic_human.py` orders our units the way a player would, outside the ledger on purpose. | yes |
-| `scenarios/simtest.py`, `sim_*.py` | `copilot simtest`: a simulated player follows a build beside the copilot, like a person (reaction time, limited APM, mistakes with `--profile sloppy`), and detectors mark problems. Settings: `config/simtest.yaml`. | yes |
-| `copilot/autotest.py` | `copilot autotest`: whole games where the copilot plays alone, each summary checked. | yes |
+| `scenarios/simtest.py`, `sim_*.py` | `copilot simtest`: a simulated player follows a build beside the spotter, like a person (reaction time, limited APM, mistakes with `--profile sloppy`), and detectors mark problems. Settings: `config/simtest.yaml`. | yes |
+| `copilot/autotest.py` | `copilot autotest`: whole games where the spotter plays alone, each summary checked. | yes |
 | `config/suites.yaml`, `scenarios/suite.py`, `changed.py`, `integrate.py` | `copilot suite lean` (before a merge) and the other suites; `--changed` picks the items a change can affect (`config/changed.yaml`); `copilot integrate` merges branches in a temporary worktree and runs the checks there. | yes |
 | `spikes/` | `copilot spike sN`: S1–S9, one-off checks of what the API can do (environment, co-control, human-action visibility, overlay, chat, input and voice, performance, teams, selection). Run S1 and S7 after an SC2 patch; S2, S3, S5 and S6 need a person. | yes |
 | `copilot/coach/build_check.py`, `scenarios/build_game.py` | `copilot builds --check`: a build file checked without a game, and with `--game` played once. | `--game` only |
