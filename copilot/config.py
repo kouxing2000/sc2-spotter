@@ -369,8 +369,9 @@ class GameConfig(_Strict):
             race = self.allies[0].race
             if race not in TEAMMATE_RACES:
                 raise ValueError(
-                    f"game.allies: the teammate plays {' or '.join(TEAMMATE_RACES)} (Steven "
-                    f"2026-12-13: 队友先用神族; 2026-12-15: 人族架坦克好防守), not {race}"
+                    f"game.allies: the teammate plays {' or '.join(TEAMMATE_RACES)} (its play is "
+                    "written for these: Protoss, and Terran to defend with sieged tanks), "
+                    f"not {race}"
                 )
         return self
 
@@ -2193,7 +2194,9 @@ class RunsConfig(_Strict):
     @classmethod
     def _test_run_days(cls, v: float) -> float:
         if 0 < v < 2:
-            raise ValueError("test_run_days: 0 (off) or at least 2 (other sessions' runs)")
+            raise ValueError(
+                "test_run_days: 0 (off) or at least 2 (tests elsewhere may still use their runs)"
+            )
         return v
 
 

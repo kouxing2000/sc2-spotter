@@ -275,11 +275,12 @@ def test_the_listener_hears_pynputs_keys(monkeypatch: pytest.MonkeyPatch) -> Non
     listener.shutdown()
 
 
-# ---------------------------------------------------------------- the kill switch (gate G2)
+# ---------------------------------------------------------------- the kill switch
 
 
 def test_kill_switch_ends_every_lease_in_the_same_frame() -> None:
-    """Gate G2, by chat (!off) and through the pipeline's Controls stage (queue_switch)."""
+    """No lease outlives the frame of the off, by chat (!off) and through the pipeline's
+    Controls stage (queue_switch)."""
     game = fight(started=True)
     game.chat = ["!off"]
     _, sent = game.tick()
@@ -322,7 +323,7 @@ def test_hotkey_master_toggles_off_and_on_and_is_measured_for_the_summary() -> N
     assert summary["kill_switch_offs"] == 1 and summary["kill_switch_leases_left"] == 0
     text = format_summary(summary)
     assert "kill switch: turned off 1 times, leases left in that frame: 0" in text
-    assert "G2 FAIL" not in text
+    assert "<-- FAIL" not in text
 
 
 def test_behavior_switch_by_chat_ends_only_that_behavior() -> None:

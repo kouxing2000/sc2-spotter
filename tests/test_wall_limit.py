@@ -47,7 +47,7 @@ def test_the_limit_holds_for_its_block_and_the_earlier_deadline_wins(clock: Cloc
             assert "scenario gas" in wall_limit.over_text()
         clock.now += 81
         assert wall_limit.over()
-        assert "180 s" in wall_limit.over_text() and "3 min" in wall_limit.over_text()
+        assert "180 s" in wall_limit.over_text() and "max_wall_s" in wall_limit.over_text()
     assert not wall_limit.over()  # restored after the block
     with wall_limit.wall_limit(0, "no limit"):
         clock.now += 10_000

@@ -66,7 +66,7 @@ def test_summary_rates_durations_and_budget() -> None:
     assert "1 never echoed" in text
 
 
-def test_a_scout_he_takes_back_is_not_flagged() -> None:
+def test_a_scout_the_player_takes_back_is_not_flagged() -> None:
     """scout_run is ended by the player's own command (a new command cancels it): a high
     take-back rate there is the way to use it, not a sign it gets in the player's way."""
     stats = RunStats()
@@ -115,5 +115,6 @@ def test_kill_switch_leases_left_is_flagged() -> None:
     stats.emit("kill_switch", loop=10, leases_left=0)
     stats.emit("kill_switch", loop=90, leases_left=2)
     text = format_summary(stats.summary())
-    assert "kill switch: turned off 2 times, leases left in that frame: 2  <-- G2 FAIL" in text
+    line = "kill switch: turned off 2 times, leases left in that frame: 2"
+    assert f"{line}  <-- FAIL: the switch must end every lease" in text
     assert "kill switch" not in format_summary(RunStats().summary())

@@ -421,7 +421,7 @@ class LarvaOverlords(AutoSupply):
         return {
             "line": f"overlords: {self.made} morphed by the spotter, {self.early} early "
             f"(larva scarce); before the pool one waited {self.waited_s:.0f} s for the larva "
-            "to need it (Z38)",
+            "to need it (larva.overlord_bound)",
             "made": self.made,
             "early": self.early,
             "waited_s": round(self.waited_s, 1),
@@ -551,8 +551,8 @@ class LarvaDrones(AutoWorker):
             "line": (
                 f"drones: {self.morphed} morphed by the spotter, {self.morphed_released} of them "
                 f"with your share of the larva (you had used none for "
-                f"{self.larva_cfg.share_release_s:.0f} s, Z36); waited {self.yielded_s:.0f} s "
-                "for the build's next step (Z39)"
+                f"{self.larva_cfg.share_release_s:.0f} s, larva.share_release_s); waited "
+                f"{self.yielded_s:.0f} s for the build's next step (build_yield_s)"
             ),
             "morphed": self.morphed,
             "morphed_released": self.morphed_released,

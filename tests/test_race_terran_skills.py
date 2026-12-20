@@ -462,7 +462,7 @@ def test_a_cast_and_the_lease_below_end_together() -> None:
             assert [e.lease.behavior for e in ended] == ["auto_stim", "kite"]
         elif how == "kill_switch":
             behaviors = {"auto_stim": Done(), "kite": Done()}
-            ended = m.tick(s, behaviors, FakeSwitches(master=False), ledger)  # G2: none survives
+            ended = m.tick(s, behaviors, FakeSwitches(master=False), ledger)  # none survives
             assert sorted(e.lease.behavior for e in ended) == ["auto_stim", "kite"]
         else:
             dodge = LeaseRequest(1, "effect_dodge", 100, 20, "prior", emergency=True)

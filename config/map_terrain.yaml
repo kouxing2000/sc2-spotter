@@ -1,10 +1,10 @@
-# Written by `copilot maps survey` (copilot/map_terrain.py; deviation 315): each
+# Written by `copilot maps survey` (copilot/map_terrain.py): each
 # installed map's ground for you alone against two or three computers. fits: choke (the
 # natural's widest way out at most rules.choke_max), rocks (rocks block a way, every
 # start), island. not: why not (open; a computer next door). Widths in cells, near: the
 # nearest other start by ground, worst over our starts. The window lists the 1v2 and
 # 1v3 maps that fit, in this order; the coach says once when you play one that does not.
-# across (deviation 359): every computer across the map (a 1v2; a 1v3 on six or eight
+# across: every computer across the map (a 1v2; a 1v3 on six or eight
 # start locations), each side's starts measured against the other side's only; `far`
 # when the nearest is at least rules.far_min. Such a lineup fits either way.
 rules: {choke_max: 9.5, rocks_shorter: 0.1, near_min: 60.0, far_min: 120.0}

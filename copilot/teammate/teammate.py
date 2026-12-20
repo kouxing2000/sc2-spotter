@@ -1164,12 +1164,12 @@ class Teammate:
         # not the player's bases either: nearer its own main than the player's start and the
         # enemies'
         enemies = [(p.x, p.y) for p in enemy_starts(bot)]
-        steven = (bot.start_location.x, bot.start_location.y)
+        player_start = (bot.start_location.x, bot.start_location.y)
         # a team game's enemy starts are the enemies' pinned ones: the empty starts by us (the
         # player takes them as bases) are not in the list (with them, a 2v3 simtest with seed
         # 12 never expanded)
         expansions = [e for e in expansions if self.base_fails[e] < BASE_FAILS]
-        free = free_bases(expansions, taken, self.main, [*enemies, steven])
+        free = free_bases(expansions, taken, self.main, [*enemies, player_start])
         if not free:
             # then one nearer the player's start than its own, if nobody holds it: on Flat64
             # the bases between two corners can all be nearer someone else (in a played game
@@ -1447,8 +1447,8 @@ class Teammate:
         others = [u for u in army if u.type_id not in TANKS] if self.defends else army
         if self.defends:
             self._push(bot, others + field)
-        steven_out, steven_army = self._steven_out(bot)
-        join = self._join(bot, steven_out, steven_army, enemies) if self.defends else False
+        player_out, player_army = self._player_out(bot)
+        join = self._join(bot, player_out, player_army, enemies) if self.defends else False
         movers = others + (field if join or self.pushing else [])
         idle: dict[int, bool] = {}
         for u in army:
@@ -1468,7 +1468,7 @@ class Teammate:
         alive = {u.tag for u in army}
         self.last_pos = {k: v for k, v in self.last_pos.items() if k in alive}
         homes = [_p(u) for u in mine if u.is_structure and u.type_id.name in TOWNHALLS]
-        steven_homes = [_p(h) for h in bot.townhalls]
+        player_homes = [_p(h) for h in bot.townhalls]
         known = [_p(s) for s in bot.enemy_structures if s.type_id.name in TOWNHALLS]
         targets = known + [(p.x, p.y) for p in enemy_starts(bot)]
         # every known enemy building and the map's other bases, as the simulated player's:
@@ -1477,7 +1477,7 @@ class Teammate:
         buildings = [
             _p(s) for s in bot.enemy_structures if not s.type_id.name.startswith("CREEPTUMOR")
         ]
-        taken = [*homes, *steven_homes]
+        taken = [*homes, *player_homes]
         hunt = [
             (float(b.x), float(b.y))
             for b in getattr(bot, "expansion_locations_list", [])
@@ -1490,8 +1490,8 @@ class Teammate:
             homes,
             rally,
             targets,
-            steven_homes,
-            steven_army,
+            player_homes,
+            player_army,
             buildings,
             hunt,
             hold=self.defends,
@@ -1548,7 +1548,7 @@ class Teammate:
         self.home_tank_tags = frozenset(u.tag for u in home)
         return sorted(home, key=lambda u: u.tag)
 
-    def _steven_out(self, bot: Any) -> tuple[list[Seen], Point | None]:
+    def _player_out(self, bot: Any) -> tuple[list[Seen], Point | None]:
         """The player's army out of their bases (beyond ALLY_OUT of their town halls), and its
         center once 3 or more units are out."""
         workers = {"SCV", "PROBE", "DRONE", "MULE"}
@@ -1597,26 +1597,26 @@ class Teammate:
             self._tank_order(t, u, here, command, "tank_out")
 
     def _join(
-        self, bot: Any, steven_out: list[Seen], steven_army: Point | None, enemies: list[Seen]
+        self, bot: Any, player_out: list[Seen], player_army: Point | None, enemies: list[Seen]
     ) -> bool:
         """(a defender) Whether it goes with the player's attack now: the player's army is out,
         at an enemy base or in a fight, and worth join_above of the enemies there; it stays
         with it down to join_until, and goes home when the player's army does."""
         was = self.joined
-        if steven_army is None:
+        if player_army is None:
             self.joined = False
         else:
             a = self.cfg.army
-            his = sum(s.value for s in steven_out if _gap(s.position, steven_army) <= JOIN_NEAR)
-            theirs = sum(e.value for e in enemies if _gap(e.position, steven_army) <= JOIN_NEAR)
-            at_base = any(_gap(_p(b), steven_army) <= JOIN_NEAR for b in bot.enemy_structures)
+            player = sum(s.value for s in player_out if _gap(s.position, player_army) <= JOIN_NEAR)
+            theirs = sum(e.value for e in enemies if _gap(e.position, player_army) <= JOIN_NEAR)
+            at_base = any(_gap(_p(b), player_army) <= JOIN_NEAR for b in bot.enemy_structures)
             if self.joined:
-                self.joined = his >= a.join_until * theirs
+                self.joined = player >= a.join_until * theirs
             else:
-                self.joined = (at_base or theirs > 0) and his >= a.join_above * max(theirs, 1.0)
+                self.joined = (at_base or theirs > 0) and player >= a.join_above * max(theirs, 1.0)
         if self.joined != was:
             self.stats["joins" if self.joined else "join_ends"] += 1
-            self._emit("teammate_join", joined=self.joined, at=steven_army)
+            self._emit("teammate_join", joined=self.joined, at=player_army)
         return self.joined
 
     def _bunker(self, mine: list[Any], army: list[Any]) -> None:

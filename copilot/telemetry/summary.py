@@ -16,7 +16,7 @@ from copilot.telemetry.bases import bases_summary, format_bases
 OVERRIDE_RATE_LIMIT = 0.30
 # taken back is how the player ends these, not a sign they get in the way (scout_run: a new
 # command cancels a scouting run): no flag over the limit
-ENDED_BY_HIM = frozenset({"scout_run"})
+ENDED_BY_YOU = frozenset({"scout_run"})
 ON_STEP_P95_BUDGET_MS = 20.0
 SUPPLY_WARN_LEAD_S = 5.0  # the supply warning at least this long before the block
 SUPPLY_WARN_WINDOW_S = 60.0  # a warning older than this does not count for a block
@@ -280,7 +280,7 @@ def format_summary(summary: dict[str, Any]) -> str:
         rate_text = "n/a" if rate is None else f"{rate:.0%}"
         flag = (
             "  <-- over 30%: it gets in the way, tune or turn off"
-            if (rate is not None and rate > OVERRIDE_RATE_LIMIT and behavior not in ENDED_BY_HIM)
+            if (rate is not None and rate > OVERRIDE_RATE_LIMIT and behavior not in ENDED_BY_YOU)
             else ""
         )
         mean = b["mean_duration_s"]
@@ -302,7 +302,8 @@ def format_summary(summary: dict[str, Any]) -> str:
         left = summary.get("kill_switch_leases_left", 0)
         lines.append(
             f"  kill switch: turned off {summary['kill_switch_offs']} times, "
-            f"leases left in that frame: {left}" + ("  <-- G2 FAIL" if left else "")
+            f"leases left in that frame: {left}"
+            + ("  <-- FAIL: the switch must end every lease" if left else "")
         )
     if "supply_blocks" in summary:
         # something waited for supply; an older summary has no capped

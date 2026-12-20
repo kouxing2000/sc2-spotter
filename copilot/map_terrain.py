@@ -1,5 +1,5 @@
 """What a map's ground looks like to you alone against two or three computers: a choke at the
-natural to hold, rocks in the way, an island (`STEVEN` below: the request in its own words).
+natural to hold, rocks in the way, an island (`REQUEST` below: the request, in Chinese).
 Pure: it reads the dumps `copilot maps survey` writes (copilot/map_survey.py), starts no SC2.
 
 Cells: the game's pathing grid, one cell a unit of map distance. A cell's clearance is its
@@ -47,8 +47,8 @@ import numpy as np
 from copilot.config import TEAM_SIDES
 
 Point = tuple[float, float]
-STEVEN = (  # the request, in Chinese
-    "我希望我们可以选一些特定的地图，不是所有地图都适合一打多的。我不是讲过吗？"
+REQUEST = (  # the request, in Chinese
+    "选一些特定的地图，不是所有地图都适合一打多的："
     "要有路口可守的，或者有障碍物可挡路的，或者就是岛图"
 )
 INF = math.inf
@@ -530,13 +530,13 @@ def save(rows: dict[str, dict[str, Any]], rules: Rules, path: Path = TABLE) -> N
     import yaml
 
     head = (
-        "# Written by `copilot maps survey` (copilot/map_terrain.py; deviation 315): each\n"
+        "# Written by `copilot maps survey` (copilot/map_terrain.py): each\n"
         "# installed map's ground for you alone against two or three computers. fits: choke (the\n"
         "# natural's widest way out at most rules.choke_max), rocks (rocks block a way, every\n"
         "# start), island. not: why not (open; a computer next door). Widths in cells, near: the\n"
         "# nearest other start by ground, worst over our starts. The window lists the 1v2 and\n"
         "# 1v3 maps that fit, in this order; the coach says once when you play one that does not.\n"
-        "# across (deviation 359): every computer across the map (a 1v2; a 1v3 on six or eight\n"
+        "# across: every computer across the map (a 1v2; a 1v3 on six or eight\n"
         "# start locations), each side's starts measured against the other side's only; `far`\n"
         "# when the nearest is at least rules.far_min. Such a lineup fits either way.\n"
     )

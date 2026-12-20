@@ -584,7 +584,7 @@ class LeaseManager:
         if self._refused_until.get(tag, -1) > loop:
             return Decision(False, 0, "the game refused its last order: backing off")
         if not req.selected_ok and self.leaves(req.behavior, tag, snap, "lease", req.reason):
-            return Decision(False, 0, "a worker he has selected")
+            return Decision(False, 0, "a worker the player has selected")
         if not (switches.master and switches.enabled(req.behavior)):
             return Decision(False, 1, "switched off")
         if self._human_cooldown_until.get(tag, -1) > loop and not req.asked:

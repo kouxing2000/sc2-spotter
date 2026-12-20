@@ -59,6 +59,7 @@ The first public release: a practice partner for StarCraft II games against the 
 - About 95 game scenarios (`copilot scenario`), most of them small scenes set up with debug commands, a simulated player (`copilot simtest`), named test suites (`copilot suite lean`, `--changed` for only what a change can affect), and a 4-minute wall-clock limit on every test.
 - Every command to the game goes through one place, `CommandLedger`, and a test checks the source for any other.
 - English code, configuration, comments and documentation, with the user guides also in Chinese. [docs/architecture.md](docs/architecture.md) maps the code and says where to add things; [docs/manual-testing.md](docs/manual-testing.md) lists the checks that need a person at the keyboard. The development log and the original specification (in Chinese) stay in git under the `dev-history` tag.
+- Error messages, summaries, help texts and scenario descriptions give their reasons in plain words, without citing the development log; the test time-limit messages name the configured limit (`limits.max_wall_s`).
 
 #### Safety and offline play
 

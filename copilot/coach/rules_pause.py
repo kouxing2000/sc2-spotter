@@ -161,7 +161,7 @@ def build_tech(coach: Coach, build: BuildOrder) -> frozenset[str]:
     return found
 
 
-def his_tech(coach: Coach, snap: Snapshot) -> frozenset[str]:
+def your_tech(coach: Coach, snap: Snapshot) -> frozenset[str]:
     """Your tech: your tech buildings, finished or not, by kind; the key research researched
     or being researched."""
     tech, tracker = tech_buildings(), coach.tracker
@@ -269,7 +269,7 @@ def check_pause(coach: Coach, snap: Snapshot) -> Line | None:
     stuck = stuck_for(coach, status, snap)
     if stuck < c.stuck_s:
         return None
-    mine = his_tech(coach, snap)
+    mine = your_tech(coach, snap)
     off = mine - build_tech(coach, tracker.order)
     if len(off) < c.min_tech:
         return None  # a slow start, or one more building: not another build

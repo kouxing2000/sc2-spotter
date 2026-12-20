@@ -375,7 +375,7 @@ def fit_minutes(cfg: Config, minutes: float | None, realtime: bool) -> float | N
         return minutes
     print(
         f"[autotest] realtime: {longest:g} min would take over {cap:g} s of wall time; "
-        f"playing {fits:g} min (limits.max_wall_s, Steven: no test longer than 3 min)",
+        f"playing {fits:g} min (limits.max_wall_s: no test longer than {cap:g} s)",
         flush=True,
     )
     return fits

@@ -1081,7 +1081,7 @@ def build_parser() -> argparse.ArgumentParser:
     survey.add_argument("maps", nargs="*", help="these maps (default: every one with 3+ starts)")
     survey.add_argument("--again", action="store_true", help="read the maps from SC2 again")
     survey.set_defaults(func=_cmd_maps_survey)
-    spike = sub.add_parser("spike", help="run one Phase 0 spike (no id: list them)")
+    spike = sub.add_parser("spike", help="run one bot API spike (no id: list them)")
     spike.add_argument(
         "id",
         nargs="?",

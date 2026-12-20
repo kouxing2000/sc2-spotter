@@ -139,7 +139,7 @@ def test_the_3v3_pauses_the_build_once_the_stargate_is_stuck_a_minute() -> None:
     assert coach.next_line == "Build paused  !build 3gateblink"
 
 
-def test_the_screen_line_names_his_tech_in_ascii() -> None:
+def test_the_screen_line_names_your_tech_in_ascii() -> None:
     coach, _ = paused_game()
     assert (
         coach.make_line == "Build paused (Robotics Facility, Twilight Council). !build 3gateblink"
@@ -175,7 +175,7 @@ def test_the_pick_in_the_game_and_the_runners_up() -> None:
     coach = coach_for("protoss", carrierturtle())
     started(coach)
     s = coach_snap(the_game(343.0), 343.0, supply=SUPPLY)
-    mine = rules_pause.his_tech(coach, s)
+    mine = rules_pause.your_tech(coach, s)
     assert mine == {"GATEWAY", "CYBERNETICSCORE", "FORGE", "ROBOTICSFACILITY", "TWILIGHTCOUNCIL"}
     off = mine - rules_pause.build_tech(coach, carrierturtle())
     choice = rules_pause.pick(coach, mine, off)
@@ -563,7 +563,7 @@ def test_a_builds_tech_counts_what_its_steps_need() -> None:
     }
 
 
-def test_research_being_researched_is_his_tech() -> None:
+def test_research_being_researched_is_your_tech() -> None:
     facts = GameFacts(research={"BLINKTECH": 1593})
     coach = coach_for("protoss", carrierturtle(), facts=facts)
     started(coach)
@@ -571,7 +571,7 @@ def test_research_being_researched_is_his_tech() -> None:
 
     twilight = unit(31, "TWILIGHTCOUNCIL", is_structure=True, orders=[order(1593)])
     s = coach_snap([*opening(), twilight], 360.0)
-    assert {"TWILIGHTCOUNCIL", "BLINKTECH"} <= rules_pause.his_tech(coach, s)
+    assert {"TWILIGHTCOUNCIL", "BLINKTECH"} <= rules_pause.your_tech(coach, s)
 
 
 def test_the_printed_summary_mentions_the_pause() -> None:

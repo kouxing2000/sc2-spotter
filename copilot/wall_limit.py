@@ -48,5 +48,5 @@ def over_text() -> str:
     """The error of a test that ran out of time."""
     return (
         f"over the {_limit_s:g} s wall-clock limit for one test ({_what}): left the game "
-        "(Steven's rule: no test longer than 3 min; limits.max_wall_s)"
+        "(limits.max_wall_s)"
     )

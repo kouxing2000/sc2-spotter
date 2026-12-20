@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from copilot.config import REPO_ROOT
 from copilot.telemetry.runlog import clock_text
-from copilot.telemetry.summary import ENDED_BY_HIM, OVERRIDE_RATE_LIMIT
+from copilot.telemetry.summary import ENDED_BY_YOU, OVERRIDE_RATE_LIMIT
 
 if TYPE_CHECKING:
     from copilot.config import Config
@@ -273,7 +273,7 @@ def format_runs(records: Sequence[Mapping[str, Any]], path: Path | None = None) 
             rate = b["rate"]
             text = f"{behavior} {b['overrides']} of {b['takeovers']}"
             if rate is not None:
-                over = rate > OVERRIDE_RATE_LIMIT and behavior not in ENDED_BY_HIM
+                over = rate > OVERRIDE_RATE_LIMIT and behavior not in ENDED_BY_YOU
                 text += f" ({rate:.0%})" + (" <-- over 30%" if over else "")
             parts.append(text)
         lines.append("taken back by you, per behavior: " + "; ".join(parts))
