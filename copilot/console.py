@@ -1,4 +1,4 @@
-"""QuickEdit off in the console window a copilot command runs in (2026-12-18; deviation 367).
+"""QuickEdit off in the console window a copilot command runs in.
 
 `copilot play` started from a .cmd in a console window of its own froze before SC2 started: a
 click in the window had put the console into QuickEdit's Select mode (its title became "Select

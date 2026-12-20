@@ -1,5 +1,5 @@
-"""How StarCraft II opens for a game a person plays (Steven, 2026-12-04: "我们现在启动游戏的时候，
-每次都是窗口模式。能不能记住我以前的模式，或者是在启动菜单里让用户重新选一下？").
+"""How StarCraft II opens for a game a person plays: the player's own display mode, or one
+chosen in the start window, instead of always windowed.
 
 burnysc2 starts SC2 with `-displayMode 0` (windowed) unless the first player is `fullscreen`
 (then 1). The copilot never set it, so every game opened windowed, whatever the player's own
@@ -18,26 +18,26 @@ setting. Now:
 
 Only a person's game opens that way: the runner's `interactive` games (play, the sandbox, the
 banelings drill). Unattended games (autotest, scenario, simtest, suite, spike) stay windowed
-whatever the config says: they run while Steven uses the computer. A sandbox with --waves (a
+whatever the config says: they run while someone uses the computer. A sandbox with --waves (a
 trial run) is windowed too unless --display is given (copilot/main.py).
 
-SC2's numbers, 待核实 (no Blizzard document lists them): 0 is windowed (burnysc2, the API
-guides, forum posts all agree). For 1 and 2 forum posts say 1 = "Windowed (Fullscreen)"
+SC2's numbers, not verified (no Blizzard document lists them): 0 is windowed (burnysc2, the
+API guides, forum posts all agree). For 1 and 2 forum posts say 1 = "Windowed (Fullscreen)"
 (borderless) and 2 = Fullscreen; burnysc2 calls 1 "fullscreen" (its bool, which cannot tell
-the two apart). Steven's Variables.txt says displaymode=1. The `sc2` mode passes SC2's own
-number through, so it opens as he last played whatever the numbers mean; the other three use
-NUMBERS. docs/manual-test.md asks him to check each one.
+the two apart). The `sc2` mode passes SC2's own number through, so it opens as the player last
+played whatever the numbers mean; the other three use NUMBERS. docs/manual-testing.md
+(section 8) checks each one.
 
-Which screen (2026-12-06; the monitors and the values: copilot/screens.py): game.screen,
+Which screen (the monitors and the values: copilot/screens.py): game.screen,
 resolved here for the display mode the game got (resolve_screen; `copilot play --screen VALUE`,
 the start window's SCREEN dropdown). sc2 (the default) sends nothing: SC2 opens where it keeps
 its window (Variables.txt's windowx, windowy, read only; sc2_monitor says which monitor that
 is). A monitor sends -windowx -windowy -windowwidth -windowheight (copilot/compat.py), and once
 SC2's window shows it is moved onto that monitor (copilot/sc2_window.py; SC2 ignores the
-arguments in borderless, deviation 215). A monitor that is gone: sc2, and the console line says
-so. Unattended games: sc2, whatever the config says
-(screen_for_game), as the display; a sandbox with --waves too unless --screen is given.
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+arguments in borderless). A monitor that is gone: sc2, and the console line says so.
+Unattended games: sc2, whatever the config says (screen_for_game), as the display; a sandbox
+with --waves too unless --screen is given.
+"""
 
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ if TYPE_CHECKING:
     from copilot.config import Config
 
 SC2, WINDOWED, FULLSCREEN, BORDERLESS = DISPLAY_MODES
-# SC2's -displayMode argument and Variables.txt's displaymode for each mode (待核实, above)
+# SC2's -displayMode argument and Variables.txt's displaymode for each mode (not verified, above)
 NUMBERS = {WINDOWED: 0, BORDERLESS: 1, FULLSCREEN: 2}
 NAMES = {number: mode for mode, number in NUMBERS.items()}
 VARIABLES = Path("StarCraft II") / "Variables.txt"  # under the user's Documents
@@ -173,7 +173,7 @@ def for_game(cfg: Config, interactive: bool, path: Path | None = None) -> Displa
     return resolve(cfg.game.display_mode, path)
 
 
-# ---------------------------------------------------------------- the screen (2026-12-06)
+# ---------------------------------------------------------------- the screen
 
 # SC2's own saved window in Variables.txt (read only, as displaymode)
 WINDOW_KEYS = ("windowx", "windowy", "windowwidth", "windowheight")
@@ -263,7 +263,7 @@ def screen_for_game(
     path: Path | None = None,
 ) -> Screen:
     """A person's game (`interactive`): game.screen, resolved for the display `mode`. Any other
-    game: SC2's own position, nothing sent, whatever the config says (as before 2026-12-06)."""
+    game: SC2's own position, nothing sent, whatever the config says."""
     if not interactive:
         return Screen(screens.SC2, None, {}, "an unattended game")
     return resolve_screen(cfg.game.screen, mode, found, path)

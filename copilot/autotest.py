@@ -1,5 +1,4 @@
-"""`copilot autotest`: unattended full games, each one's summary checked against thresholds
-(2026-11-22: Steven away for the night, "you have to figure out the testing strategy yourself").
+"""`copilot autotest`: unattended full games, each one's summary checked against thresholds.
 
   copilot autotest --race terran --vs zerg --difficulty Medium [--build KEY] --games N [--fast]
   copilot autotest --vs zerg,terran,protoss ...     the opponents back to back, under one
@@ -204,8 +203,8 @@ def values_of(summary: dict[str, Any], probe: Probe) -> dict[str, Any]:
 
 
 # No real game ends this early: SC2 ends one at once when a side has no building from the start,
-# i.e. the map has no player slot or start location for someone (OldSunTempleLE_2v2, 2026-11-27:
-# a 1v1 map with 4 spawns made into a 2v2; "Victory at 0.0 s" and only "too few leases").
+# i.e. the map has no player slot or start location for someone (seen with OldSunTempleLE_2v2,
+# a 1v1 map with 4 spawns made into a 2v2: "Victory at 0.0 s" and only "too few leases").
 EARLY_END_S = 30.0
 
 
@@ -222,7 +221,7 @@ def check(
     values: dict[str, Any], limits: AutotestConfig, realtime: bool, team: bool = False
 ) -> list[str]:
     """The thresholds this game missed (empty: it passed). `team` (2v2): nobody plays the
-    army, so two Computers take the undefended base (2026-11-25, 4:35 against two Medium):
+    army, so two Computers take the undefended base (measured: 4:35 against two Medium):
     the economy (idle workers, supply blocked, the worker curve) is not judged, only what the
     copilot does regardless (errors, on_step time, the ledger, its leases)."""
     out: list[str] = []
@@ -291,7 +290,7 @@ def run_autotest(
     from copilot import runner
     from copilot.runner import write_json
 
-    minutes = fit_minutes(cfg, minutes, realtime)  # Steven: no test longer than 3 min
+    minutes = fit_minutes(cfg, minutes, realtime)  # within limits.max_wall_s
     limits = race_limits(cfg, minutes)  # the race's autotest thresholds
     # random: each game's race (and thresholds) is known at its on_start; the time limit fits
     # the longest of the races' games
@@ -361,7 +360,7 @@ def run_autotest(
 
 def fit_minutes(cfg: Config, minutes: float | None, realtime: bool) -> float | None:
     """Realtime, a game takes its minutes plus limits.startup_s of wall time: more than
-    limits.max_wall_s (Steven: no test longer than 3 min) cuts the minutes to fit, said once
+    limits.max_wall_s (the wall-time limit of one test) cuts the minutes to fit, said once
     (2.3 min with the defaults; the worker checkpoints after it are skipped, not failed).
     Without realtime a 5-minute game takes about 36 s: nothing to cut."""
     cap, startup = cfg.limits.max_wall_s, cfg.limits.startup_s

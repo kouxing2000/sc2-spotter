@@ -1,7 +1,6 @@
-"""No SC2 from a test run, in any process it starts (2026-11-25: a GUI test's window.start()
-spawned a real `copilot play --mode 2v2`, a realtime game nobody played, holding both game
-slots; tests/conftest.py's in-process guard cannot reach a child process. Steven: "这种没有意义
-的测试就早点清掉啊" / "我们 Harness 里面有没有关于这些的啊？").
+"""No SC2 from a test run, in any process it starts (once a GUI test's window.start() spawned
+a real `copilot play --mode 2v2`, a realtime game nobody played, holding both game slots;
+tests/conftest.py's in-process guard cannot reach a child process).
 
 tests/conftest.py sets SC2_COPILOT_NO_SC2=1 for the whole pytest session; child processes
 inherit it. Every place that starts SC2 calls `refuse_if_set` before it would: `main.py`'s game
@@ -12,7 +11,7 @@ prints why and exits with EXIT_NO_SC2, before any run folder, game slot or SC2 p
 Inside the pytest process itself conftest's fixtures already guard (a private lock file, and
 burnysc2's run_game failing the test), and many tests drive `main()` with a faked runner; so
 conftest sets `in_process_guard` there, and only processes a test starts act on the variable.
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+"""
 
 from __future__ import annotations
 

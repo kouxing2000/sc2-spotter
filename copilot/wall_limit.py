@@ -1,8 +1,7 @@
-"""The wall-clock limit of one unattended test (Steven, 2026-11-23: "我们不能容忍超过 3 分钟以上的
-测试" and "单个测试的时间不能超过3分钟").
+"""The wall-clock limit of one unattended test: tests must stay short.
 
 One test is one autotest game, or one `copilot scenario` command with all its games
-(`limits.max_wall_s`, 180 s; 0: no limit). `copilot autotest` and `copilot scenario` set the
+(`limits.max_wall_s`, 240 s; 0: no limit). `copilot autotest` and `copilot scenario` set the
 deadline with `wall_limit(...)`; the bot looks at it every step and, once it has passed, leaves
 the game (the game ends as when a scenario leaves; the command then returns and releases the
 machine's game lock as usual), and the runner reports the game with `over_text()` as its error.

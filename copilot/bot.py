@@ -1,4 +1,4 @@
-"""CopilotBot(BotAI): builds the Snapshot, runs the pipeline, draws the overlay (section 3).
+"""CopilotBot(BotAI): builds the Snapshot, runs the pipeline, draws the overlay.
 
 Nothing here decides anything; copilot/pipeline.py does. A scenario (scenarios/) can hook in to
 lay out a test fight: its on_step runs before the pipeline and is not counted in on_step time.
@@ -46,15 +46,15 @@ CONNECTION_CLOSED = (ConnectionAlreadyClosedError, ConnectionError)
 
 
 class RestartGame(BaseException):
-    """!restart (deviation 347): raised from on_step, it ends burnysc2's loop for this game
-    (_play_game_ai) and copilot/runner.py starts the game again. A BaseException: burnysc2's
-    `except Exception` around on_step (run_bot_iteration) would log it with a traceback."""
+    """!restart: raised from on_step, it ends burnysc2's loop for this game (_play_game_ai) and
+    copilot/runner.py starts the game again. A BaseException: burnysc2's `except Exception`
+    around on_step (run_bot_iteration) would log it with a traceback."""
 
 
 class ConnectionLost(BaseException):
     """The connection to SC2 closed during a step (its menu Restart, or SC2 gone): past
     burnysc2's `except Exception` as RestartGame, so its traceback is not logged; the runner
-    looks whether SC2 still runs and says which (deviation 347). The error is its __cause__."""
+    looks whether SC2 still runs and says which. The error is its __cause__."""
 
 
 if TYPE_CHECKING:
@@ -70,7 +70,7 @@ class ScenarioHooks(Protocol):
     `reinforce = True`: the Computer's reinforcements work (copilot/reinforce.py), as in a
     game a person plays (scenario reinforce); `new_game_restarts`: the numbers of the restarts
     (1 the first) that skip RequestRestartGame and take the runner's fallback, a new game on the
-    same SC2 (scenario restart; deviation 347)."""
+    same SC2 (scenario restart)."""
 
     async def on_start(self, bot: CopilotBot) -> None: ...
 
@@ -78,10 +78,10 @@ class ScenarioHooks(Protocol):
 
 
 class CopilotBot(BotAI):
-    # burnysc2 7.3 copies this onto the client once, before join_game (deviation 2; it reads
-    # the instance, which __init__ sets): off, the bot's raw commands leave the human's
-    # selection alone. On only for auto_group's buildings (spike S9; the sink then wraps every
-    # step's commands to give the selection back: ledger SelectionWrap).
+    # burnysc2 7.3 copies this onto the client once, before join_game (it reads the instance,
+    # which __init__ sets): off, the bot's raw commands leave the human's selection alone. On
+    # only for auto_group's buildings (the sink then wraps every step's commands to give the
+    # selection back: ledger SelectionWrap).
     raw_affects_selection = False
 
     def __init__(
@@ -94,16 +94,16 @@ class CopilotBot(BotAI):
     ) -> None:
         """`interactive`: a human plays (play, the drill): voice and hotkeys are on.
         `restartable`: `!restart` works (the runner can play the game again on this SC2:
-        copilot play, the start window's games, scenario restart; deviation 347)."""
+        copilot play, the start window's games, scenario restart)."""
         super().__init__()
-        compat.install()  # ids newer than burnysc2's enums do not stop the game (deviation 77)
+        compat.install()  # ids newer than burnysc2's enums do not stop the game
         self.interactive = interactive
         self.restartable = restartable
         # perf_counter: when !restart ended this game (RestartGame), and this bot's first step
         # (the runner times a restart from the one to the other's)
         self.restart_asked_at: float | None = None
         self.first_step_at: float | None = None
-        # a team game's start locations, pinned at launch (the runner sets them; deviation 359)
+        # a team game's start locations, pinned at launch (the runner sets them)
         self.start_pins: Pins | None = None
         # the enemies the Computer's reinforcements go to (on_start: enemy_players)
         self._reinforce_enemies: dict[int, tuple[Point | None, str]] = {}
@@ -178,7 +178,7 @@ class CopilotBot(BotAI):
     async def on_start(self) -> None:
         if self.requested_race == RANDOM:
             self.take_assigned_race()
-        if self.start_pins is not None:  # a team game: only the enemies' starts (deviation 359)
+        if self.start_pins is not None:  # a team game: only the enemies' starts
             from copilot.teams import keep_enemy_starts
 
             keep_enemy_starts(self, self.start_pins.enemies())
@@ -195,7 +195,7 @@ class CopilotBot(BotAI):
             realtime=self.realtime,
         )
         coach = self.copilot.coach
-        # every machine too: auto_repair waits for gas to repair one that cost gas (test audit)
+        # every machine too: auto_repair waits for gas to repair one that cost gas
         machines = {
             UnitTypeId(i).name
             for i, data in self.game_data.units.items()
@@ -204,7 +204,7 @@ class CopilotBot(BotAI):
         facts = read_game_facts(self, coach.wanted_units() | machines, coach.wanted_upgrades())
         facts = replace(facts, values=unit_values(self))  # auto_join weighs fights with them
         self.copilot.set_facts(facts)  # the pipeline holds it: the behaviors and the coach
-        try:  # the build plan's targets on this map (deviation 178)
+        try:  # the build plan's targets on this map
             coach.set_map(read_map_points(self))
         except Exception as error:  # an odd map: the plan is said, nothing marked
             print(f"[copilot] plan targets: {error}", flush=True)
@@ -230,26 +230,26 @@ class CopilotBot(BotAI):
                     print(f"[copilot] {problem}", flush=True)
                     self.telemetry.emit("hotkeys_problem", problem=problem)
                 self.telemetry.emit("hotkeys", bindings=self.hotkeys.bindings)
-        # reinforcements for the Computer: a person's game only, or a scenario that tests them
-        # (deviation 264); never autotest, simtest or the suite
+        # reinforcements for the Computer: a person's game only, or a scenario that tests them;
+        # never autotest, simtest or the suite
         self.copilot.reinforce.allowed = self.interactive or bool(
             getattr(self.scenario, "reinforce", False)
         )
-        # who gets them: every enemy (a team game's too, deviation 368), never an ally
+        # who gets them: every enemy (a team game's too), never an ally
         self._reinforce_enemies = self.enemy_players()
         self.copilot.reinforce.set_enemies(self._reinforce_enemies)
-        self.copilot.controls.restart_allowed = self.restartable  # !restart (deviation 347)
+        self.copilot.controls.restart_allowed = self.restartable  # !restart
         if self.scenario is not None:
             await self.scenario.on_start(self)
         # Everything loaded so far (game data, config, builds) lives for the whole game: out of
         # the garbage collector's full passes, which otherwise walk it all again every few
-        # seconds inside a step (deviation 85: the 30-50 ms single steps in Steven's game).
+        # seconds inside a step (measured: single steps of 30-50 ms in a person's game).
         gc.collect()
         gc.freeze()
 
     async def on_step(self, iteration: int) -> None:
         """!restart typed last step: RestartGame, before anything of this step. The connection
-        to SC2 closed during the step: ConnectionLost (deviation 347)."""
+        to SC2 closed during the step: ConnectionLost."""
         if self.copilot.controls.restart_wanted:
             self.restart_asked_at = time.perf_counter()
             raise RestartGame
@@ -263,7 +263,7 @@ class CopilotBot(BotAI):
         if self.first_step_at is None:
             self.first_step_at = time.perf_counter()
         RUN_LOG.game_time = self.time  # copilot.log's lines carry the game time
-        if not self.interactive and wall_limit.over():  # Steven: no test longer than 3 min
+        if not self.interactive and wall_limit.over():  # limits.max_wall_s
             if not self.wall_capped:
                 self.wall_capped = True
                 text = wall_limit.over_text()
@@ -278,9 +278,9 @@ class CopilotBot(BotAI):
             self.copilot.add_part_ms("scenario", hooked)
             if not self.client.in_game:
                 # the scenario left the game in its hook (its end): the copilot's half of the
-                # step would send to a game already left (scenario zerg_macro, 2026-11-25:
-                # auto_creep's tumor query, "A game has not been started yet"), as the wall
-                # limit's leave above
+                # step would send to a game already left (scenario zerg_macro: auto_creep's
+                # tumor query, "A game has not been started yet"), as the wall limit's leave
+                # above
                 self._left_game()
                 return
         started = time.perf_counter()
@@ -295,7 +295,7 @@ class CopilotBot(BotAI):
             self.copilot.part_ms[f"snapshot:{lap}"] = ms
         for kind, ids in compat.drain_unknown().items():  # each id once, id only
             extra: dict[str, Any] = {}
-            if kind == "unit":  # the game's own name, when its data has the type (deviation 107)
+            if kind == "unit":  # the game's own name, when its data has the type
                 data = self.game_data.units
                 extra["names"] = {str(i): data[i].name for i in ids if i in data}
             self.telemetry.emit("unknown_ids", loop=snap.loop, kind=kind, ids=ids, **extra)
@@ -347,8 +347,8 @@ class CopilotBot(BotAI):
     def _left_game(self) -> None:
         """After leaving the game in on_step: burnysc2's _after_step still runs, and when the
         overlay drew last step and not this one it sends a request to clear the drawing,
-        which a game already left refuses, uncaught (zerg_cocontrol 2026-11-25: "Not in a
-        game"). Nothing drawn is left to clear; queued debug draws and actions are dropped.
+        which a game already left refuses, uncaught (scenario zerg_cocontrol: "Not in a game").
+        Nothing drawn is left to clear; queued debug draws and actions are dropped.
         """
         compat.clear_debug_draws(self.client)
         self.actions.clear()
@@ -358,10 +358,10 @@ class CopilotBot(BotAI):
     ) -> Any:
         """burnysc2's own (after on_step), keeping SC2's answer to each action, which it drops.
         A command SC2 refuses on arrival never echoes and is not in the next observation's
-        action_errors either; the ledger takes these as refused (deviation 84). Same filtering,
-        combining and request as burnysc2. (Not every refusal shows here: zerg_build's larva
-        morphs whose minerals the human spent in the same step were answered Success, then
-        dropped silently; they stay "missing", named by behavior.)"""
+        action_errors either; the ledger takes these as refused. Same filtering, combining and
+        request as burnysc2. (Not every refusal shows here: zerg_build's larva morphs whose
+        minerals the human spent in the same step were answered Success, then dropped silently;
+        they stay "missing", named by behavior.)"""
         from sc2.action import combine_actions
         from sc2.data import ActionResult
 
@@ -428,17 +428,17 @@ class CopilotBot(BotAI):
 
     async def _send_chat(self) -> None:
         """The copilot's lines to the game chat: the build steps (coach.chat_next), the lines
-        the voice says that voice.chat sends (by default the build's steps and the plan's calls,
-        deviation 344), !status and !help (the on-screen line can only be ASCII, S4). Team
+        the voice says that voice.chat sends (by default the build's steps and the plan's
+        calls), !status and !help (the on-screen line can only be ASCII, spike S4). Team
         channel: only our side sees it."""
         for line in self.copilot.drain_chat():
             await self.chat_send(line, team_only=True)
 
     def enemy_players(self) -> dict[int, tuple[Point | None, str]]:
-        """Each enemy's player id -> (its start, None when not known; its race, random while
-        not known): a team game's from its pins (players past ours, deviation 359), a 1v1's the
-        other player with the one enemy start; never us or an ally. Races: SC2's game info (a
-        random Computer's comes from its units: _find_enemy_races)."""
+        """Each enemy's player id -> (its start, None when not known; its race, random while not
+        known): a team game's from its pins (players past ours), a 1v1's the other player with
+        the one enemy start; never us or an ally. Races: SC2's game info (a random Computer's
+        comes from its units: _find_enemy_races)."""
         from sc2.data import Race
 
         def race(player: int) -> str:
@@ -483,10 +483,10 @@ class CopilotBot(BotAI):
                     return
 
     async def _send_reinforcements(self) -> None:
-        """The Computer's reinforcements the pipeline queued (copilot/reinforce.py, deviation
-        264; team games, deviation 368): debug_create_unit for each spawn's enemy, at the spot
-        it chose; never for us or an ally (only the ids enemy_players gave). Not the
-        CommandLedger's: it orders nobody (the Computer's AI takes them, spike S11b)."""
+        """The Computer's reinforcements the pipeline queued (copilot/reinforce.py; team games
+        too): debug_create_unit for each spawn's enemy, at the spot it chose; never for us or an
+        ally (only the ids enemy_players gave). Not the CommandLedger's: it orders nobody (the
+        Computer's AI takes them over)."""
         spawns = self.copilot.reinforce.drain()
         if not spawns:
             return
@@ -504,11 +504,11 @@ class CopilotBot(BotAI):
                 await self.client.debug_create_unit(orders)  # type: ignore[arg-type]
 
     async def _answer_queries(self) -> None:
-        """Race hook (docs/progress.md, "Per-race files"): a behavior, or the coach, with an
-        async `bot_query(bot)` method gets the bot once per step, after the pipeline and outside
-        its timing, for awaited read-only requests it needs (e.g. `get_available_abilities`: a
-        warpgate's cooldown). It must return at once when it has nothing to ask, and never
-        command (rule 4; tests/test_rules_static.py greps copilot/races/ too)."""
+        """Race hook: a behavior, or the coach, with an async `bot_query(bot)` method gets the
+        bot once per step, after the pipeline and outside its timing, for awaited read-only
+        requests it needs (e.g. `get_available_abilities`: a warpgate's cooldown). It must
+        return at once when it has nothing to ask, and never command (only the CommandLedger
+        does; tests/test_rules_static.py greps copilot/races/ too)."""
         for target in (*self.copilot.behaviors.values(), self.copilot.coach):
             query = getattr(target, "bot_query", None)
             if query is not None:
@@ -517,7 +517,7 @@ class CopilotBot(BotAI):
     def close(self, keep_voice: bool = False) -> None:
         """Stop the hotkey threads and any voice line; safe to call more than once.
         `keep_voice`: the line playing is let finish (its own process): "重新开始" as the
-        game restarts, the menu Restart's line as SC2 closes (deviation 347)."""
+        game restarts, the menu Restart's line as SC2 closes."""
         if self.hotkeys is not None:
             self.hotkeys.shutdown()
             self.hotkeys = None
@@ -525,19 +525,19 @@ class CopilotBot(BotAI):
             self.copilot.speaker.close()
 
     def connection_lost(self, text: str) -> None:
-        """The connection closed while SC2 still runs (its menu Restart, deviation 347): the
-        voice says why (menu_restart), an event says what the runner printed (`text`)."""
+        """The connection closed while SC2 still runs (its menu Restart): the voice says why
+        (menu_restart), an event says what the runner printed (`text`)."""
         self.copilot.speaker.say(self.copilot.messages.reminder("menu_restart"), urgent=True)
         loop = self.state.game_loop if self.steps else None
         self.telemetry.emit("connection_lost", loop=loop, sc2_running=True, text=text)
 
     def end_linger_s(self) -> float:
         """How long SC2 stays open after the game's result, its replay saved, before the runner
-        leaves the game and quits SC2 (game.end_linger_s; Steven 2026-12-13, deviation 255; 60 s
-        since deviation 364, copilot/runner.py Session._end): the game's own end screen and its
-        score screen stay up. A person's game only (play, the sandbox, the drill), and only
-        when SC2 gave the result: not a game left on an error (burnysc2 then calls on_end with
-        Defeat, the game still on), the wall limit or !restart."""
+        leaves the game and quits SC2 (game.end_linger_s; copilot/runner.py Session._end): the
+        game's own end screen and its score screen stay up for the player to look at. A person's
+        game only (play, the sandbox, the drill), and only when SC2 gave the result: not a game
+        left on an error (burnysc2 then calls on_end with Defeat, the game still on), the wall
+        limit or !restart."""
         if not self.interactive or self.wall_capped or self.restart_asked_at is not None:
             return 0.0
         if not compat.game_results(getattr(self, "client", None)):
@@ -547,8 +547,7 @@ class CopilotBot(BotAI):
     async def on_end(self, game_result: Result) -> None:
         """burnysc2 calls it at the game's result; the runner at !restart (RestartGame, which
         burnysc2 does not end a game for): "重新开始" then plays on (close keep_voice). It
-        returns at once: the runner saves the replay next, then waits `linger_s` (deviation
-        364; until deviation 364 the wait was here, before the replay)."""
+        returns at once: the runner saves the replay next, then waits `linger_s`."""
         self.result = game_result
         gc.unfreeze()  # the next game in this process (scenario --compare) frees this one's
         restarted = self.restart_asked_at is not None

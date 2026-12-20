@@ -1,39 +1,38 @@
-"""burnysc2 7.3.0 against SC2 5.0.17: ids newer than burnysc2's enums (2026-11-23, deviation 77),
-and every place the copilot reaches into burnysc2's private parts (code audit, 2026-11-26).
+"""burnysc2 7.3.0 against SC2 5.0.17: ids newer than burnysc2's enums, and every place the
+copilot reaches into burnysc2's private parts.
 
 The private parts, so a burnysc2 update has one file to check (the tests' fake clients have the
 same attributes):
 
   feature_layer_interface  wraps sc2.client's InterfaceOptions while the game starts
-                           (auto_group needs the feature layer; deviation 66)
+                           (auto_group needs the feature layer)
   display_mode             wraps SC2Process.__init__ while the game starts and sets its
                            `_arguments["-displayMode"]` (copilot/display.py: 2 is not a bool),
                            and a chosen monitor's -windowx -windowy -windowwidth -windowheight
                            (copilot/screens.py: burnysc2 sends them only when windowed)
   on_launch                wraps SC2Process._launch while the game starts and hands the
                            process it started (a Popen: its PID) to copilot/sc2_window.py, which
-                           moves SC2's window onto the chosen monitor (deviation 215)
+                           moves SC2's window onto the chosen monitor
   clear_debug_draws       Client._debug_* : the queued draws and the last-frame flag
   game_results             Client._game_result : SC2's result for every player
   raw_request              Client._execute : a RequestAction with UI actions (control groups)
   observation_in_range     wraps Client.observation (install): a game loop past a uint32 is
-                           not asked for (an ended game's 2**32 - 1, below; deviation 216)
+                           not asked for (an ended game's 2**32 - 1, below)
   create_game, play_game   sc2.main's _setup_host_game and _play_game_ai: the runner hosts SC2
-                           itself in place of run_game, several games on one SC2 (!restart,
-                           deviation 347; spike R1)
+                           itself in place of run_game, several games on one SC2 (!restart)
   restart_game             Client._execute(restart_game) and, when SC2 restarted it, the
                            Client's state of the last game reset (_game_result, _debug_*)
   sc2_still_running        SC2Process._process (a Popen) after the connection closed: SC2's
                            menu Restart, or SC2 gone
   ask_sc2, check_game      Client._execute (an empty query, the observation, the game info) and
-                           Client.ping in the end's wait (deviations 370, 371)
+                           Client.ping in the end's wait
   close_sc2, forget_exited SC2Process._process: SC2 terminated, or closed by the player, in the
                            end's wait; burnysc2's kill switch then leaves it alone
 
 The unit protos (`unit._proto`) are read in several modules; they are not wrapped here.
 
-The ids. The Protoss session's scenario died at 48 s when a gateway auto-morphed into a warpgate:
-the gateway's order had ability 4115, which burnysc2 does not know, and `Unit.orders` looks every
+The ids. A Protoss scenario died at 48 s when a gateway auto-morphed into a warpgate: the
+gateway's order had ability 4115, which burnysc2 does not know, and `Unit.orders` looks every
 order up in `game_data.abilities[...]` (KeyError). The snapshot now reads orders from the raw
 protos (copilot/snapshot.py). What burnysc2 itself parses every step, before our code runs, is
 made safe here:
@@ -46,7 +45,7 @@ made safe here:
               before our code runs; ours and the rig's code read it too. SC2 5.0.17 has types
               burnysc2 7.3.0 lacks: spike S8 died on a Battle.net map with "2009 is not a valid
               UnitTypeId" (XELNAGATOWERRANGEINDICATORDUMMY; INFESTORWEAPON 2008 and others in
-              Phase 1's id diff). Deviation 107.
+              the id diff, copilot/ids.py).
   Unit._type_data  `game_data.units[unit_type]`; burnysc2 keeps only the game's "available"
               types there, so a dummy type may be missing too (KeyError in is_structure, also
               in burnysc2's `_prepare_units`)
@@ -59,7 +58,7 @@ structure, cannot attack, does not move). The snapshot leaves such units out (`u
 no behavior counts, leases or targets them. The ids seen are reported once each
 (`drain_unknown`, telemetry `unknown_ids`), id only.
 
-The end of a realtime game (Steven's game 20261208-204719, deviation 216). burnysc2 7.3's
+The end of a realtime game. burnysc2 7.3's
 realtime loop (sc2/main.py _play_game_ai) asks for the observation at the next step; when the
 answer's game_loop is past it, it asks again for that game_loop + 1. Once the game has ended,
 SC2 answered with game_loop 4294967295 (2**32 - 1), so the loop asked for 2**32, which the
@@ -201,9 +200,9 @@ def drain_unknown() -> dict[str, list[int]]:
 @contextmanager
 def feature_layer_interface(enabled: bool) -> Iterator[None]:
     """auto_group needs the feature-layer interface: with raw only, SC2 answers every UI
-    action (select_army, control groups) with Error and sends no ui_data (spike 2026-11-22).
+    action (select_army, control groups) with Error and sends no ui_data (measured).
     burnysc2 7.3 builds the InterfaceOptions inside Client.join_game with no option for it,
-    so the constructor it calls is wrapped while the game starts (deviation 66)."""
+    so the constructor it calls is wrapped while the game starts."""
     if not enabled:
         yield
         return
@@ -326,8 +325,8 @@ async def raw_request(client: Any, **request: Any) -> Any:
 
 # ---------------------------------------------------------------- hosting (copilot/runner.py)
 # burnysc2's run_game hosts one game and closes SC2 (sc2/main.py _host_game). The runner hosts
-# SC2 itself, as _host_game does, so that `!restart` can play the next game on the same SC2
-# (deviation 347; spike R1, docs/restart-spikes/README.md): these are _host_game's own steps.
+# SC2 itself, as _host_game does, so that `!restart` can play the next game on the same SC2:
+# these are _host_game's own steps.
 
 
 async def create_game(
@@ -345,7 +344,7 @@ async def play_game(
 ) -> Any:
     """One game's loop for `bot` on a joined client (burnysc2's _play_game_ai): on_start, every
     step, on_end at the game's result. A restarted game runs a new bot through it again on
-    the same client (R1: as in a first game)."""
+    the same client (tested: as in a first game)."""
     from sc2.main import _play_game_ai
 
     return await _play_game_ai(client, player_id, bot, realtime, game_time_limit)
@@ -353,7 +352,7 @@ async def play_game(
 
 async def restart_game(client: Any) -> dict[str, Any]:
     """RequestRestartGame (sc2api.proto: "Single player only. Reinitializes the game with the
-    same player setup"; one API client and Computers count as single player, R1). Empty when
+    same player setup"; one API client and Computers count as single player: tested). Empty when
     SC2 restarted it, and the Client's state of the last game is reset (reset_after_restart);
     else what SC2 said: `error` (a ResponseRestartGame.Error name), `details`,
     `need_hard_reset`. ProtocolError (burnysc2) when the response has an error of its own."""
@@ -374,9 +373,9 @@ async def restart_game(client: Any) -> dict[str, Any]:
 
 
 def reset_after_restart(client: Any) -> None:
-    """What burnysc2's Client keeps from the last game (R1's reset_client): its result (set,
-    the next game would end at its first observation) and the debug drawings' state (a drawing
-    the same as the last one sent is not sent again)."""
+    """What burnysc2's Client keeps from the last game: its result (set, the next game would end
+    at its first observation) and the debug drawings' state (a drawing the same as the last one
+    sent is not sent again)."""
     client._game_result = None
     client._debug_hash_tuple_last_iteration = (0, 0, 0, 0)
     clear_debug_draws(client)
@@ -389,8 +388,8 @@ def sc2_process(server: Any) -> Any:
 
 async def sc2_still_running(server: Any, wait_s: float = 2.0, every_s: float = 0.25) -> bool:
     """After the connection to SC2 closed: is SC2 still running `wait_s` later? Yes after its
-    menu's Restart (Steven's runs/20261216-104423: no KILLED in the log); no when it was
-    closed or crashed (R1 `kill`: the same errors, the process gone)."""
+    menu's Restart (measured: no KILLED in the log); no when it was closed or crashed (the
+    same errors, the process gone)."""
     import asyncio
 
     process = sc2_process(server)
@@ -409,13 +408,12 @@ async def sc2_still_running(server: Any, wait_s: float = 2.0, every_s: float = 0
 # SC2's status (burnysc2's sc2.data.Status, sc2api.proto's names) while the player is still in
 # the game after its result: ended (its end screen, or back in the game with 返回游戏), in_game,
 # in_replay (倒回, if SC2 offers it in an API game: not seen). Any other (launched: the game left
-# through the API, deviation 370's stand-in for the score screen) ends the end's wait.
+# through the API, standing in for the score screen in tests) ends the end's wait.
 STILL_IN_GAME = frozenset({"in_game", "in_replay", "ended"})
 
-# One check of the end's wait (deviation 371): these requests, one after another on the game's
-# connection. Deviation 370 sent the ping alone, but after Steven's real click on the score
-# screen SC2 went on answering it `ended` (runs/endleave-check-20261218-210433) while a request
-# after it got no answer (runs/endleave-check-20261218-212242: the observation, until the
+# One check of the end's wait: these requests, one after another on the game's connection. The
+# ping alone is not enough: measured, after a real click on the score screen SC2 went on
+# answering it `ended` while a request after it got no answer (the observation, until the
 # connection was closed 56 s later).
 CHECK_REQUESTS = ("ping", "query", "observation", "game_info")
 # A check not finished in this time: the player has left the game (game.end_check_within_s).
@@ -423,7 +421,7 @@ CHECK_REQUESTS = ("ping", "query", "observation", "game_info")
 # check within about 50 ms: 1.5 s is 30 times that, room for SC2 drawing a few frames a second;
 # with a check every 0.5 s the wait ends at most 2 s after SC2 stops answering.
 CHECK_WITHIN_S = 1.5
-# the empty query's answer once the game has its result, every check while he is still in it
+# the empty query's answer once the game has its result, every check while the player is in it
 # (sc2api: "Not supported if game has already ended"; burnysc2's is_game_over_error): matched
 # loosely, for the query alone
 QUERY_ENDED = "already ended"
@@ -432,8 +430,8 @@ QUERY_ENDED = "already ended"
 LINGER_TIME = "time"  # its seconds ran out
 LINGER_CLOSED = "closed"  # SC2 was closed
 LINGER_LEFT = "left"  # the player left the game: SC2 said so (a status, an error answer)
-# the player left the game: a check got no answer within CHECK_WITHIN_S (the score screen,
-# deviation 371); its request is still out, so nothing more may be sent on the connection
+# the player left the game: a check got no answer within CHECK_WITHIN_S (the score screen); its
+# request is still out, so nothing more may be sent on the connection
 LINGER_UNANSWERED = "unanswered"
 LINGER_LOST = "lost"  # the connection is gone while SC2 still runs
 
@@ -486,9 +484,9 @@ async def ask_sc2(client: Any, request: str) -> tuple[str, str]:
 async def check_game(client: Any, check: GameCheck) -> None:
     """One check of the end's wait: CHECK_REQUESTS one at a time (never two out on the
     connection, never cancelled: burnysc2 waits for a cancelled request's answer, and exits on a
-    second cancel), each answer into `check`. It stops at the first that says he has left (a
-    status not in STILL_IN_GAME; an error answer, but the query's QUERY_ENDED) or that the
-    connection is gone."""
+    second cancel), each answer into `check`. It stops at the first that says the player has
+    left (a status not in STILL_IN_GAME; an error answer, but the query's QUERY_ENDED) or that
+    the connection is gone."""
     try:
         for request in CHECK_REQUESTS:
             check.asking = request
@@ -511,9 +509,9 @@ async def check_game(client: Any, check: GameCheck) -> None:
 @dataclass
 class Lingered:
     """How the end's wait (linger) ended: why (LINGER_*), after how many seconds, the checks SC2
-    answered in full and the slowest of them, what said he left or that the connection went,
-    the last check's answers, and with LINGER_UNANSWERED the request SC2 never answered and when
-    its check began (seconds into the wait). Into the run's copilot.log (deviation 371)."""
+    answered in full and the slowest of them, what said the player left or that the connection
+    went, the last check's answers, and with LINGER_UNANSWERED the request SC2 never answered
+    and when its check began (seconds into the wait). Into the run's copilot.log."""
 
     why: str
     seconds: float = 0.0
@@ -552,17 +550,16 @@ async def linger(
     within_s: float = CHECK_WITHIN_S,
 ) -> Lingered:
     """SC2 left open `seconds` after a person's game, its replay saved (the game's own end
-    screen; deviation 364). SC2's process is polled every `every_s`: closed, the wait ends at
-    once (LINGER_CLOSED). With `client` (game.end_close_on_leave; deviations 370, 371) SC2 is
-    also checked on the game's connection every `ask_every_s` (check_game: a ping, the empty
-    query, the observation, the game info): once the player has left the game (he clicked the
-    score screen: an API game has no menu screens, SC2's window goes black) it ends at once
-    too: LINGER_LEFT when SC2 said so, LINGER_UNANSWERED when a check has not finished within
-    `within_s` (after the real click SC2 answers the ping, never the observation). Otherwise
-    LINGER_TIME; a check still out when the time runs out has the rest of its `within_s`. One
-    check at a time, never cancelled; after LINGER_UNANSWERED nothing more is sent (close_sc2).
-    The connection gone: LINGER_CLOSED when SC2's process goes within a second, else
-    LINGER_LOST."""
+    screen). SC2's process is polled every `every_s`: closed, the wait ends at once
+    (LINGER_CLOSED). With `client` (game.end_close_on_leave) SC2 is also checked on the game's
+    connection every `ask_every_s` (check_game: a ping, the empty query, the observation, the
+    game info): once the player has left the game (they clicked the score screen: an API game
+    has no menu screens, SC2's window goes black) it ends at once too: LINGER_LEFT when SC2 said
+    so, LINGER_UNANSWERED when a check has not finished within `within_s` (after the real click
+    SC2 answers the ping, never the observation). Otherwise LINGER_TIME; a check still out when
+    the time runs out has the rest of its `within_s`. One check at a time, never cancelled;
+    after LINGER_UNANSWERED nothing more is sent (close_sc2). The connection gone: LINGER_CLOSED
+    when SC2's process goes within a second, else LINGER_LOST."""
     import asyncio
 
     process = sc2_process(server)
@@ -614,12 +611,12 @@ async def linger(
 
 
 async def close_sc2(server: Any, wait_s: float = 2.0, every_s: float = 0.05) -> bool:
-    """SC2 ended now, after LINGER_UNANSWERED (deviation 371): a request is still out on the
-    game's connection, so nothing more is sent (no quit), and closing the connection first
-    would wait for SC2's own close frame. Its process is terminated, as burnysc2's kill switch
-    does; True once it has gone (forgotten, so the kill switch logs no `KILLED`; SC2Process
-    still closes the connection, which ends the request still out, the temporary folder and
-    the port). False when it still runs `wait_s` later: the kill switch tries again."""
+    """SC2 ended now, after LINGER_UNANSWERED: a request is still out on the game's connection,
+    so nothing more is sent (no quit), and closing the connection first would wait for SC2's own
+    close frame. Its process is terminated, as burnysc2's kill switch does; True once it has
+    gone (forgotten, so the kill switch logs no `KILLED`; SC2Process still closes the
+    connection, which ends the request still out, the temporary folder and the port). False when
+    it still runs `wait_s` later: the kill switch tries again."""
     import asyncio
 
     process = sc2_process(server)

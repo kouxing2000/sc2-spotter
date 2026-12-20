@@ -31,7 +31,7 @@ class Layout:
     mount_check: bool  # whether a /Volumes/<drive>/... root needs its drive mounted
 
 
-# Steven's Mac keeps the install on an external drive (owner decision, docs/progress.md).
+# macOS: an install on an external drive (override with SC2PATH).
 MAC = Layout(
     name="macOS",
     default_root=Path("/Volumes/Backup/Games/StarCraft II"),
@@ -124,11 +124,11 @@ def _maps_dir(root: Path) -> Path:
     return root / "maps" if "maps" in names else root / "Maps"
 
 
-# The team maps (deviation 359): Maps/Teams/Pinned/<name>.SC2Map. A team game is made from a
-# copy of one with every start location pinned, in the run folder (copilot/start_pins.py), so
-# burnysc2's maps.get need not find it there; and the copilot before deviation 359 does not
-# look there. The team maps right in Maps/Teams are that copilot's (their scripts move
-# players), left as they are for it and not read here.
+# The team maps: Maps/Teams/Pinned/<name>.SC2Map. A team game is made from a copy of one with
+# every start location pinned, in the run folder (copilot/start_pins.py), so burnysc2's
+# maps.get need not find it there; and older copilot versions do not look there. The team maps
+# right in Maps/Teams are those older versions' (their scripts move players), left as they are
+# for them and not read here.
 TEAM_MAPS = "Teams/Pinned"
 OLD_TEAM_MAPS = "Teams"
 
@@ -160,7 +160,7 @@ def map_files(maps_dir: Path) -> Iterator[Path]:
 
 
 def team_map_file(name: str, maps_dir: Path | None = None) -> Path:
-    """Maps/Teams/Pinned/<name>.SC2Map, the team map a team game pins (deviation 359)."""
+    """Maps/Teams/Pinned/<name>.SC2Map, the team map a team game pins."""
     folder = maps_folder() if maps_dir is None else maps_dir
     path = None if folder is None else folder / TEAM_MAPS / f"{name}.SC2Map"
     if path is None or not path.is_file():
@@ -309,9 +309,8 @@ def stableid_file(home: Path, layout: Layout) -> Path:
 
 
 def ids_check(path: Path, build: int | None = None) -> Check:
-    """burnysc2's ids against the game's list (copilot/ids.py, deviation 168): ok when they
-    match; warn when some moved but none the copilot uses; FAIL when one it uses moved or has
-    another name.
+    """burnysc2's ids against the game's list (copilot/ids.py): ok when they match; warn when
+    some moved but none the copilot uses; FAIL when one it uses moved or has another name.
 
     The list: the repo's copy for this build (data/stableid-<build>.json, from a Legacy of the
     Void game) when there is one, else the game's stableid.json. The game rewrites that file

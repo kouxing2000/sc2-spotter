@@ -1,9 +1,9 @@
-"""The coach's build for the race played (code audit, 2026-11-26): "build X is for zerg, you play
-terran" was written three times (main.py twice, pipeline.py once).
+"""The coach's build for the race played: the "build X is for zerg, you play terran" check,
+written once.
 
 `resolve_build` is what `copilot play`, `autotest` and `simtest` follow: the build chosen, or the
 matchup's (the team mode's) default. `require_race` is the check alone, for a build already
-loaded (the pipeline's; its call is the common logic session's to switch over).
+loaded (meant for the pipeline's, which does not call it yet).
 """
 
 from __future__ import annotations

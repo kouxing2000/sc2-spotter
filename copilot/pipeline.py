@@ -1,10 +1,10 @@
-"""The per-step pipeline of section 3, without burnysc2: Snapshot in, commands out through the
-ledger's sink. `CopilotBot` (copilot/bot.py) builds the Snapshot and draws the overlay around it.
+"""The per-step pipeline, without burnysc2: Snapshot in, commands out through the ledger's sink.
+`CopilotBot` (copilot/bot.py) builds the Snapshot and draws the overlay around it.
 
 `Copilot.step` runs the stages, one method each, in this order, so that a human override is
 handled before any new takeover:
   1 Snapshot (given): the supply count (telemetry), the buildings of ours lost (`_danger`:
-    where the copilot's buildings must not go, copilot/macro/danger.py, deviation 295), then
+    where the copilot's buildings must not go, copilot/macro/danger.py), then
     SC2's answers to the last step's commands (`_answers`: orders refused)
   2 `_intent`: IntentDetector -> LeaseManager.human_override (take-backs) and
     keep_through_group_order (a group a-move keeps the lease); the behaviors' human-order hooks
@@ -12,9 +12,9 @@ handled before any new takeover:
   4 `_tick`: LeaseManager.tick (ends leases, sends restores)
   5 `_acquire`: find_triggers / try_acquire
     then the Budget's holds (`_end_holds`), remind mode and notices, auto_group
-  7 `_coach`: the coach's rules -> the voice queue (section 8). It runs here, before 6, as it
-    always has: section 3 lists it after; then `_reinforce` (copilot/reinforce.py, deviation
-    264): remind's question or auto's reinforcements for the Computer after a won fight
+  7 `_coach`: the coach's rules -> the voice queue. It runs here, before 6, though numbered
+    after it; then `_reinforce` (copilot/reinforce.py): remind's question or auto's
+    reinforcements for the Computer after a won fight
   6 `_issue`: Behavior.step -> CommandLedger.issue
   9 `_after`: the bases / state samples, the voice queue pumped, its lines recorded
 Overlay (8) is the bot's; the telemetry's records and the summary are copilot/telemetry/
@@ -110,7 +110,7 @@ def target_info(snap: Snapshot, tag: int | None, unit: UnitView | None = None) -
         "own" if own is not None else "enemy",
         "flying" if seen.is_flying else "",
         "burrowed" if seen.is_burrowed else "",
-        # in the observation, but no vision of its spot (deviation 104)
+        # in the observation, but no vision of its spot
         "out_of_vision" if tag in snap.enemy_unseen else "",
         f"hp {seen.health_percentage:.2f}",
     ]
@@ -191,7 +191,7 @@ class Copilot:
             cfg.lease,
             step_loops=cfg.game.game_step,
             on_event=self.event,
-            armed=cfg.threats.weapon_ranges,  # a carrier's a-move restored as an attack (312)
+            armed=cfg.threats.weapon_ranges,  # a carrier's a-move restored as an attack
         )
         self.ledger = CommandLedger(
             sink,
@@ -225,9 +225,9 @@ class Copilot:
             {i for b in mine for i in b.unit_items()} | {u for b in mine for u, _ in b.army},
             {i for b in mine for i in b.upgrade_items()},
         )
-        # the builds build_pause's line may name (deviation 366): 1v1 against a known race,
-        # those meant for it, as the start window lists them; else all of the race's, a build
-        # meant for one of the opponents' races first
+        # the builds build_pause's line may name: 1v1 against a known race, those meant for it, as
+        # the start window lists them; else all of the race's, a build meant for one of the
+        # opponents' races first
         enemies = frozenset(o.race for o in cfg.game.lineup()[1])
         one_known = cfg.game.mode == "1v1" and RANDOM not in enemies
         self.coach.suggest_pool = [b for b in mine if enemies & set(b.vs)] if one_known else mine
@@ -252,22 +252,22 @@ class Copilot:
             messages=self.messages,
             danger=lambda: self.danger,  # made below; read when a behavior asks
             enabled=self.switches.enabled,
-            leaves=self.manager.leaves,  # a worker he has selected: pick another (348)
+            leaves=self.manager.leaves,  # a worker the player has selected: pick another
         )
         # each behavior takes what it needs (BehaviorBase.wire; a test's stand-in has none)
         for behavior in self.behaviors.values():
             if isinstance(behavior, BehaviorBase):
                 behavior.wire(self.services)
-        # the coach's plan weighs the armies as auto_join weighs a fight (deviation 178)
+        # the coach's plan weighs the armies as auto_join weighs a fight
         self.coach.strength = Strength.of_config(cfg.behaviors.auto_join, cfg.threats)
         self.coach.strength.value_of = self.services.value_of
-        # remind mode's supply_soon reads auto_supply's look ahead and opening (deviation 171)
+        # remind mode's supply_soon reads auto_supply's look ahead and opening
         supply = self.behaviors.get("auto_supply")
         if isinstance(supply, AutoSupply):
             self.coach.supply_ahead = supply.ahead
             self.coach.supply_opening = supply.opening
         # remind mode's worker_idle: auto_worker's target and count, so it says what auto would
-        # train (a townhall being built counts; deviation 200)
+        # train (a townhall being built counts)
         worker = self.behaviors.get("auto_worker")
         if isinstance(worker, AutoWorker):
             self.coach.worker_target = worker.target
@@ -275,15 +275,15 @@ class Copilot:
         # the behaviors' optional hooks, once (copilot/micro/hooks.py), in the behaviors' order
         self.hooks = Hooks.collect(self.behaviors)
         # while a scout of scout_run reports what it sees, the coach's scout does not say it
-        # too (2026-12-07); what it saw then is not said again later
+        # too; what it saw then is not said again later
         if self.hooks.scouting:
             self.coach.scout_quiet = self.scouting
         # the behaviors' tell-first lines are the coach's to say (copilot/coach/tell.py)
         self.coach.collect_tellers(self.behaviors)
         self.auto_group = AutoGroup(cfg.auto_group)
-        # reinforcements for the Computer (copilot/reinforce.py, deviation 264), weighed as
-        # auto_join and the plan weigh; the bot allows them in a person's game, gives the
-        # enemies (team games too, deviation 368) and sends them
+        # reinforcements for the Computer (copilot/reinforce.py), weighed as auto_join and the
+        # plan weigh; the bot allows them in a person's game, gives the enemies (team games
+        # too) and sends them
         reinforce_strength = Strength.of_config(cfg.behaviors.auto_join, cfg.threats)
         reinforce_strength.value_of = self.services.value_of
         self.reinforce = Reinforce(
@@ -298,8 +298,7 @@ class Copilot:
         self._chat_out: list[str] = []  # lines for the game chat (the bot sends them)
         # the telemetry's records (copilot/telemetry/recorder.py); `event` is read when it
         # records, as everywhere (a test may replace it)
-        # a supply block is something waiting for supply (deviation 213); micro only without a
-        # race: 0 supply left, as before
+        # a supply block is something waiting for supply; micro only without a race: 0 supply left
         self.recorder = StepRecorder(
             cfg.telemetry,
             self.race,
@@ -336,9 +335,9 @@ class Copilot:
         # the snapshot of the last step (scenarios read the copilot's own numbers from it)
         self.last_snapshot: Snapshot | None = None
         # buildings of ours lost lately and the enemies in reach: where placement.py puts no
-        # building (deviation 295)
+        # building
         self.danger = Danger(cfg.macro.placement, cfg.threats.weapon_ranges)
-        self.start_supply: float | None = None  # supply used at the first step (Z46)
+        self.start_supply: float | None = None  # supply used at the first step
 
     def event(self, kind: str, /, **fields: Any) -> None:
         self.telemetry.emit(kind, **fields)
@@ -370,8 +369,8 @@ class Copilot:
         cost from the game data. None without a build or once every step is done. Before the
         coach's first update of the game or of a new build (the coach runs after the
         behaviors): the tracker's current step in this snapshot, worked out without changing
-        it, so a 12 pool keeps its minerals from the first frame (Z46; before, auto_worker
-        made a drone on it)."""
+        it, so a 12 pool keeps its minerals from the first frame (otherwise auto_worker makes a
+        drone with them)."""
         status = self.coach.status
         if status is None:
             status = self._peek_status()
@@ -394,8 +393,8 @@ class Copilot:
 
     def _key_path(self, snap: Snapshot) -> dict[str, str]:
         """What the build and its plan's next phase wait for (copilot/coach/key_path.py;
-        auto_chrono, deviation 340): the coach's build and plan as the coach left them; the
-        plan alone while the build's prompts are paused (build_pause, deviation 366)."""
+        auto_chrono): the coach's build and plan as the coach left them; the plan alone while
+        the build's prompts are paused (build_pause)."""
         plan = self.coach.plan
         nxt = plan.at + 1 if plan is not None else 0
         phase = plan.phases[nxt] if plan is not None and nxt < len(plan.phases) else None
@@ -452,7 +451,7 @@ class Copilot:
             # a unit that cannot take the order (stasis, NotSupported): left alone a while
             self.manager.game_refused(refused_tag, result, whose, snap, self.ledger)
         for refused_on, whose, result in self.ledger.refused_targets:
-            # an order refused for its target (CantTargetInvulnerableUnits: kite, 2026-11-25)
+            # an order refused for its target (CantTargetInvulnerableUnits: seen with kite)
             refused = self.hooks.refused_target.get(whose)
             if refused is not None:
                 on_refused = refused.note_refused_target
@@ -461,7 +460,7 @@ class Copilot:
     def _intent(self, snap: Snapshot) -> StepReport:
         """Stage 2: the human's orders this step take their units back (human_override), and
         the behaviors that listen hear of them; a group a-move on the ground keeps its leases
-        (any other group order takes back: deviation 355)."""
+        (any other group order takes back)."""
         started = time.perf_counter()
         detection = self.detector.detect(snap, self.manager.leases)
         self.add_part_ms("detect", started)
@@ -477,13 +476,13 @@ class Copilot:
             human, _ = self.ledger.split_toggle(toggle)
             mine = sorted(t for t in human if t in snap.own)
             if mine:
-                self.auto_group.note_human(toggle.game_loop)  # an action of his that landed
+                self.auto_group.note_human(toggle.game_loop)  # the player's action landed
                 self.event("human_toggle", loop=snap.loop, ability=toggle.ability_id, tags=mine)
                 for listener_id, toggles in self.hooks.human_toggles:
                     on_toggle = toggles.note_human_toggles
                     self._guarded(listener_id, snap, None, on_toggle, toggle.ability_id, mine)
         for observed in detection.human_commands:
-            # auto_group updates right after his command lands (copilot/control/auto_group.py)
+            # auto_group updates right after the player's command lands (control/auto_group.py)
             self.auto_group.note_human(observed.game_loop, observed.queue)
             for tag in observed.unit_tags:
                 if tag not in snap.own:
@@ -507,7 +506,7 @@ class Copilot:
         ended = self.manager.tick(snap, done_checks, self.switches, self.ledger)
         self.add_part_ms("lease_tick", started)  # with the behaviors' done(): counted twice
         if master_was_on and not self.switches.master:
-            # Gate G2: no lease may survive the frame the kill switch went off in.
+            # No lease may survive the frame the kill switch went off in.
             self.event("kill_switch", loop=snap.loop, leases_left=len(self.manager.leases))
         return ended
 
@@ -553,7 +552,7 @@ class Copilot:
         modes = self.switches
         short = self.hooks.money_short  # auto_supply's (occasion, item)
         self.coach.money_short = short.money_short if short is not None else None
-        # build_afford: the money the copilot does not hold after this step (deviation 179)
+        # build_afford: the money the copilot does not hold after this step
         self.coach.money_free = self.budget.left(snap) if self.budget is not None else None
         started = time.perf_counter()
         said = self.coach.step(snap, modes.mode("auto_supply"), modes.mode("auto_worker"))
@@ -575,7 +574,7 @@ class Copilot:
         if record is not None:  # the bases this map gives us, the steps not on it (dev. 313)
             self.event("map_bases", loop=snap.loop, **record)
         paused, self.coach.pause_record = self.coach.pause_record, None
-        if paused is not None:  # the build's prompts paused (build_pause, deviation 366)
+        if paused is not None:  # the build's prompts paused (build_pause)
             self.event("build_pause", loop=snap.loop, **paused)
             RUN_LOG.note(f"build_pause {paused.get('from')} (named: {paused.get('key')})")
         for build_step in self.coach.drain_completed():
@@ -589,11 +588,11 @@ class Copilot:
             )
 
     def _reinforce(self, snap: Snapshot) -> None:
-        """After the coach (deviation 264): remind's question or auto's reinforcements after a
-        won fight, said; each reinforcement queued this step (by !reinforce too) a `reinforce` event
-        and its line in the game chat. The bot sends them after the step (Reinforce.drain).
-        Reinforce's records (drain_log, deviation 369) an event each: `reinforce_request` (every
-        request's outcome), `reinforce_enemy` (out or back in), `reinforce_ask_skipped`."""
+        """After the coach: remind's question or auto's reinforcements after a won fight, said;
+        each reinforcement queued this step (by !reinforce too) a `reinforce` event and its line
+        in the game chat. The bot sends them after the step (Reinforce.drain). Reinforce's
+        records (drain_log) an event each: `reinforce_request` (every request's outcome),
+        `reinforce_enemy` (out or back in), `reinforce_ask_skipped`."""
         started = time.perf_counter()
         reinforce = self.reinforce
         line = reinforce.step(snap)
@@ -611,7 +610,7 @@ class Copilot:
                 theirs=round(f.theirs),
             )
         # each request's outcome (sent or refused, why), an enemy out or back in, a question
-        # not asked: the run folder says why (deviation 369; !reinforce typed this step too)
+        # not asked: the run folder says why (!reinforce typed this step too)
         for kind, record in reinforce.drain_log():
             self.event(kind, **record)
             if kind != "reinforce_ask_skipped":
@@ -629,7 +628,7 @@ class Copilot:
     def _issue(self, snap: Snapshot) -> list[tuple[int, Command]]:
         """Stage 6: one command per active lease from its behavior, through the ledger (not
         the same command again; a group order replaced it in the game: sent again). Nothing to a
-        worker the human has selected (LeaseManager.withholds, deviation 348)."""
+        worker the human has selected (LeaseManager.withholds)."""
         issued_now: list[tuple[int, Command]] = []
         for lease in self.manager.active():
             unit = snap.own.get(lease.tag)
@@ -674,13 +673,13 @@ class Copilot:
         self._chat_spoken(outcomes, snap)
 
     def _chat_spoken(self, outcomes: Sequence[Outcome], snap: Snapshot) -> None:
-        """voice.chat (Steven, 2026-11-29: "有些时候我听不清楚"): each line the voice started
-        goes to the game chat as it starts, in the voice's language, the keys in brackets as
-        a build step's. Not: a line the queue dropped (the chat says what he heard); a build
-        step chat_next sent when the coach said it; a line already going to the chat this
-        step (!status's first line). voice.chat steps (the default; deviation 344, Steven,
-        2026-12-16: "也精简"): only the lines of voice.chat_rules' coach rules, the rest voice
-        only; all: every line; off: none."""
+        """voice.chat (a spoken line is easy to miss): each line the voice started goes to the
+        game chat as it starts, in the voice's language, the keys in brackets as a build step's.
+        Not: a line the queue dropped (the chat says what the player heard); a build step
+        chat_next sent when the coach said it; a line already going to the chat this step
+        (!status's first line). voice.chat steps (the default, to keep the chat short): only the
+        lines of voice.chat_rules' coach rules, the rest voice only; all: every line; off:
+        none."""
         mode = self.cfg.voice.chat
         if mode == "off":
             return
@@ -701,7 +700,7 @@ class Copilot:
 
     def _end_holds(self, snap: Snapshot) -> None:
         """What the Budget holds after the behaviors looked (for the screen), and each hold
-        that ended (a `hold` event with its length; Steven, 2026-11-24: as short as possible)."""
+        that ended (a `hold` event with its length: holds should be as short as possible)."""
         if self.budget is None:
             return
         self.holds = self.budget.holds(snap)
@@ -713,12 +712,12 @@ class Copilot:
     def mark(
         self, note: str, snap: Snapshot, source: str = "chat", detector: str | None = None
     ) -> dict[str, Any]:
-        """Steven types `!bug <note>` (or `!mark`) when he sees the copilot do something wrong
-        (2026-11-24): a `mark` event with the game time, his note and the state then
+        """The player types `!bug <note>` (or `!mark`) on seeing the copilot do something wrong:
+        a `mark` event with the game time, the note and the state then
         (copilot/telemetry/recorder.py `mark_record`), the same in copilot.log, "Marked 3:12"
-        on the screen (ASCII only, S4) and the post-game summary lists it, to find it in the
-        replay. `detector`: a mark the test rig's simulated player made by itself (copilot
-        simtest, deviation 165): `auto` true and the detector's name, and nothing is said."""
+        on the screen (ASCII only, spike S4) and the post-game summary lists it, to find it in
+        the replay. `detector`: a mark the test rig's simulated player made by itself (copilot
+        simtest): `auto` true and the detector's name, and nothing is said."""
         mark = mark_record(self, note, snap, source)
         if detector is not None:
             mark["auto"], mark["detector"] = True, detector
@@ -744,9 +743,9 @@ class Copilot:
         return out
 
     def _remind(self, snap: Snapshot) -> None:
-        """Macro behaviors in remind mode speak instead of acting (deviation 36), through the
-        coach's queue at the default priority. auto_supply has no remind of its own: the
-        coach's supply_soon / supply_blocked speak whenever it is not on auto."""
+        """Macro behaviors in remind mode speak instead of acting, through the coach's queue at
+        the default priority. auto_supply has no remind of its own: the coach's supply_soon /
+        supply_blocked speak whenever it is not on auto."""
         for behavior_id, mode in self.switches.modes():
             if mode != "remind":
                 continue
@@ -770,7 +769,7 @@ class Copilot:
     def _notices(self, snap: Snapshot) -> None:
         """A switched-on behavior with `notice(snap)` (unseen_fire: "高地上有看不见的敌人") says
         its line through the coach's queue when it gives a reminder key (it keeps its own
-        cooldown), with its ASCII `screen` text; not while the coach is off (deviation 106).
+        cooldown), with its ASCII `screen` text; not while the coach is off.
         Then the lines a behavior makes up (`say_lines`: scout_run's report)."""
         for behavior_id, notices in self.hooks.notice:
             if not self.switches.enabled(behavior_id):

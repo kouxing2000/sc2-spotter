@@ -1,5 +1,5 @@
-"""SC2 games on this machine, across all worktrees and sessions (2026-11-22, Steven away for the
-night: several sessions run games unattended; 2026-11-24, Steven: "同时跑两局").
+"""SC2 games on this machine, across all worktrees and processes: several runs may play
+unattended games, up to two at once.
 
 Two slots (`limits.game_slots`, 2; 1 is the old one-game-at-a-time):
   - slot 1 is the file C:\\Users\\<you>\\.sc2-copilot-game.lock (`LOCK_PATH`, the user's home),
@@ -15,7 +15,7 @@ Two slots (`limits.game_slots`, 2; 1 is the old one-game-at-a-time):
     names a person's game (play, start, gui, sandbox, --drill).
   - no slot for us: GameLockHeld at once (no waiting); `copilot` exits with EXIT_BUSY (4). Do
     other work and try again later.
-  - a slot whose owner process is gone is stale at once and taken over (2026-11-25: a stray
+  - a slot whose owner process is gone is stale at once and taken over (once a stray
     `copilot play` a test spawned was stopped, and both slots stayed held by a dead pid for
     30 minutes). The record has the owner's pid and its start time (`pid_started`, Windows:
     the creation time GetProcessTimes gives), so a reused pid is not taken for the owner;
@@ -261,10 +261,10 @@ _held: dict[str, Any] | None = None  # this process's lock: nested game_lock() r
 
 def beat_once(slots: list[Path], token: str) -> list[Path]:
     """One heartbeat: touch each slot that is still ours; returns the slots to keep beating.
-    A slot stops only when its file is gone (removed by hand) or holds another session's token
+    A slot stops only when its file is gone (removed by hand) or holds another holder's token
     (taken over: we were stale). A read that fails ({}: an antivirus or an indexer had the file
-    open) or a failing utime is tried again next beat: before, one bad read ended the
-    heartbeat for good, and a game over STALE_S then looked stale (test audit, 2026-11-25)."""
+    open) or a failing utime is tried again next beat: one bad read must not end the heartbeat
+    for good, or a game over STALE_S then looks stale."""
     keep = []
     for slot in slots:
         held = read_lock(slot)
@@ -291,7 +291,7 @@ def game_lock(
     """Hold a game slot for the block (`exclusive`: all of them; else one; `path`: just that
     one file, the old single lock). Re-entrant within a process: `copilot scenario gas` holds
     it across its three games, and each game's own game_lock() just reuses it, so no other
-    session takes the slot in between (a nested call keeps the outer one's kind)."""
+    run takes the slot in between (a nested call keeps the outer one's kind)."""
     global _held
     if _held is not None:
         yield _held

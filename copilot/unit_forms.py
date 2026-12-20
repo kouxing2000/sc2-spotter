@@ -1,6 +1,6 @@
 """A unit's other forms: a sieged tank is a SIEGETANKSIEGED, an observer in surveillance mode an
-OBSERVERSIEGEMODE, a burrowed roach a ROACHBURROWED, a lifted barracks a BARRACKSFLYING (the main
-session, 2026-11-26: scouting knew no observer once auto_deploy put it in surveillance mode).
+OBSERVERSIEGEMODE, a burrowed roach a ROACHBURROWED, a lifted barracks a BARRACKSFLYING (without
+this, scouting knew no observer once auto_deploy put it in surveillance mode).
 
 From the game data's unit_alias (burnysc2's UNIT_UNIT_ALIAS, made from it: rule 3); every row of
 macro.auto_deploy's table is two forms of one unit (tests/test_unit_forms.py). The base is the

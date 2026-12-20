@@ -1,4 +1,4 @@
-"""Which points are near a point, without measuring to every one (deviation 281).
+"""Which points are near a point, without measuring to every one.
 
 `Near` puts points in grid cells a little larger than the radius it answers for: a point within
 the radius of a query can only be in the query's cell or the eight round it, and only those are
@@ -6,7 +6,7 @@ measured, with copilot.snapshot.distance itself, so the answers are exactly thos
 every point (`any(distance(q, p) <= radius for p in points)`), at a fraction of the cost when
 there are many points (the coach's plan: 130 of ours against 35 remembered enemies, 3000
 distances every half second in a late game; scenario perf_late). Also the fights at home
-(copilot/micro/home.py: the enemy army near any of ours, every step; deviation 283).
+(copilot/micro/home.py: the enemy army near any of ours, every step).
 """
 
 from __future__ import annotations
