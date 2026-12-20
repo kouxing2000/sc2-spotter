@@ -1,7 +1,7 @@
-"""On/off state: the master switch, one switch per micro behavior, a mode per moded behavior
-(section 7). They start from the config; the chat commands and hotkeys (copilot/control/chat.py,
-hotkeys.py) flip them in game, scenarios too (`scenario banelings --compare` turns
-baneling_split off for the control runs). The ids and their order: copilot/control/names.py.
+"""On/off state: the master switch, one switch per micro behavior, a mode per moded behavior.
+They start from the config; the chat commands and hotkeys (copilot/control/chat.py, hotkeys.py)
+flip them in game, scenarios too (`scenario banelings --compare` turns baneling_split off for
+the control runs). The ids and their order: copilot/control/names.py.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from copilot.control import names
 # (copilot/control/names.py).
 BEHAVIOR_IDS: tuple[str, ...] = names.ids(names.MICRO)
 MACRO_IDS: tuple[str, ...] = names.ids(names.MACRO)
-# The coach's rules switched on their own (deviation 190): id -> its section of CoachConfig,
+# The coach's rules switched on their own: id -> its section of CoachConfig,
 # whose `enabled` is the switch (names.COACH_RULES).
 COACH_SWITCHES: dict[str, tuple[str, ...]] = {r.id: r.config for r in names.COACH_RULES}
 

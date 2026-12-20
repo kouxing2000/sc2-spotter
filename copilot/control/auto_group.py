@@ -1,9 +1,6 @@
 """auto_group: new army units go into control group 2, and group 2 is all army except what is in
-group 1 (Steven, 2026-11-25: "现在我们会把新造出来的兵自动编队到 group 1，我在想能不能把新造
-出来的兵默认编到 group 2"; "确保 group 2 里面的兵不在 group 1 里面。如果发现某个兵已经在
-group 1 了，就把它从 group 2 里面去掉。"). Group 1 is his, set by hand; the copilot never changes
-what is in it. (Before: all army in group 1, 2026-11-22, deviation 66. Groups 4, buildings, and
-0, bases, were asked for too, but the API cannot select them.)
+group 1. Group 1 is the player's, set by hand; the copilot never changes what is in it. (Groups
+4, buildings, and 0, bases, were asked for too, but the API cannot select them.)
 
 How: the API sets a control group from the current selection only (ActionUI.control_group), the
 one selection it offers that fits is "all army" (select_army, the F2 key), and "steal"
@@ -17,80 +14,77 @@ there is something to do, in ONE request (one game loop, so the human cannot act
   4. Recall `temp_group`, or select_army (see below)        (give the selection back)
 
 Step 3 only when group 1 has units. Something to do: new army units, or group 1 changed (its
-count or its leader's type: the UI shows no tags of a group), so a unit he puts in group 1
-leaves group 2 and one he takes out comes back.
+count or its leader's type: the UI shows no tags of a group), so a unit the player puts in
+group 1 leaves group 2 and one taken out comes back.
 
 The catch of step 3: the steal also takes group 1's units out of group 9, the saved selection,
-and out of his other groups (0, 3-8). So the selection is given back exactly only when it holds
-none of group 1's units, or all of them, or the whole army:
+and out of the player's other groups (0, 3-8). So the selection is given back exactly only when
+it holds none of group 1's units, or all of them, or the whole army:
   - nothing of the army selected (a building, a worker): Recall 9;
-  - as many units as group 1, of its leader's kind (he pressed 1, or a merge left it so), even
-    when group 1 is the whole army: Recall 9. Group 9 is empty after the steal and the Recall
-    leaves group 1 selected (measured in `scenario group`); the new units are not added;
+  - as many units as group 1, of its leader's kind (the player pressed 1, or a merge left it
+    so), even when group 1 is the whole army: Recall 9. Group 9 is empty after the steal and the
+    Recall leaves group 1 selected (measured in `scenario group`); the new units are not added;
   - the whole army selected (F2: every army unit there was at the last update, so the units
     that came since need not be): select_army again (it selects the new units too);
-  - as many units as group 2 (he pressed 2): Recall 9;
-  - he appended his selection to group 1 (Shift+1: group 1 grew by exactly the selection's
-    size since the last update, and is more than it): the selection is in group 1 now, the
-    steal takes it out of group 9 too, so it cannot come back as it was. The update ends with
-    group 1 selected (`restore` "excluded": the group he just added to, which is what he
-    commands next; Steven, 2026-11-26: "如果我把 group 2 的兵合到 group 1 里面，能不能自动从
-    group 2 里面把所有在 group 1 里面的兵都去掉？"). Before, a part of group 2 merged waited
-    for him to select something else, and a whole one was taken for "he pressed 2";
+  - as many units as group 2 (the player pressed 2): Recall 9;
+  - the player appended the selection to group 1 (Shift+1: group 1 grew by exactly the
+    selection's size since the last update, and is more than it): the selection is in group 1
+    now, the steal takes it out of group 9 too, so it cannot come back as it was. The update
+    ends with group 1 selected (`restore` "excluded": the group just added to, which is what the
+    player commands next), and the merged units leave group 2;
   - anything else may mix units of group 1 with others, and would come back without the ones
-    of group 1: not done, it waits until he selects something else (`skipped`).
+    of group 1: not done, it waits until the player selects something else (`skipped`).
 Each update's outcome is checked on the next step (`selection_kept`, `selection_changed`).
 
-Spike 2026-11-22 (unattended, runs/spike-group-fl-*): the UI actions work only with a
-feature-layer interface on the bot's connection (raw only: every UI action returns Error and
-ui_data is empty). The runner turns the feature layer on when auto_group is enabled.
+A spike found that the UI actions work only with a feature-layer interface on the bot's
+connection (raw only: every UI action returns Error and ui_data is empty). The runner turns the
+feature layer on when auto_group is enabled.
 
 Not done when the selection cannot be saved and given back: nothing selected (step 4 would select
 whatever `temp_group` held before) or a unit that is not ours (an enemy cannot go into a group).
 At most once per `min_interval_s`. Only with the master switch on, like everything that acts.
 
-When (Steven, 2026-12-06: "我选了scv，还在看要选哪个建筑造的时候，那个菜单就已经没了，我还要
-重新点 V 或者重新点 B"; deviation 204): giving the selection back (step 4) puts SC2's command
-card back to its root, so a build menu (B, V) he has open closes, and a building's placement or a
-targeting cursor (A, a MULE, a scan) goes too. The API sees none of them: only his selection
-(`selected`) and his commands once they land (the intent stage calls `note_human`). So an update
-also waits
-  - while his selection holds a worker that builds (`wait_while_selected`: SCV, PROBE, DRONE;
-    not the MULE), until the selection changes ("worker selected"). In his game of 2026-12-06
-    (runs/20261206-210858) each of the 8 updates in the 4 s before a build order of his came
-    after a command of his to SCVs only: an SCV selected, most likely (docs/progress.md);
-  - for a pause between his actions (`quiet_s`; 0: off): right after a command of his lands
+When: giving the selection back (step 4) puts SC2's command card back to its root, so a build
+menu (B, V) the player has open closes, and a building's placement or a targeting cursor (A, a
+MULE, a scan) goes too: the player would have to press V or B again. The API sees none of them:
+only the player's selection (`selected`) and commands once they land (the intent stage calls
+`note_human`). So an update also waits
+  - while the selection holds a worker that builds (`wait_while_selected`: SCV, PROBE, DRONE;
+    not the MULE), until the selection changes ("worker selected"). In one played game each of
+    the 8 updates in the 4 s before a build order came after a command to SCVs only: an SCV
+    selected, most likely;
+  - for a pause between the player's actions (`quiet_s`; 0: off): right after a command lands
     (within `after_command_s`: that action is done, its cursor gone; one queued with Shift is
-    not, he may go on), or once he has given no command and changed no selection for `quiet_s`
-    ("waiting for a pause"). A selection changed with no command yet is the middle of
-    something: a hotkey may follow.
-  - while his selection holds more than one unit type (`wait_while_mixed`, on; 2026-12-09,
-    deviation 236): giving it back also puts SC2's Tab subgroup back to the first one, so after
-    he pressed Tab (to the marauders' Concussive Shells, the medivacs) the panel jumps back. The
-    API neither shows nor sets the subgroup: ObservationUI's multi panel lists the selected
-    units only, and no ActionUI is Tab (ActionMultiPanel selects or deselects units:
-    SingleSelect, DeselectUnit, SelectAllOfType, DeselectAllOfType; s2clientprotocol, checked
-    2026-12-09). With one type there is one subgroup, so then it goes ("mixed selection").
-New units that come meanwhile join at the next update. Each update's record says what he had
-selected (`selected_types`), the moment (`moment`), and how long it waited and why (`waited_s`,
-`waited_for`); the game's summary counts the updates that waited, by reason (`waited`).
+    not, the player may go on), or once the player has given no command and changed no
+    selection for `quiet_s` ("waiting for a pause"). A selection changed with no command yet is
+    the middle of something: a hotkey may follow.
+  - while the selection holds more than one unit type (`wait_while_mixed`, on): giving it back
+    also puts SC2's Tab subgroup back to the first one, so after the player pressed Tab (to the
+    marauders' Concussive Shells, the medivacs) the panel jumps back. The API neither shows nor
+    sets the subgroup: ObservationUI's multi panel lists the selected units only, and no
+    ActionUI is Tab (ActionMultiPanel selects or deselects units: SingleSelect, DeselectUnit,
+    SelectAllOfType, DeselectAllOfType; checked in s2clientprotocol). With one type there is one
+    subgroup, so then it goes ("mixed selection").
+New units that come meanwhile join at the next update. Each update's record says what the
+player had selected (`selected_types`), the moment (`moment`), and how long it waited and why
+(`waited_s`, `waited_for`); the game's summary counts the updates that waited, by reason
+(`waited`).
 
-Buildings (`buildings`, off by default; Steven, 2026-11-29: "能帮我把所有造出来的造兵建筑自动编队
-到 4 吗？", "你可以再切换回我的选中啊"): each finished production building (the three races',
-`building_types`) goes into `buildings_group` (4) once. The UI selects no building (army, idle
-workers, larva, warp gates only); spike S9 (runs/spikes/s9-*, docs/spike-results.md) found the
-way: with raw_affects_selection on, a raw autocast toggle of SMART selects the units it names
-and changes nothing else (Success), one unit type a command. So `buildings` gives, for each
-type, "select" these and "append" to the group, and the ledger's sink sends them inside the
-step's SelectionWrap: Set 9 (his selection), ..., Recall 9 (back), in one request, as it does
-every raw command once raw_affects_selection is on (copilot/lease/ledger.py). That switch is
-set before the game starts, so `buildings` is read then only (`buildings_on`); `!group off`
-stops the grouping, not the wrap. Recall 9 puts the command card back to its root as the army
-update's give-back does, so the buildings' update waits the same way (`_busy`: a worker, a
-mixed selection, no pause; 2026-12-09, deviation 235), with its own record of how long and why
-(`buildings_due`). The wrap of the copilot's other commands cannot wait (a split, a retreat):
-with `buildings` on, they still give the selection back at any moment (docs/manual-test.md).
-"""  # noqa: RUF002 (his words, with their full-width commas)
+Buildings (`buildings`, off by default): each finished production building (the three races',
+`building_types`) goes into `buildings_group` (4) once, and the player's selection is given
+back. The UI selects no building (army, idle workers, larva, warp gates only); spike S9
+(spikes/s9_select.py) found the way: with raw_affects_selection on, a raw autocast toggle of
+SMART selects the units it names and changes nothing else (Success), one unit type a command.
+So `buildings` gives, for each type, "select" these and "append" to the group, and the ledger's
+sink sends them inside the step's SelectionWrap: Set 9 (the player's selection), ..., Recall 9
+(back), in one request, as it does every raw command once raw_affects_selection is on
+(copilot/lease/ledger.py). That switch is set before the game starts, so `buildings` is read
+then only (`buildings_on`); `!group off` stops the grouping, not the wrap. Recall 9 puts the
+command card back to its root as the army update's give-back does, so the buildings' update
+waits the same way (`_busy`: a worker, a mixed selection, no pause), with its own record of how
+long and why (`buildings_due`). The wrap of the copilot's other commands cannot wait (a split,
+a retreat): with `buildings` on, they still give the selection back at any moment.
+"""
 
 from __future__ import annotations
 
@@ -104,11 +98,11 @@ from copilot.snapshot import Snapshot
 PLAYER_SELF = 1  # UnitInfo.player_relative
 MIXED = "the selection may hold units of the excluded group"
 WORKER = "worker selected"  # wait_while_selected
-TAB = "mixed selection"  # wait_while_mixed: his Tab subgroup would go back to the first
+TAB = "mixed selection"  # wait_while_mixed: the Tab subgroup would go back to the first
 PAUSE = "waiting for a pause"  # quiet_s, after_command_s
 NOT_SEEN = "selection not seen"  # buildings: someone else's unit selected, its tag unknown
-# his last action the API sees (`AutoGroup.activity`): a command (or an autocast toggle) that
-# landed, a queued one (Shift: he may go on), or a selection changed
+# the player's last action the API sees (`AutoGroup.activity`): a command (or an autocast
+# toggle) that landed, a queued one (Shift: the player may go on), or a selection changed
 COMMAND, QUEUED, SELECTION = "command", "queued", "selection"
 
 
@@ -167,25 +161,25 @@ class AutoGroup:
         self._last = float("-inf")
         self._excluded: tuple[int, str] = (0, "")  # the excluded group's count and leader
         self._count_at_update = 0  # the excluded group's count when the last update was sent
-        self.merges = 0  # updates after he appended to the excluded group (Shift+1)
+        self.merges = 0  # updates after the player appended to the excluded group (Shift+1)
         self.expect: Expect | None = None
         self.done = 0
         self.steals = 0
         self.selection_kept = 0
         self.selection_changed = 0
         self.outcome: dict[str, object] | None = None  # this step's check of the last update
-        # when to update (2026-12-06): no worker selected, and a pause in his actions
+        # when to update: no worker selected, and a pause in the player's actions
         self.wait_types = frozenset(cfg.wait_while_selected)
-        # 2026-12-09: nor while more than one unit type is selected (his Tab subgroup); a
-        # scenario turns it off and on (scenarios/group.py)
+        # nor while more than one unit type is selected (the Tab subgroup); a scenario turns it
+        # off and on (scenarios/group.py)
         self.wait_mixed = cfg.wait_while_mixed
-        self.activity: tuple[int, str] | None = None  # his last action: (game loop, kind)
-        self._seen: frozenset[int] | None = None  # his selection last step (None: not known)
+        self.activity: tuple[int, str] | None = None  # the player's last action: (loop, kind)
+        self._seen: frozenset[int] | None = None  # the selection last step (None: not known)
         self._step_loop = -1  # the last step's game loop
         self.army_due = Due()  # the army update: since when, why it waited, the counts
         # buildings: only when the game started with them (raw_affects_selection)
         self.buildings_on = cfg.wraps_selection
-        self.buildings_due = Due()  # held by the same rules (`_busy`; deviation 235)
+        self.buildings_due = Due()  # held by the same rules (`_busy`)
         self.buildings_known: set[int] = set()  # put in the group once (tags; never again)
         self.buildings_added = 0
         self.marked: dict[int, float] = {}  # tag -> game time its overlay label goes
@@ -215,8 +209,9 @@ class AutoGroup:
         return (snap.ui_groups.get(g, 0), snap.ui_group_leaders.get(g, ""))
 
     def note_human(self, loop: int, queued: bool = False) -> None:
-        """A command (or an autocast toggle) of his landed at game loop `loop` (the pipeline's
-        intent stage, before `step`): queued (Shift) he may go on, else that action is done."""
+        """A command (or an autocast toggle) of the player's landed at game loop `loop` (the
+        pipeline's intent stage, before `step`): queued (Shift) the player may go on, else that
+        action is done."""
         if self.activity is None or loop >= self.activity[0]:
             self.activity = (loop, QUEUED if queued else COMMAND)
 
@@ -260,7 +255,7 @@ class AutoGroup:
             "steal": plan.steal,
             "restore": plan.restore,
             "selected": len(snap.selection),
-            # what he had selected, by type (the next game can be checked against his builds)
+            # what the player had selected, by type (the next game can be checked against it)
             "selected_types": dict(Counter(self._types(snap))),
             "moment": self.moment(snap),
             "waited_s": waited_s,
@@ -269,9 +264,9 @@ class AutoGroup:
         return self.sequence(plan), record
 
     def moment(self, snap: Snapshot) -> str:
-        """Why now is a moment to update (the pause rule; `_busy`): "after_command" (his command
-        just landed), "quiet" (no action of his for quiet_s), "first" (none seen yet), "any"
-        (the rule off)."""
+        """Why now is a moment to update (the pause rule; `_busy`): "after_command" (the
+        player's command just landed), "quiet" (no action of the player's for quiet_s), "first"
+        (none seen yet), "any" (the rule off)."""
         if self.cfg.quiet_s <= 0:
             return "any"
         if self.activity is None:
@@ -285,10 +280,10 @@ class AutoGroup:
         return ""
 
     def _busy(self, snap: Snapshot) -> str | None:
-        """Giving his selection back would undo something of his: a worker selected (its build
-        menu; wait_while_selected), more than one unit type (his Tab subgroup;
-        wait_while_mixed), or he is in the middle of something (no pause: `moment`). The army
-        update and the buildings' alike. None: now is fine."""
+        """Giving the selection back would undo something of the player's: a worker selected
+        (its build menu; wait_while_selected), more than one unit type (the Tab subgroup;
+        wait_while_mixed), or the player is in the middle of something (no pause: `moment`).
+        The army update and the buildings' alike. None: now is fine."""
         types = set(self._types(snap))
         if self.wait_types & types:
             return WORKER
@@ -302,8 +297,9 @@ class AutoGroup:
         return [snap.own[t].type_name for t in sorted(snap.selected) if t in snap.own]
 
     def _watch_selection(self, snap: Snapshot) -> None:
-        """His selection changed since the last step (not by deaths, not by the last update):
-        an action of his, unless a command of his landed this step too (it came after)."""
+        """The player's selection changed since the last step (not by deaths, not by the last
+        update): an action of the player's, unless a command of theirs landed this step too (it
+        came after)."""
         now = snap.selected | frozenset(snap.selected_other)
         before, self._seen = self._seen, now
         last_step, self._step_loop = self._step_loop, snap.loop
@@ -330,10 +326,10 @@ class AutoGroup:
 
     def buildings(self, snap: Snapshot) -> tuple[list[GroupAction], dict[str, object] | None]:
         """The finished production buildings not in `buildings_group` yet: for each type, a
-        "select" of them and an "append" (one raw selection keeps one type: S9 round 3), sent
+        "select" of them and an "append" (one raw selection keeps one type: spike S9), sent
         inside the step's selection wrap. Waits while someone else's unit is selected and its
         tag is not seen (the wrap could not select it again), and when the army update would
-        (`_busy`: the wrap's give-back resets his command card and Tab subgroup too)."""
+        (`_busy`: the wrap's give-back resets the command card and Tab subgroup too)."""
         group = self.cfg.buildings_group
         if not self.buildings_on or group is None:
             return [], None
@@ -351,7 +347,7 @@ class AutoGroup:
             return [], None
         self.buildings_known |= set(new)
         self.buildings_added += len(new)
-        self._seen = None  # the wrap changes the selection and gives it back: not his action
+        self._seen = None  # the wrap changes the selection and gives it back: not the player's
         waited_s, waited_for = due.sent(snap.time)
         by_type: dict[str, list[int]] = {}
         for tag, kind in sorted(new.items()):
@@ -403,8 +399,8 @@ class AutoGroup:
         if not selected & army and leader not in kinds:
             return Plan(steal=True, restore="saved")  # nothing that can be in it
         if len(selected) == count and leader in kinds:
-            # group 1 selected (he pressed 1, or a merge left it so), even when it is the whole
-            # army: it stays as it is, the new units go to group 2 only (Recall 9 leaves it)
+            # group 1 selected (the player pressed 1, or a merge left it so), even when it is the
+            # whole army: it stays, the new units go to group 2 only (Recall 9 leaves it)
             return Plan(steal=True, restore="saved")
         old = self.grouped & army
         if army <= selected or (old and old <= selected):

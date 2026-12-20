@@ -1,4 +1,4 @@
-"""The shared switches' ids, chat words and display order, written once (code audit, 2026-11-26).
+"""The shared switches' ids, chat words and display order, written once.
 
 Every other list is made from these:
   - copilot/control/chat.py: BEHAVIOR_WORDS, MACRO_WORDS, COACH_WORDS (the `!` commands; the
@@ -27,7 +27,7 @@ class Named:
 
 @dataclass(frozen=True)
 class CoachRule(Named):
-    """One of the coach's rules switched on its own (deviation 190)."""
+    """One of the coach's rules switched on its own."""
 
     config: tuple[str, ...] = ()  # its section of CoachConfig, whose `enabled` is the switch
 
@@ -40,12 +40,12 @@ MICRO: tuple[Named, ...] = (
     Named("blink_back", ("blink",)),
     Named("auto_join", ("join",)),
     Named("kite", ("kite",)),
-    Named("air_focus", ("aa",)),  # an air army shoots anti-air first (deviation 306)
-    Named("armed_first", ("armed",)),  # the armed before the harmless (deviation 312)
+    Named("air_focus", ("aa",)),  # an air army shoots anti-air first
+    Named("armed_first", ("armed",)),  # the armed before the harmless
     Named("unseen_fire", ("unseen",)),
     Named("march", ("march",)),
     Named("support_safety", ("safety",)),
-    # the scout key's behavior (2026-12-07); `!scout` alone sends the selection, `!scout on|off`
+    # the scout key's behavior; `!scout` alone sends the selection, `!scout on|off`
     # stays the coach's scouting reminders
     Named("scout_run", ("scoutrun",)),
 )
@@ -57,14 +57,14 @@ MACRO: tuple[Named, ...] = (
     Named("auto_worker", ("scv",)),
     Named("auto_gas", ("gas",)),
     Named("auto_cancel", ("cancel",)),
-    Named("auto_deploy", ("deploy",)),  # shared micro with a mode (deviation 185)
-    Named("auto_step", ("step",)),  # the build's step made for you, off by default (2026-11-27)
+    Named("auto_deploy", ("deploy",)),  # shared micro with a mode
+    Named("auto_step", ("step",)),  # the build's step made for you, off by default
 )
-# The coach's rules switched on their own (2026-11-26, for Steven's test: the plan, the scout,
-# "钱够了" and the two hints of deviation 187; deviation 190). In the start window and
-# --assist (copilot/assists.py); in game !plan|!scout|!afford|!more|!gasmore on|off. 2026-11-30
-# (getting ready to open-source): the skip of a step left behind ("先跳过星门"; off: the build
-# waits for it) and the upgrade hints ("锻炉空着: 升地面攻击二级") too: !skip|!upgrade on|off.
+# The coach's rules switched on their own: the plan, the scout, "钱够了", the hints for more
+# production ("再造一个兵营") and more gas ("再造一个气矿"), the skip of a step left behind
+# ("先跳过星门"; off: the build waits for it) and the upgrade hints ("锻炉空着: 升地面攻击二级").
+# In the start window and --assist (copilot/assists.py); in game
+# !plan|!scout|!afford|!more|!gasmore|!skip|!upgrade on|off.
 COACH_RULES: tuple[CoachRule, ...] = (
     CoachRule("plan", ("plan",), ("plan",)),
     CoachRule("scout", ("scout",), ("scout",)),
@@ -117,5 +117,5 @@ def short_names() -> dict[str, str]:
             out.setdefault(behavior_id, word)
     for behavior_id, word in first_words(words(COACH_RULES)).items():
         out.setdefault(behavior_id, word)
-    out.setdefault("reinforce", "reinforce")  # the Computer's reinforcements (deviation 264)
+    out.setdefault("reinforce", "reinforce")  # the Computer's reinforcements
     return out

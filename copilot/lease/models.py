@@ -1,4 +1,4 @@
-"""Lease data model (docs/design.md section 4)."""
+"""Lease data model."""
 
 from __future__ import annotations
 
@@ -16,11 +16,11 @@ MOVE_MOVE = AbilityId.MOVE_MOVE.value
 STOP_STOP = AbilityId.STOP_STOP.value
 HOLDPOSITION_HOLD = AbilityId.HOLDPOSITION_HOLD.value
 ATTACK_ATTACK = AbilityId.ATTACK_ATTACK.value
-# A Battlecruiser's orders carry its own abilities (scenario terran_yamato, 2026-12-10: your
+# A Battlecruiser's orders carry its own abilities (scenario terran_yamato: your
 # move, hold and stop show on it as MOVE_BATTLECRUISER 3776, HOLDPOSITION_BATTLECRUISER 3778 and
 # STOP_BATTLECRUISER 3783; the attack the game gives it after a Yamato is ATTACK_BATTLECRUISER
 # 3771). The intent detector compares orders by the general ability (`general`), so these are
-# not read as your take-back (deviation 248).
+# not read as your take-back.
 SAME_ORDER: Mapping[int, int] = {
     AbilityId.ATTACK_BATTLECRUISER.value: ATTACK_ATTACK,
     AbilityId.MOVE_BATTLECRUISER.value: MOVE_MOVE,
@@ -36,10 +36,10 @@ def general(ability_id: int) -> int:
 
 # Channelled casts: another order before the cast is out stops it (a Yamato is not spent, but
 # its time is lost and the target may get away). While a unit carries one (its first order), no
-# other behavior leases it (lease.keep_channels; Steven 2026-12-10, deviation 247). Yamato: the
-# hit 1.3 s after the order, the order on 2.3 s (scenario terran_yamato). Tactical Jump, left
-# alone the same way: the BC at its landing spot 1.5 s after the order, the order on 5.5 s; the
-# game refuses a repair on it from 1.2 s until the order goes (scenario terran_repair, 251).
+# other behavior leases it (lease.keep_channels). Yamato: the hit 1.3 s after the order, the
+# order on 2.3 s (scenario terran_yamato). Tactical Jump, left alone the same way: the BC at its
+# landing spot 1.5 s after the order, the order on 5.5 s; the game refuses a repair on it from
+# 1.2 s until the order goes (scenario terran_repair).
 CHANNELS = frozenset({AbilityId.YAMATO_YAMATOGUN.value, AbilityId.EFFECT_TACTICALJUMP.value})
 
 
@@ -52,7 +52,7 @@ class Command:
     target_tag: int | None = None
     toggle: bool = False  # toggle the ability's autocast instead of using it (auto_repair)
     # after the unit's current orders (shift): a group order restored behind an SCV that must
-    # finish its building (auto_supply, 2026-11-23)
+    # finish its building (auto_supply)
     queue: bool = False
 
     @classmethod
@@ -116,7 +116,7 @@ class IssuedCommand:
 class OrderSnapshot:
     """The unit's order before the lease, to put back when it ends (restore "prior"): the one it
     was given (UnitView.order), never one it carries for itself (a carrier's interceptors being
-    built: the game refused that as a restore; deviation 362)."""
+    built: the game refused that as a restore)."""
 
     ability_id: int | None  # None = idle
     target_tag: int | None = None
@@ -145,11 +145,10 @@ class EndReason(Enum):
     CANNOT_ORDER = "cannot_take_orders"
 
 
-# Buffs under which SC2 refuses a unit's commands, YouCantIssueCommandsToThatUnit (simtest
-# 2026-11-25: unseen_fire's moves to a sentry, 10 times, vs an Air AI's oracles): a Stasis Ward,
-# an enemy's Neural Parasite, a phoenix's Graviton Beam, stasis. Rule 3: BuffId names in
-# burnysc2 7.3.0 and in data/stableid-98745.json (OracleStasisTrapTarget, NeuralParasite,
-# GravitonBeam, Stasis). Deviation 108.
+# Buffs under which SC2 refuses a unit's commands, YouCantIssueCommandsToThatUnit (a simtest:
+# unseen_fire's moves to a sentry, 10 times, vs an Air AI's oracles): a Stasis Ward, an enemy's
+# Neural Parasite, a phoenix's Graviton Beam, stasis. BuffId names checked in burnysc2 7.3.0 and
+# in data/stableid-98745.json (OracleStasisTrapTarget, NeuralParasite, GravitonBeam, Stasis).
 NO_ORDERS = frozenset({"ORACLESTASISTRAPTARGET", "NEURALPARASITE", "GRAVITONBEAM", "STASIS"})
 # Buffs that root a unit: it takes orders but does not move (FungalGrowth in stableid)
 ROOTED = frozenset({"FUNGALGROWTH"})
@@ -195,18 +194,18 @@ class LeaseRequest:
     structure: bool = False  # may lease a building (auto_worker's townhalls)
     share: bool = True  # counted in rule 5's army share (lease.max_fraction); kite: no
     # In rule 5's two caps (lease.max_concurrent, max_fraction) and counted in them. effect_dodge:
-    # no (Steven 2026-12-15, "两个都修"; deviation 298): every unit in a storm dodges at once
+    # no: every unit in a storm dodges at once
     capped: bool = True
-    # A one-step cast that keeps the unit's order (Terran's stim, siege; deviation 182): in no
+    # A one-step cast that keeps the unit's order (Terran's stim, siege): in no
     # lease cap, no cooldown after it, and a lease it takes over is put aside and given back
     # when it ends (kite's lease runs on after the stim)
     cast: bool = False
-    # The human asked for it just now (the scout key with the unit selected; 2026-12-07): his
-    # own take-back cooldown, the cooldown and his last command do not hold it back (rules 2,
-    # 3 and 4). Every other rule holds.
+    # The human asked for it just now (the scout key with the unit selected): the take-back
+    # cooldown, the cooldown and the human's last command do not hold it back (rules 2, 3 and 4).
+    # Every other rule holds.
     asked: bool = False
     # It may take a worker the human has selected (lease.leave_selected_workers): the scout key
-    # sends the units he has selected, on purpose (scout_run; deviation 348)
+    # sends the selected units, on purpose (scout_run)
     selected_ok: bool = False
 
 
@@ -222,7 +221,7 @@ class Lease:
     unit_type: str = ""
     last_issued: IssuedCommand | None = None
     # Step of the latest human group order this lease ran through (it replaced `prior`; only a
-    # group a-move on the ground keeps a lease, deviation 355); until the bot re-sends its own
+    # group a-move on the ground keeps a lease); until the bot re-sends its own
     # command the unit follows that order (signal B must not fire).
     group_order_step: int | None = None
     group_orders: int = 0
@@ -235,16 +234,16 @@ class Lease:
     capped: bool = True  # LeaseRequest.capped: in rule 5's caps and counted in them
     reason: str = ""  # what triggered it (LeaseRequest.reason), for a `!bug` mark's state
     cast: bool = False  # LeaseRequest.cast
-    selected_ok: bool = False  # LeaseRequest.selected_ok: commands a worker he has selected too
+    selected_ok: bool = False  # LeaseRequest.selected_ok: commands a selected worker too
 
     def following_group_order(self) -> bool:
         """The unit runs the human's group order and the bot has not re-asserted since.
 
-        The group order is kept in pipeline step 2 and the bot re-asserts in step 6 of the same
-        step, so a command sent in the group order's own step counts as the re-assert (`<`, not
-        `<=`). With `<=` the lease still looked like following on the next step and sent the
-        same command again; burnysc2 drops a command the unit already has, so the duplicate was
-        never echoed (Protoss session, 2026-11-23: one echo missing per group order)."""
+        The group order is kept in the pipeline's intent stage and the bot re-asserts in the
+        issue stage of the same step, so a command sent in the group order's own step counts as
+        the re-assert (`<`, not `<=`). With `<=` the lease still looked like following on the
+        next step and sent the same command again; burnysc2 drops a command the unit already
+        has, so the duplicate was never echoed (one echo missing per group order)."""
         if self.group_order_step is None:
             return False
         return self.last_issued is None or self.last_issued.step < self.group_order_step

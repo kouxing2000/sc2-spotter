@@ -1,9 +1,9 @@
-"""Post-game summary (section 10): per behavior, how often it took a unit, how often the human
-took it back (the override rate; > 30 % means it gets in the way), how long leases lasted, and
-on_step timing against the 20 ms budget (gate G1 wants p95 < 20 ms).
+"""Post-game summary: per behavior, how often it took a unit, how often the human took it back
+(the override rate; > 30 % means it gets in the way), how long leases lasted, and on_step timing
+against the 20 ms budget (p95 should be under 20 ms).
 
-Phase 3 (gate G3): the coach's lines per rule, and for each supply block how long before it
-the first supply_soon warning was spoken since the block before it (G3: at least 5 s)."""
+The coach's lines per rule, and for each supply block how long before it the first supply_soon
+warning was spoken since the block before it (it should be at least 5 s)."""
 
 from __future__ import annotations
 
@@ -14,19 +14,19 @@ from copilot.config import LOOPS_PER_SECOND
 from copilot.telemetry.bases import bases_summary, format_bases
 
 OVERRIDE_RATE_LIMIT = 0.30
-# taken back is how he ends these, not a sign they get in the way (scout_run, 2026-12-07: "cancel
-# is just give it a new command?"): no flag over the limit
+# taken back is how the player ends these, not a sign they get in the way (scout_run: a new
+# command cancels a scouting run): no flag over the limit
 ENDED_BY_HIM = frozenset({"scout_run"})
 ON_STEP_P95_BUDGET_MS = 20.0
-SUPPLY_WARN_LEAD_S = 5.0  # gate G3: the supply warning at least this long before the block
+SUPPLY_WARN_LEAD_S = 5.0  # the supply warning at least this long before the block
 SUPPLY_WARN_WINDOW_S = 60.0  # a warning older than this does not count for a block
 
 
 def supply_blocked(supply_left: float, supply_cap: float, waiting: bool | None) -> bool:
-    """A supply block, the summary's rule (deviation 213): below the 200 cap, while something
-    waits for supply (`waiting`: the coach's supply_waiting found one); None (not known: no
-    race, micro only) at 0 supply left, the old rule. RunStats counts with it, and the
-    simtest's supply_blocked mark marks with it (scenarios/sim_detectors.py, deviation 225)."""
+    """A supply block, the summary's rule: below the 200 cap, while something waits for supply
+    (`waiting`: the coach's supply_waiting found one); None (not known: no race, micro only) at
+    0 supply left. RunStats counts with it, and the simtest's supply_blocked mark marks with it
+    (scenarios/sim_detectors.py)."""
     if not 0 < supply_cap < 200:
         return False
     return supply_left <= 0 if waiting is None else waiting
@@ -56,15 +56,15 @@ class RunStats:
         self.superseded_group = 0  # deliberate: a lease re-asserted over a group order
         self.group_orders_kept = 0
         self.group_order_reasserts = 0
-        # leases a group order that is not an a-move took back (deviation 355)
+        # leases a group order that is not an a-move took back
         self.group_order_takebacks = 0
         self.step_ms: list[float] = []
-        # Supply blocks: does auto_supply keep up? (Steven, G2). Below 200, while something
-        # waits for supply (deviation 213: an idle production building, larva or a townhall
-        # short of workers that could start its unit but for the supply; the coach's
-        # supply_waiting); without that (micro only) 0 supply left. The old number, supply
-        # used (with what is in production) at the cap, waiting or not: supply_capped_loops
-        # (the scenarios that spawn their load by debug measure auto_supply with it)
+        # Supply blocks: does auto_supply keep up? Below 200, while something waits for supply
+        # (an idle production building, larva or a townhall short of workers that could start
+        # its unit but for the supply; the coach's supply_waiting); without that (micro only)
+        # 0 supply left. Supply used (with what is in production) at the cap, waiting or not:
+        # supply_capped_loops (the scenarios that spawn their load by debug measure
+        # auto_supply with it)
         self.supply_blocked_loops = 0
         self.supply_blocks = 0
         self.supply_capped_loops = 0
@@ -76,10 +76,10 @@ class RunStats:
         self.coach_lines: dict[str, Counter[str]] = defaultdict(Counter)  # rule -> why
         self.ui_errors = 0  # control-group requests the game refused
         self.kill_switch_offs = 0
-        self.kill_switch_leases_left = 0  # leases still there in the frame it went off (G2: 0)
+        self.kill_switch_leases_left = 0  # leases still there in the frame it went off (want 0)
         self.base_samples: list[dict[str, Any]] = []  # `bases` events (copilot/telemetry/bases.py)
         self.holds: dict[str, list[float]] = defaultdict(list)  # item -> seconds of each hold
-        # Steven's `!bug <note>` marks (Copilot.mark) and the `state` samples (telemetry/state.py)
+        # the player's `!bug <note>` marks (Copilot.mark) and the `state` samples (state.py)
         self.marks: list[dict[str, Any]] = []
         self.states: list[dict[str, Any]] = []
 
@@ -135,7 +135,7 @@ class RunStats:
         self, loop: int, supply_left: float, supply_cap: float, waiting: bool | None = None
     ) -> bool | None:
         """Track the time blocked (cap below 200): while something waits for supply
-        (`waiting`, deviation 213), or at 0 supply left without it (None); and the time at the
+        (`waiting`), or at 0 supply left without it (None); and the time at the
         cap either way (supply_capped_loops). Returns True when a block starts, False when one
         ends, None otherwise."""
         capped = supply_blocked(supply_left, supply_cap, None)
@@ -208,7 +208,7 @@ class RunStats:
             "on_step_ms": percentiles(self.step_ms),
             "supply_blocked_s": round(self.supply_blocked_loops / LOOPS_PER_SECOND, 1),
             "supply_blocks": self.supply_blocks,
-            # at the cap, waiting or not (the old supply_blocked_s; deviation 213)
+            # at the cap, waiting or not
             "supply_capped_s": round(self.supply_capped_loops / LOOPS_PER_SECOND, 1),
             "coach": {rule: dict(c) for rule, c in sorted(self.coach_lines.items())},
             "supply_warnings": self.supply_warnings(),
@@ -218,7 +218,7 @@ class RunStats:
         }
         if self.base_samples:
             out["bases"] = bases_summary(self.base_samples)
-        if self.holds:  # money held for something (Steven, 2026-11-24: as short as possible)
+        if self.holds:  # money held for something (holds should be as short as possible)
             out["holds"] = {
                 item: {
                     "count": len(v),
@@ -291,7 +291,7 @@ def format_summary(summary: dict[str, Any]) -> str:
         releases = ", ".join(f"{k} {v}" for k, v in sorted(b["releases"].items()))
         lines.append(f"    ended: {releases or 'none'}; over max_loops: {b['over_max_loops']}")
     left = summary.get("selected_workers_left") or {}
-    if left:  # deviation 348: a worker you had selected was yours
+    if left:  # a worker you had selected was yours
         rows = []
         for behavior, row in sorted(left.items()):
             steps = ", ".join(f"{k} {v}" for k, v in sorted(row.items()) if k != "times")
@@ -305,7 +305,7 @@ def format_summary(summary: dict[str, Any]) -> str:
             f"leases left in that frame: {left}" + ("  <-- G2 FAIL" if left else "")
         )
     if "supply_blocks" in summary:
-        # something waited for supply (deviation 213); a summary from before has no capped
+        # something waited for supply; an older summary has no capped
         capped = summary.get("supply_capped_s")
         at_cap = f" (at the cap {capped} s)" if capped else ""
         if summary["supply_blocks"]:
@@ -359,7 +359,7 @@ def format_summary(summary: dict[str, Any]) -> str:
             f"{ledger['echoes_missing']} never echoed, {ledger['refused']} refused"
             + (f", {sum(dropped.values())} dropped by the game" if dropped else "")
         )
-        if dropped:  # taken, not carried out: you spent first, the target died (deviation 166)
+        if dropped:  # taken, not carried out: you spent first, the target died
             whose = ledger.get("dropped_by_behavior") or {}
             lines.append(
                 "    dropped: "
@@ -368,7 +368,7 @@ def format_summary(summary: dict[str, Any]) -> str:
                 + ", ".join(f"{k} {v}" for k, v in sorted(whose.items()))
                 + ")"
             )
-        # whose went missing, and what the game refused (deviation 84)
+        # whose went missing, and what the game refused
         missing = ledger.get("missing_by_behavior") or {}
         if missing:
             lines.append(
@@ -392,7 +392,7 @@ def format_summary(summary: dict[str, Any]) -> str:
             f"{summary.get('group_order_reasserts', 0)} times, "
             f"{summary.get('superseded_group_orders', 0)} more by timing; on purpose)"
         )
-    if summary.get("group_order_takebacks"):  # deviation 355
+    if summary.get("group_order_takebacks"):
         lines.append(
             f"  group orders that took a lease back: {summary['group_order_takebacks']} "
             "(right-click, move, stop...: yours at once, as an order to one unit)"
@@ -422,7 +422,7 @@ def _coach_lines(summary: dict[str, Any]) -> list[str]:
             + (f" (next: {current})" if current else "")
             + (" (paused)" if build.get("paused") else "")
         )
-        # its prompts paused (build_pause, deviation 366), and a !build that ended it
+        # its prompts paused (build_pause), and a !build that ended it
         pause = build.get("pause")
         if pause:
             named = f"!build {pause['key']} named" if pause.get("key") else "no build named"

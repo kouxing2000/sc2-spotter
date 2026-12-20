@@ -1,37 +1,37 @@
-"""Chat commands (section 7): typed in the game chat, read from `self.state.chat` (S5).
+"""Chat commands: typed in the game chat, read from `self.state.chat` (spike S5).
 
 Only messages starting with `!` count; everything else is ordinary chat and ignored.
 
   !on / !off                         master switch (the kill switch)
   !dodge|!split|... on|off           one micro behavior (its words: copilot/control/names.py)
   !voice on|off                      voice (mute)
-  !coach on|off                      the coach's reminders (section 8); voice stays on
+  !coach on|off                      the coach's reminders; voice stays on
   !group on|off                      auto_group: new army in control group 2, minus group 1 (the
                                      numbers: auto_group.group, exclude_group; the start window)
   !build list|KEY|off                the coach's build order: list, switch, none
   !army list|NAME                    the build's army mix (its armies: section)
-  !work|!supply|... off|remind|auto  a moded behavior's mode (deviation 36; names.py); a race
+  !work|!supply|... off|remind|auto  a moded behavior's mode (names.py); a race
                                      adds words (RaceProfile.chat_words: !chrono, !drone...)
   !scout                             the units selected go scouting (scout_run, as the scout
-                                     key: hotkeys.scout, Ctrl+E; 2026-12-07/08)
-  !plan|!scout|!afford|!more|!gasmore|!skip|!upgrade on|off   a coach rule (deviation 190):
+                                     key: hotkeys.scout, Ctrl+E)
+  !plan|!scout|!afford|!more|!gasmore|!skip|!upgrade on|off   a coach rule:
                                      the plan, the scout, "钱够了", "再造一个兵营", "再造一个气矿",
                                      "先跳过星门" (off: the build waits), "锻炉空着: 升攻击二级"
   !status                            say the switches that are off or on remind ("其余都开着");
-                                     every switch goes to the game chat (deviation 190)
+                                     every switch goes to the game chat
   !help                              every command and what it switches, to the game chat
   !bug <note> / !mark <note>         mark this moment: the note (any language) and the state
-                                     then go in the log and the post-game summary (Steven,
-                                     2026-11-24: to find what the copilot did wrong, later)
+                                     then go in the log and the post-game summary (to find
+                                     what the copilot did wrong, later)
   !reinforce [N]                     reinforcements for the Computer now: N percent of your
                                      army (default reinforce.percent); the hotkey too
-                                     (hotkeys.reinforce; copilot/reinforce.py, deviation 264)
+                                     (hotkeys.reinforce; copilot/reinforce.py)
   !reinforce off|remind|auto         its mode: remind asks after a won fight (English words
-                                     only, as every command: Steven, 2026-12-14)
+                                     only, as every command)
   !restart                           this game again from the start on the same SC2, a new
-                                     copilot and run folder (Steven, 2026-12-16; deviation 347):
-                                     a game a person plays from `copilot play` or the start
-                                     window; unattended runs ignore it (copilot/runner.py)
+                                     copilot and run folder: a game a person plays from
+                                     `copilot play` or the start window; unattended runs
+                                     ignore it (copilot/runner.py)
 
 S5: the human's own messages arrive with the human's player id, and Chinese text arrives intact;
 messages can carry leading spaces, so they are stripped.
@@ -49,7 +49,7 @@ from copilot.reinforce import parse_args
 # ids are copilot/control/names.py's
 BEHAVIOR_WORDS = names.words(names.MICRO)
 ON_OFF = {"on": True, "off": False}
-MACRO_WORDS = names.words(names.MACRO)  # !deploy off|remind|auto (deviation 185)
+MACRO_WORDS = names.words(names.MACRO)  # !deploy off|remind|auto
 MODES = ("off", "remind", "auto")
 # chat word -> one of the coach's rules (copilot/control/switches.py COACH_SWITCHES)
 COACH_WORDS = names.words(names.COACH_RULES)
@@ -57,7 +57,7 @@ MARK_WORDS = ("bug", "mark")
 SCOUT = "scout"  # the scout key's action, and `!scout` alone: the selection goes scouting
 REINFORCE = "reinforce"  # the hotkey's action and the kind; its chat words: REINFORCE_WORDS
 REINFORCE_WORDS = ("reinforce",)
-RESTART = "restart"  # !restart: the kind, and its word (deviation 347)
+RESTART = "restart"  # !restart: the kind, and its word
 
 
 @dataclass(frozen=True)

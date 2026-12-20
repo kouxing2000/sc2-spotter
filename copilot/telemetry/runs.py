@@ -1,11 +1,11 @@
 """runs/index.jsonl, one line per game, and `copilot runs`, which lists the last games and sums
-them up (Steven, 2026-11-24: logging good enough to find what to improve): the override rate
-per behavior, recurring errors, what the game refused, supply blocks and the `!bug` marks.
+them up, to find what to improve: the override rate per behavior, recurring errors, what the
+game refused, supply blocks and the `!bug` marks.
 
 Each line (`index_record`): when, the command and its kind (play, autotest, scenario...), race
 and opponent, map, build, the assists that differ from the shipped config, result, game and
 wall time, errors, the ledger's refused and never-echoed commands, supply blocked, the marks,
-the Computer's reinforcements (`reinforced`: how many, their value; deviation 264) and the run
+the Computer's reinforcements (`reinforced`: how many, their value) and the run
 folder. The runner appends it at the end of every game (`telemetry.run_index`). A reinforced
 game is kept apart: its result shows "Victory+R" in the table and counts under "Victory
 (reinforced)" in the totals, so it does not count as a plain win against that Computer.
@@ -170,7 +170,7 @@ COLUMNS = (
 
 
 def result_text(r: Mapping[str, Any]) -> str:
-    """The game's result; "+R" after it when the Computer got reinforcements (deviation 264)."""
+    """The game's result; "+R" after it when the Computer got reinforcements."""
     result = str(r.get("result") or ("error" if r.get("error") else "-"))
     return result + "+R" if r.get("reinforced") else result
 

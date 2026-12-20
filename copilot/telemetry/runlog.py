@@ -1,5 +1,5 @@
-"""copilot.log: a text log in each run folder (Steven, 2026-11-24: "make sure we have a mechanism
-which have good logging for future improve opportunity and debug troubleshoot").
+"""copilot.log: a text log in each run folder, good enough to debug a game and to find what to
+improve.
 
 Everything the process writes to its console goes into the log too: our `[copilot]` lines and
 the post-game summary, burnysc2's loguru lines, warnings, and every traceback (an uncaught
@@ -17,8 +17,8 @@ sys.stdout and sys.stderr. Until a game's run folder exists the lines are kept i
 last KEEP_LINES). The runner's `open_run(run_dir)` writes them to run_dir/copilot.log and the
 rest follows there, until the next run opens (a scenario's next game) or the process ends, so
 the post-game summary is in it too. The caller only puts a line on a queue; a background
-thread writes the file (rule 5: nothing blocking in on_step). Always UTF-8 (CLAUDE.md: this
-Windows defaults to cp1252).
+thread writes the file (nothing blocking in on_step). Always UTF-8 (Windows defaults to
+cp1252).
 
 burnysc2 sends its loguru lines to the console at INFO (sc2/main.py); `open_run` keeps that and
 adds the log file at `telemetry.log_level` (DEBUG: every step's requests, a lot).

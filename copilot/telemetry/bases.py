@@ -1,10 +1,10 @@
-"""Workers per base over the game (Steven, 2026-11-23: "not works for 2nd, 3rd bases?"): so the
-next game's log says whether a new base filled, and how fast, without a replay.
+"""Workers per base over the game: so the next game's log says whether a new base (the second,
+the third) filled, and how fast, without a replay.
 
 Every `telemetry.bases_every_s` (5 s) of game time the pipeline emits one `bases` event, from
 the snapshot in one pass over the own units (cheap: the on_step path):
   bases    [tag, x, y, build progress, assigned, ideal, minerals left] per own townhall
-           (SC2's mineral worker count, as Steven sees it in game), finished or not; minerals
+           (SC2's mineral worker count, as the player sees it in game), finished or not; minerals
            left in its fields (copilot/macro/bases.py; None when one is out of sight)
   gas      [tag, its base's tag (0: none), build progress, assigned, ideal] per gas building
   workers  the race's workers in the observation (not those inside a gas building)
@@ -12,7 +12,7 @@ the snapshot in one pass over the own units (cheap: the on_step path):
 RunStats keeps the samples; `bases_summary` turns them into the post-game summary's
 "bases over time": one row a minute, and for each base when it finished and when it first
 had its ideal (the same for each gas building), and the minerals each base had left at the end
-(Steven, 2026-11-24: "考虑到每个矿的资源情况").
+(how much each base's fields still hold matters too).
 """
 
 from __future__ import annotations

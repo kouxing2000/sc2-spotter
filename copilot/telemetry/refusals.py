@@ -1,6 +1,5 @@
-"""The game's refusals of the copilot's commands, against what is expected (test audit,
-2026-11-25: 68 refusals in 27 games, none reported; the checks only read the ledger's own
-no-lease refusals).
+"""The game's refusals of the copilot's commands, against what is expected (an audit found 68
+refusals in 27 games, none reported: the checks read only the ledger's own no-lease refusals).
 
 The ledger counts them by behavior and SC2's result (`refused_by_game`, "behavior/Result").
 config/refusals.yaml lists the expected ones, each with why and optionally `only` some runs.

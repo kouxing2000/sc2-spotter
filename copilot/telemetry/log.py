@@ -1,5 +1,5 @@
-"""Event log: `emit` only puts a dict on a queue; a background thread writes JSONL (rule 5:
-no synchronous file writes in on_step)."""
+"""Event log: `emit` only puts a dict on a queue; a background thread writes JSONL (no
+synchronous file writes in on_step)."""
 
 from __future__ import annotations
 

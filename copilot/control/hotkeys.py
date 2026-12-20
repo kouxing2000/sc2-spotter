@@ -1,17 +1,16 @@
-"""Global hotkeys (section 7) with pynput: the listener threads only put action names on a queue;
-the pipeline's Controls stage drains it each step (rule 5: nothing blocks on_step).
+"""Global hotkeys with pynput: the listener threads only put action names on a queue; the
+pipeline's Controls stage drains it each step (nothing blocks on_step).
 
-Steven, 2026-11-22: side buttons + chat. mouse5 = master switch (kill switch), mouse4 = voice
-mute; behaviors are switched by chat. Any action can be bound to a keyboard key instead.
+Side buttons + chat: mouse5 = master switch (kill switch), mouse4 = voice mute; behaviors are
+switched by chat. Any action can be bound to a keyboard key instead.
 
 S6 (Windows): pynput reports the side buttons as Button.x1 (mouse4) and Button.x2 (mouse5), and
-SC2 does not react to them. macOS reports every extra button as Button.middle (deviation 4); the
+SC2 does not react to them. macOS reports every extra button as Button.middle; the
 event-tap listener that tells them apart lives only in spikes/s6_input_voice.py so far, so on
 macOS side-button bindings are not started (a message says so) and chat commands remain.
 
-Combos (Steven, 2026-12-07: F9 alone opens SC2's achievements panel, "加组合键 Ctrl+F9";
-deviation 214; SC2 opens it for Ctrl+F9 too, so the scout key is Ctrl+E since 2026-12-08,
-deviation 217): a keyboard key may be bound with modifiers, `ctrl+e` (copilot/config.py
+Combos (F9 opens SC2's achievements panel, with Ctrl or without, so the scout key is Ctrl+E):
+a keyboard key may be bound with modifiers, `ctrl+e` (copilot/config.py
 hotkey_name). The keyboard listener follows which of ctrl, shift, alt are held from their
 presses and releases (left and right alike: KeyChords) and names each press with them; a
 binding fires only for exactly its name, so `e` does not fire while ctrl is held and

@@ -1,5 +1,5 @@
-"""What !status says and what !status and !help put in the game chat (deviation 190; 2026-11-26,
-for Steven's test of the new behaviors: every switch and its `!` command can be found in game).
+"""What !status says and what !status and !help put in the game chat, so that every switch and
+its `!` command can be found in game.
 
 The voice says only the switches that are not on (off, or on remind) and then "其余都开着":
 reading every switch of a race (about 30 now) would take half a minute. The game chat (team
@@ -23,7 +23,7 @@ SWITCH_VALUES = (ON, OFF)
 MODE_VALUES = ("off", "remind", "auto")
 STATES_PER_LINE = 5  # a line of !status: the group, then five switches with their states
 COMMANDS_PER_LINE = 4  # a line of !help: the group and its values, then four commands
-MAX_LINE = 80  # and a line is broken earlier when it would be longer (2026-11-27: !step)
+MAX_LINE = 80  # and a line is broken earlier when it would be longer (long words: !step)
 # The commands that switch no assist: (as typed, its words in reminders)
 OTHER_COMMANDS = (
     ("!on / !off", "help_master"),
@@ -35,7 +35,7 @@ OTHER_COMMANDS = (
     ("!bug ...", "help_bug"),
     ("!scout", "help_scout_send"),
     ("!reinforce [N]|off|remind|auto", "help_reinforce"),
-    ("!restart", "help_restart"),  # says unattended runs ignore it (deviation 347)
+    ("!restart", "help_restart"),  # says unattended runs ignore it
 )
 
 
@@ -82,8 +82,8 @@ def group_detail(
     messages: Messages, group: int, exclude: int | None, buildings: int | None = None
 ) -> str:
     """auto_group's groups as !status and `!group on` say them, the numbers chosen before the
-    game (2026-11-29): " (group 2, not 1)" (Chinese: in full-width brackets); `buildings`: the
-    production buildings' group when they are grouped too."""
+    game: " (group 2, not 1)" (Chinese: in full-width brackets); `buildings`: the production
+    buildings' group when they are grouped too."""
     line = messages.reminder
     text = line("group_detail" if exclude is not None else "group_detail_all").format(
         group=group, exclude=exclude

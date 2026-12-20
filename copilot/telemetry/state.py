@@ -1,5 +1,5 @@
-"""The copilot's state for the log (Steven, 2026-11-24: logging good enough to find what to
-improve and to debug a problem).
+"""The copilot's state for the log: good enough to find what to improve and to debug a
+problem.
 
 `state_sample`: every `telemetry.state_every_s` game seconds a `state` event (the bank, supply,
 army supply, income per minute, workers on minerals and on gas, the money held, leases per
@@ -7,7 +7,7 @@ behavior): what the macro rules are tuned against. RunStats sums it up for the s
 line.
 
 `mark_state`: what a `!bug <note>` mark keeps (copilot/pipeline.py: Copilot.mark), the moment
-Steven saw the copilot do something wrong: that sample, plus each base and gas building, every
+the player saw the copilot do something wrong: that sample, plus each base and gas building, every
 lease with its reason, the money held and what for, the build step, the switches, the coach's
 last lines and the copilot's last commands (the ledger's, by behavior). `mark_text` is the
 same for copilot.log, a few readable lines.

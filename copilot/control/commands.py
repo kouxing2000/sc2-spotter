@@ -1,6 +1,6 @@
-"""Stage 3 of section 3 (Controls): the switches queued since the last step, then the chat
-commands and the hotkeys, applied before the lease tick (stage 4) sees the switches. Moved out of
-copilot/pipeline.py (code audit, refactor batch 2): the pipeline calls `ControlHandler.step`.
+"""Stage 3 of the step (Controls; docs/architecture.md, "One step"): the switches queued since
+the last step, then the chat commands and the hotkeys, applied before the lease tick (stage 4)
+sees the switches. The pipeline calls `ControlHandler.step`.
 
 Each command flips its switch at once (this step's tick sees it), says so, and leaves a
 `control` event. `!status` and `!help` also put their lines in the game chat (the bot sends
@@ -100,7 +100,7 @@ class ControlHandler:
         words = race.chat_words if race is not None else {}
         self.macro_words = {**MACRO_WORDS, **words}  # a race adds its own (!chrono, !drone...)
         self._switch_queue: deque[tuple[str | None, bool]] = deque()
-        # !restart (deviation 347): allowed only in a game the runner can restart (copilot play,
+        # !restart: allowed only in a game the runner can restart (copilot play,
         # the start window's: the bot sets it at on_start); asked, the bot ends this game at its
         # next step and the runner starts it again
         self.restart_allowed = False
@@ -190,7 +190,7 @@ class ControlHandler:
             on = self._reinforce(action, source, snap)
         elif action.kind == RESTART:
             on = self._restart()
-        elif action.kind == "status":  # deviation 190: what is not on, and all in the chat
+        elif action.kind == "status":  # what is not on said, and all in the chat
             on = self.switches.master
             lines = status_chat(self.messages, on, self.switch_list())
             say(lines[0], urgent=True)
@@ -214,7 +214,7 @@ class ControlHandler:
         )
 
     def _send_scout(self, snap: Snapshot) -> None:
-        """The scout key or !scout (2026-12-07): scout_run sends the units selected, or calls
+        """The scout key or !scout: scout_run sends the units selected, or calls
         back the ones scouting among them, and says so; nothing while it is switched off."""
         say = self.speaker().say
         scout = self.behaviors.get(SCOUT_RUN)
@@ -229,7 +229,7 @@ class ControlHandler:
 
     def _reinforce(self, action: ControlAction, source: str, snap: Snapshot) -> bool | None:
         """!reinforce [N] / the hotkey: reinforcements for the Computer now (what was sent or
-        why not, said); !reinforce off|remind|auto: its mode (deviation 264)."""
+        why not, said); !reinforce off|remind|auto: its mode."""
         say = self.speaker().say
         reinforce = self.reinforce
         if reinforce is None:
@@ -244,10 +244,10 @@ class ControlHandler:
         return None
 
     def _restart(self) -> bool | None:
-        """!restart (Steven, 2026-12-16; deviation 347): "重新开始" said, and the game restarts
-        at the next step (CopilotBot.on_step, copilot/runner.py). Not in an unattended run
-        (scenarios, simtests, autotests, suites: nobody hears it) or a scenario a person plays
-        (the sandbox, the drill): "这局不能重开". Typed again before it restarted: nothing more."""
+        """!restart: "重新开始" said, and the game restarts at the next step
+        (CopilotBot.on_step, copilot/runner.py). Not in an unattended run (scenarios, simtests,
+        autotests, suites: nobody hears it) or a scenario a person plays (the sandbox, the
+        drill): "这局不能重开". Typed again before it restarted: nothing more."""
         say = self.speaker().say
         if not self.restart_allowed:
             say(self.messages.reminder("restart_not_here"), urgent=True)
@@ -259,7 +259,7 @@ class ControlHandler:
         return True
 
     def _switch_coach_rule(self, rule: str, on: bool | None) -> bool | None:
-        """!plan|!scout|!afford|!more|!gasmore|!skip|!upgrade on|off (deviation 190):
+        """!plan|!scout|!afford|!more|!gasmore|!skip|!upgrade on|off:
         Coach.set_rule switches it (its config, and the scout with it); here only whether it
         applies to the race and what is said. The plan keeps running while off (advice only):
         its screen line and markers go with the switch (overlay)."""
@@ -306,7 +306,7 @@ class ControlHandler:
         return group_detail(self.messages, cfg.group, cfg.exclude_group, buildings)
 
     def _switch_build(self, key: str, snap: Snapshot) -> bool | None:
-        """!build list | KEY | off (Steven: "how to select different 战术")."""
+        """!build list | KEY | off: list the race's builds, switch to one, or none."""
         say, line = self.speaker().say, self.messages.reminder
         race = self.race_name
         if key == "list":
@@ -314,7 +314,7 @@ class ControlHandler:
             say(line("build_list").format(keys=self.messages.joined(keys) or "-"), urgent=True)
             self.coach.show("Builds: " + " | ".join(keys) + "   (!build KEY)", snap.time)
             return None
-        # the build's prompts were paused (build_pause, deviation 366): this ends the pause
+        # the build's prompts were paused (build_pause): this ends the pause
         resumed = {"resumed": True} if self.coach.build_paused else {}
         if key in ("off", "none"):
             self.coach.set_build(None, chosen_at=snap.time)

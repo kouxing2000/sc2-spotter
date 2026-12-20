@@ -1,13 +1,12 @@
-"""What the pipeline records as it steps (section 9: telemetry) and the game's summary, moved out
-of copilot/pipeline.py (code audit, refactor batch 2). The pipeline decides; this only writes
-down what it was told.
+"""What the pipeline records as it steps and the game's summary. The pipeline decides; this only
+writes down what it was told.
 
 `StepRecorder` keeps the per-step records:
   - the supply blocks (`supply_block` events, and RunStats' blocked time): while something
-    waits for supply (the pipeline gives the coach's supply_waiting; deviation 213);
+    waits for supply (the pipeline gives the coach's supply_waiting);
   - the human's orders the detector saw this step (`human_command`, and the bot's orders that
     replaced one of yours: `superseded_human_command`);
-  - where on_step's time goes (`part_ms`, the summary's step_parts_ms; rule 5) and the `perf`
+  - where on_step's time goes (`part_ms`, the summary's step_parts_ms) and the `perf`
     events every telemetry.perf_every_steps steps, with that window's slowest parts;
   - the `bases` and `state` samples, every telemetry.bases_every_s / state_every_s seconds;
   - the coach's lines as the voice said them (`coach` events, and the last few for a `!bug`).
@@ -56,17 +55,17 @@ class StepRecorder:
     ) -> None:
         """`event` is the copilot's (to the telemetry and RunStats); `telemetry` alone takes
         what RunStats already counted (supply blocks). `race` None: micro only, no samples.
-        `waiting`: what waits for supply (the coach's supply_waiting, deviation 213); None:
-        a block is 0 supply left, as before."""
+        `waiting`: what waits for supply (the coach's supply_waiting); None: a block is 0
+        supply left."""
         self.cfg = cfg
         self.race = race
         self.telemetry = telemetry
         self.stats = stats
         self.event = event
         self.waiting = waiting
-        # where on_step's time goes (rule 5): total ms per part this game, the summary's
-        # step_parts_ms (each behavior's calls through Copilot._guarded; snapshot and overlay:
-        # the bot)
+        # where on_step's time goes (nothing may block it): total ms per part this game, the
+        # summary's step_parts_ms (each behavior's calls through Copilot._guarded; snapshot and
+        # overlay: the bot)
         self.part_ms: dict[str, float] = {}
         self._parts_at_perf: dict[str, float] = {}  # part_ms at the last perf event
         self._perf_window: list[float] = []
@@ -78,9 +77,9 @@ class StepRecorder:
 
     def supply(self, snap: Snapshot) -> None:
         """A supply block starts or ends (RunStats counts it; the telemetry gets the event,
-        a start with what waits): while something waits for supply (deviation 213; Steven's
-        3rax game counted 15/15 with the SCV still in production), without `waiting` at 0
-        supply left."""
+        a start with what waits): while something waits for supply (0 supply left alone is
+        not enough: 15/15 with the SCV still in production is no block), without `waiting` at
+        0 supply left."""
         what = self.waiting(snap) if self.waiting is not None else None
         waits = None if self.waiting is None else what is not None
         change = self.stats.record_supply(snap.loop, snap.supply_left, snap.supply_cap, waits)
@@ -104,7 +103,7 @@ class StepRecorder:
     ) -> None:
         """The human's orders this step, and the bot's that replaced one of them. `group`: to
         group_order_min_units or more; `keeps`: a group order that keeps leases (an a-move on the
-        ground; deviation 355), any other group order takes back."""
+        ground), any other group order takes back."""
         for observed in detection.human_commands:
             group = is_group(observed, snap)
             self.event(
@@ -151,7 +150,7 @@ class StepRecorder:
 
     def voice(self, outcomes: Iterable[Outcome], snap: Snapshot) -> None:
         """The voice's lines since the last step: the coach's and remind mode's (those with a
-        rule; section 10) are `coach` events, the last few kept for a `!bug`."""
+        rule) are `coach` events, the last few kept for a `!bug`."""
         for outcome in outcomes:
             if outcome.rule is None:
                 continue
@@ -231,7 +230,7 @@ def game_summary(copilot: Copilot) -> dict[str, Any]:
     rejections: dict[str, dict[str, int]] = {}
     for (behavior, rule), count in sorted(copilot.manager.rejections.items()):
         rejections.setdefault(behavior, {})[f"rule_{rule}"] = count
-    # workers he had selected that a behavior left alone (deviation 348): how many times (a
+    # workers the player had selected that a behavior left alone: how many times (a
     # worker and a selection of it), and the steps by what (pick, lease, wait, restore)
     left: dict[str, dict[str, int]] = {
         behavior: {"times": times} for behavior, times in sorted(copilot.manager.left_times.items())
@@ -250,7 +249,7 @@ def game_summary(copilot: Copilot) -> dict[str, Any]:
             "selected_workers_left": left,
             "auto_supply_mode": copilot.switches.mode("auto_supply"),
             "behavior_errors": dict(copilot.behavior_errors),
-            # the parts' total ms this game, the most first (rule 5: what makes a step slow)
+            # the parts' total ms this game, the most first (what makes a step slow)
             "step_parts_ms": {
                 k: round(v, 1) for k, v in sorted(part_ms.items(), key=lambda kv: -kv[1])
             },
@@ -264,7 +263,7 @@ def game_summary(copilot: Copilot) -> dict[str, Any]:
                 "selection_kept": auto_group.selection_kept,
                 "selection_changed": auto_group.selection_changed,
                 "buildings_added": auto_group.buildings_added,
-                # the buildings' updates: held like the army's (deviation 235)
+                # the buildings' updates: held like the army's
                 "buildings_skipped_steps": dict(auto_group.buildings_due.skipped),
                 "buildings_waited_updates": dict(auto_group.buildings_due.waited),
                 # SelectionWrap's requests by how the selection came back (buildings on)
@@ -276,7 +275,7 @@ def game_summary(copilot: Copilot) -> dict[str, Any]:
 
 
 def reinforce_report(copilot: Copilot) -> dict[str, dict[str, Any]]:
-    """The Computer's reinforcements (copilot/reinforce.py, deviation 264), in a game that
+    """The Computer's reinforcements (copilot/reinforce.py), in a game that
     may have them (a person's, or the scenario's): what was sent, when, how much."""
     reinforce = copilot.reinforce
     if not reinforce.allowed and not reinforce.sent:

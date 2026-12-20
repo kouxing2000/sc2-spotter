@@ -1,7 +1,6 @@
-"""Old replays and map copies out of runs/ (deviation 360), and old test runs whole (deviation
-361). Steven, 2026-12-17: "回放没有那么重要，我觉得第二天就可以删掉了，除非你自己觉得测试需要。
-我觉得我们可以留最近 5 个回放以及对应的地图，其他都没有必要保留。"
-Since deviation 359 every team game writes a 2-4 MB map copy beside its replay.
+"""Old replays and map copies out of runs/, and old test runs whole. A replay matters little
+after a day unless a test needs it: the newest few with their maps are enough. Every team game
+writes a 2-4 MB map copy beside its replay.
 
 Two rules for the replays and map copies, by the run folder's name (config/default.yaml `runs`):
 
@@ -13,7 +12,7 @@ Two rules for the replays and map copies, by the run folder's name (config/defau
   folder (summary.json `restart.from`): that copy stays too, or its replay would not open.
 - Everything else under runs/, at any depth (scenario-*, simtest-*, suite-*, autotest/,
   spikes/): a replay or map copy last written more than `test_replay_hours` ago goes (at
-  least an hour: other sessions' tests are running).
+  least an hour: other checkouts' tests may be running).
 
 These two delete only *.SC2Replay and *.SC2Map files. Never a folder, never another file
 (events.jsonl, summaries, logs, screenshots stay: the games are analysed from them), never the
@@ -25,7 +24,7 @@ says `[copilot] removed N old replays and M map copies (X MB)[, and K test runs 
 days (Y MB)]` when it removed something (the run's `runs_pruned` event too); `copilot runs
 prune [--dry-run]` runs them by hand.
 
-Speed: runs/ had 6,400 folders (2026-12-17); opening each took 0.65 s. A run folder writes its
+Speed: with 6,400 folders in runs/, opening each took 0.65 s. A run folder writes its
 replay and map copy while its game runs, minutes after the time in its name. So a folder whose
 name has a time more than SETTLE_S ago (STAMP: `scenario-storm-20261201-100000`,
 `game1-20261201-100000`) and that has no replay, map copy or link left anywhere under it is
@@ -34,11 +33,10 @@ time in the name (autotest/, spikes/, scratch/) are always opened. A folder's ti
 parent lists it can lag behind a file just added (seen on this NTFS), so it is not used.
 `copilot runs prune` opens every folder again (FULL), and writes the list afresh.
 
-Test runs whole (deviation 361; Steven asked "why we keep so many runs" and chose "Yes, 7 days"
-to "Delete test runs older than 7 days, keeping the ones the docs cite?"): a folder directly
+Test runs whole, so that runs/ does not keep every test run ever made: a folder directly
 under runs/ or runs/spikes/ with a time in its name (STAMP) that is not one of your games goes
 whole, everything in it, once that time is more than `test_run_days` days ago (at least
-MIN_DAYS: other sessions' runs). Folders without a time in the name (autotest/, map-survey/,
+MIN_DAYS: other checkouts' runs). Folders without a time in the name (autotest/, map-survey/,
 spikes/ itself) and your games never go. Kept, however old:
 - the runs the checkout's docs cite (CITE_DIRS, CITE_FILES): the full time
   (`scenario-air_focus-20261217-092917`, `runs/20261216-134841`), a time alone (`-093227`,
@@ -51,14 +49,14 @@ spikes/ itself) and your games never go. Kept, however old:
   summary.json (scenarios/changed.py load_walls: each item's wall time for the suite's
   streams). The rest it reads has no time in its name (index.jsonl, map-survey/,
   start-last.json, image-cache/) or is read by a script given the run folder, which the docs
-  cite (docs/2v2-spikes/s10y_sim_starts.py RUN_DIR);
+  cite;
 - the game being launched and the folders it is in; a folder with a link or a junction
   anywhere in it (left whole, never followed).
 A folder that fails part-way (a file open) keeps the rest and is counted; the next start tries
 it again. At a game's start this rule deletes for at most LAUNCH_BUDGET_S, oldest first, and
 leaves the rest to the next start; `copilot runs prune` has no limit. The replays rule then
 passes over the folders gone (a dry run's too).
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+"""  # noqa: RUF002 (cited run names, with their full-width punctuation)
 
 from __future__ import annotations
 
@@ -93,12 +91,12 @@ MIN_HOURS = 1.0  # tests younger than this are never touched (others run at the 
 MB = 1024 * 1024
 RESTART_CHAIN = 100  # !restart folders followed back for a map copy, at most
 
-# test runs whole (deviation 361)
+# test runs whole
 DAY_S = 24 * 3600.0
-MIN_DAYS = 2.0  # test runs younger than this are never deleted (other sessions' are running)
+MIN_DAYS = 2.0  # test runs younger than this are never deleted (other checkouts' may be running)
 TEST_PARENTS = ("", "spikes")  # runs/ and runs/spikes/: the test runs directly in them
 # at a game's start: test runs deleted for at most this long, the oldest first; the rest wait for
-# the next start (about 1.4 ms a folder, 2026-12-17: some 300 a start)
+# the next start (about 1.4 ms a folder: some 300 a start)
 LAUNCH_BUDGET_S = 0.5
 # the suite's streams are evened by each item's last wall time in the newest suite runs with a
 # summary.json (scenarios/changed.py load_walls, HISTORY): those stay
@@ -149,7 +147,7 @@ class Tally:
 
 @dataclass
 class Folders:
-    """The test runs (deviation 361): those that went whole (or would, in a dry run), and why
+    """The test runs: those that went whole (or would, in a dry run), and why
     the old ones left stayed."""
 
     days: float = 0.0  # older than this by the time in the name (0: the rule is off)
@@ -453,7 +451,7 @@ def _field(summary: dict[str, Any], section: str, key: str) -> str:
     return value if isinstance(value, str) else ""
 
 
-# ---------------------------------------------------------------- test runs whole (361)
+# ---------------------------------------------------------------- test runs whole
 
 
 @dataclass(frozen=True)

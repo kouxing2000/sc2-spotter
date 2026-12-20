@@ -1,7 +1,7 @@
-"""CommandLedger: the only way a command reaches the game (rule 4).
+"""CommandLedger: the only way a command reaches the game.
 
 - `issue` refuses every command for a unit without an active lease, and for a unit the human
-  commanded this frame (invariants 1 and 2 in docs/design.md section 4).
+  commanded this frame.
 - Every command sent is recorded, because the bot's own raw commands come back in the next
   observation's actions (S3). `split` separates those echoes from human commands: an echo has
   the same unit tag, the exact ability the bot sent (burnysc2's `move` sends MOVE_MOVE, a human
@@ -12,8 +12,8 @@
 - `send_ui`: auto_group's control-group actions (not unit commands, no lease); the sink sends
   them as one RequestAction, so they happen in the same game loop.
 
-Commands that never echo, and are not counted as missing (Steven's game 2026-11-23: 182 of
-634 never echoed, with no way to tell whose; deviation 84):
+Commands that never echo, and are not counted as missing (in one played game 182 of 634
+never echoed, with no way to tell whose):
 - SAME_ORDER: the sink did not send it because burnysc2 would drop it anyway (its
   `prevent_double_actions`: the unit already has that order on that target). Recorded for the
   lease (`last_issued`), never waited for.
@@ -21,13 +21,13 @@ Commands that never echo, and are not counted as missing (Steven's game 2026-11-
   energy, cooldown, cannot place...) and drops the matching record (`game_errors`). But not
   when the unit or the order's target died (or left the map) by then: in real time a command
   lands a game loop after the observation it was made from, and a unit or a target that died
-  in that loop makes the game refuse it (Steven's 3rax game, 2026-12-06, runs/20261206-210858,
-  read again in its replay: all 10 refusals; deviation 237): a MOVE for a unit that died is
+  in that loop makes the game refuse it (all 10 refusals of one played game, read again in
+  its replay): a MOVE for a unit that died is
   NotSupported (baneling_split 4, low_hp_retreat 2, support_safety 1), an ATTACK on a dead
   target Error (kite 3). Nothing could have known, nothing is wrong with the order: counted
   as dropped (`unit_gone`, `target_gone`), not as the game's refusal, and the unit is not
   backed off. Unattended scenarios step the game, so there it does not happen.
-- dropped by the game (simtest 2026-11-24, deviation 166): SC2 took the order (Success, no
+- dropped by the game (seen in simtests): SC2 took the order (Success, no
   error) but did not carry it out, so no echo comes. Known when the window ends:
     spent        a spending order (train, build, research, morph) and one of the human's in
                  the same game loops: the human's took the money first (auto_worker's SCV
@@ -35,11 +35,11 @@ Commands that never echo, and are not counted as missing (Steven's game 2026-11-
     target_gone  an order on a unit that died, or is out of sight, by then (kite's attack on a
                  drone that just died)
     your_order   one of the human's on the same unit in the same game loops (it runs first:
-                 the human morphed the zergling auto_join had just sent; round 2, 2026-11-25)
+                 the human morphed the zergling auto_join had just sent)
     target_unseen  an order on an enemy unit standing where we had no vision when it was sent
                  (Snapshot.enemy_unseen: a roach shooting down from high ground is in the
                  observation, but SC2 turns an attack on it into an attack on a point, with no
-                 echo; simtest 2026-11-24, deviation 104). Kite no longer sends these.
+                 echo; seen in a simtest). Kite does not send these.
   Counted in `dropped` by reason and behavior, with a `command_dropped` event; the behaviors
   see the order is not there and try again (auto_worker, auto_supply's ORDER_SETTLE_S).
 What is left after the match window is `echoes_missing`, with a `echo_missing` event naming
@@ -77,7 +77,7 @@ ECHO_POINT_TOLERANCE = 0.05
 FLOAT32_SLACK = 1e-3
 # An echo naming its target by another tag, standing where the recorded target stood: the same
 # target seen anew (a mineral field that was a snapshot, out of vision, gets a new tag when
-# seen; Protoss session 2026-11-23: three balancing gathers read as human commands).
+# seen; without this, three balancing gathers in one game read as human commands).
 RETAGGED_TARGET_RADIUS = 0.5
 # Unmatched records are dropped this many loops past the match window (memory and stats only;
 # matching itself is bounded by the game_loop window).
@@ -95,8 +95,8 @@ LOST_KEPT = 64
 SAME_ORDER: Literal["same_order"] = "same_order"
 SendResult = bool | Literal["same_order"]
 
-# Orders that cost money (rule 3: burnysc2's names): build, train (warp-ins, larva, queens and
-# the mothership too: TRAINQUEEN_QUEEN has no "TRAIN_", round 2), research, upgrade-to and morph.
+# Orders that cost money (burnysc2's names): build, train (warp-ins, larva, queens and the
+# mothership too: TRAINQUEEN_QUEEN has no "TRAIN_"), research, upgrade-to and morph.
 # auto_supply's money hold and the ledger's "spent" drops.
 SPENDING = frozenset(
     a.value
@@ -251,7 +251,7 @@ class CommandLedger:
     def unanswered(self, issued: IssuedCommand) -> bool:
         """This command of the bot's has not echoed: still waited for, or gone missing or
         dropped. The game has not carried it out (as far as the ledger knows), so the unit's
-        order is not measured against it (signal B; deviation 166).
+        order is not measured against it (signal B).
         """
         return any(r is issued for r in self._pending) or any(r is issued for r in self._lost)
 
@@ -291,7 +291,7 @@ class CommandLedger:
         burnysc2 repeating a skipped observation's) is ignored. Returns (tag, behavior, result)
         of each matched one (the lease manager backs off a unit that cannot take orders). One
         whose unit or target is gone by now (`_gone_by_now`; begin_frame first) is a drop, not
-        a refusal: it is not returned (deviation 237)."""
+        a refusal: it is not returned."""
         matched: list[tuple[int, str, str]] = []
         self.refused_targets = []
         for error in errors:
@@ -498,9 +498,9 @@ def _same_point(a: tuple[float, float] | None, b: tuple[float, float] | None) ->
 class Restore:
     """How a wrapped request gives the human's selection back (SelectionWrap), from what the
     step's snapshot showed selected:
-      saved  his own units: Set the temp group first, Recall it last (exact, whatever he
-             selected since the snapshot; a mixed selection too, which one raw command
-             cannot select: S9 round 3)
+      saved  the human's own units: Set the temp group first, Recall it last (exact,
+             whatever was selected since the snapshot; a mixed selection too, which one raw
+             command cannot select: spike S9)
       clear  nothing: a select toggle on NO_UNIT (Set would keep the group's old units)
       units  someone else's unit (an enemy, a mineral, an ally's): a select toggle on it
     """
@@ -535,7 +535,7 @@ class BurnySink:
 
     def __init__(self, bot: BotAI, wrap_group: int | None = None, ally: bool = False) -> None:
         """`ally`: the 2v2 teammate's sink (copilot/teammate/): it sends to player 2's units,
-        which the teammate map lets player 1 command (spike S10b), and to no unit of ours."""
+        which the teammate map lets player 1 command, and to no unit of ours."""
         self._bot = bot
         self.ally = ally
         self._units: dict[int, Unit] | None = None
@@ -584,7 +584,7 @@ class BurnySink:
         """burnysc2's `prevent_double_actions` (BotAI._do_actions) would drop this command: not
         queued, and the unit's first order has that ability (exact or generic id) and that
         target unit or exactly that point. Read from the raw proto (burnysc2's `Unit.orders`
-        raises on ability ids newer than it, deviation 77)."""
+        raises on ability ids newer than it)."""
         if command.queue or not unit._proto.orders:
             return False
         current = unit._proto.orders[0]
@@ -598,7 +598,7 @@ class BurnySink:
         if command.target_point is not None and current.HasField("target_world_space_pos"):
             # the game keeps the point as float32: an exact test never matched a point we had
             # computed, so a re-asserted move the unit already had was sent again, and the game
-            # dropped it without an echo (round 2, 2026-11-25: low_hp_retreat, effect_dodge)
+            # dropped it without an echo (seen with low_hp_retreat and effect_dodge)
             p = current.target_world_space_pos
             return distance((p.x, p.y), command.target_point) <= FLOAT32_SLACK
         return False

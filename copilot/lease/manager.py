@@ -1,54 +1,53 @@
-"""LeaseManager: the only module that decides whether the bot may touch a unit (section 4).
+"""LeaseManager: the only module that decides whether the bot may touch a unit.
 
 Pure Python. Each tag is in exactly one state: FREE, LEASED, COOLDOWN or HUMAN_COOLDOWN.
 
-try_acquire checks, in order (the first that fails rejects; numbers match the spec):
-  0. (added) the unit is ours, alive, and not an SCV that is constructing (S2: such an SCV
+try_acquire checks, in order (the first that fails rejects):
+  0. the unit is ours, alive, and not an SCV that is constructing (S2: such an SCV
      ignored bot move commands); not carrying a channelled cast (a Yamato: CHANNELS), unless
-     the request is an emergency or the cast is the requester's own lease (lease.keep_channels,
-     deviation 247; effect_dodge, the only emergency, does not ask for such a unit: 296); not a
-     worker the human has selected (below; deviation 348)
+     the request is an emergency or the cast is the requester's own lease (lease.keep_channels;
+     effect_dodge, the only emergency, does not ask for such a unit); not a worker the human
+     has selected (below)
   1. the master switch and the behavior's switch are on
   2. not in HUMAN_COOLDOWN
   3. not in COOLDOWN, unless the request is an emergency or a cast (a one-step order that keeps
      the unit's order leaves no cooldown, and waits for none: march's leases end as the fight
-     starts, and auto_deploy's siege then waited out their cooldown; deviation 202)
+     starts, and auto_deploy's siege would otherwise wait out their cooldown)
   4. the human's last command to the unit is older than the behavior's min_human_quiet_ms
   5. active leases < max_concurrent and < army units x max_fraction (new leases only: a
      preemption does not change the count). A cast and an uncapped request (LeaseRequest.capped:
-     effect_dodge's, `behaviors.effect_dodge.capped`; deviation 298) are in neither cap and
+     effect_dodge's, `behaviors.effect_dodge.capped`) are in neither cap and
      counted in neither: every unit in a storm dodges at once, and no other behavior waits on it
   6. a unit leased by another behavior is taken over only by a higher priority; the old lease
      ends PREEMPTED, sends nothing, and hands its `prior` to the new one
-A request the human asked for just now (LeaseRequest.asked: the scout key, 2026-12-07) skips 2,
-3 and 4: the key is his newest order to the unit.
+A request the human asked for just now (LeaseRequest.asked: the scout key) skips 2, 3 and 4:
+the key is the human's newest order to the unit.
 
-A worker he has selected (Steven, 2026-12-16; lease.leave_selected_workers, deviation 348): a
-worker that builds (BUILDING_WORKERS: SCV, Probe, Drone) in Snapshot.selected is his, as a
-command to a unit he has selected closes his open build menu. `leaves` is the one rule: rule 0
+A worker the human has selected (lease.leave_selected_workers): a worker that builds
+(BUILDING_WORKERS: SCV, Probe, Drone) in Snapshot.selected is the human's, as a command to a
+selected unit closes the human's open build menu. `leaves` is the one rule: rule 0
 refuses a request for it, a lease on it already sends it nothing more (the pipeline asks
 `withholds` before the behavior's step) and no restore at its end, and the macro behaviors ask
 it when they pick a worker, so they take another. Not for a request or lease that may
-(selected_ok: scout_run, whose key sends his selection). Each time is counted per behavior
+(selected_ok: scout_run, whose key sends the selection). Each time is counted per behavior
 (`left_alone`, `left_times`: the summary), with an event the first time a behavior leaves it
-while he holds it (`selected_worker_left`) and one when he no longer does
+while the human holds it (`selected_worker_left`) and one when the human no longer does
 (`selected_worker_free`).
 
 Releasing: DONE / TIMEOUT / DISABLED send the restore command through the ledger while the lease
 is still active (it is the lease's last command), then the unit cools down. HUMAN_OVERRIDE sends
 nothing (the human's command is the newest intent) and starts HUMAN_COOLDOWN. UNIT_DIED sends
 nothing. Restore "prior" gives back the order the unit was given (UnitView.order), never one it
-carries for itself beside it (a carrier's interceptors being built; deviation 362).
+carries for itself beside it (a carrier's interceptors being built).
 
-Group orders (Steven, 2026-11-22; narrowed 2026-12-17, deviation 355): a leased unit in a human
-a-move on the ground to many units keeps its lease (`keep_through_group_order`): no
-HUMAN_COOLDOWN, and the a-move replaces `prior`, so the restore at the end puts the unit on the
-human's newest order instead of its pre-lease one. Any other group order (a right-click, a move,
-an attack on a unit, stop...) is a take-back like an order to one unit (`human_override`, with
-a `group_order_taken` event for each lease it ended).
+Group orders: a leased unit in a human a-move on the ground to many units keeps its lease
+(`keep_through_group_order`): no HUMAN_COOLDOWN, and the a-move replaces `prior`, so the restore
+at the end puts the unit on the human's newest order instead of its pre-lease one. Any other
+group order (a right-click, a move, an attack on a unit, stop...) is a take-back like an order
+to one unit (`human_override`, with a `group_order_taken` event for each lease it ended).
 
 Timeouts look one step ahead: a lease is ended on the last tick before its deadline would pass,
-so with ticks every `step_loops` no lease lasts longer than `max_loops` (invariant 3).
+so with ticks every `step_loops` no lease lasts longer than `max_loops`.
 """
 
 from __future__ import annotations
@@ -80,8 +79,8 @@ from copilot.snapshot import SELF_ORDERS, ObservedCommand, Point, Snapshot, Unit
 EventSink = Callable[..., None]
 
 
-# Own units that cannot move (the game refused effect_dodge's move on larva, NotSupported;
-# test audit, 2026-11-25): no micro lease; macro behaviors morph larva (overlords, drones)
+# Own units that cannot move (the game refused effect_dodge's move on larva, NotSupported):
+# no micro lease; macro behaviors morph larva (overlords, drones)
 IMMOBILE = frozenset(
     {
         "LARVA",
@@ -92,7 +91,7 @@ IMMOBILE = frozenset(
         "TRANSPORTOVERLORDCOCOON",
         "BROODLORDCOCOON",
         "LURKERMPEGG",
-        # in a mode that does not move (deviation 108: kite's or low_hp_retreat's step back to
+        # in a mode that does not move (kite's or low_hp_retreat's step back to
         # a sieged tank would be refused, as unseen_fire's moves were to a widow mine)
         "SIEGETANKSIEGED",
         "WIDOWMINEBURROWED",
@@ -154,7 +153,7 @@ class Ended:
 def restore_command(
     lease: Lease, snap: Snapshot, armed: frozenset[str] = frozenset()
 ) -> Command | None:
-    """The command that puts the unit back (section 4, restore strategies); queued behind
+    """The command that puts the unit back (the lease's restore strategy); queued behind
     the unit's orders when the lease says so (`restore_queued`). `armed`: unit types that
     attack with no weapon in the game data (LeaseManager's `armed`)."""
     command = _restore(lease, snap, armed)
@@ -165,10 +164,10 @@ def restore_command(
 
 def _restore(lease: Lease, snap: Snapshot, armed: frozenset[str]) -> Command | None:
     """The restore, and an attack for a unit with no weapon given as a move to the same target:
-    SC2 refuses ATTACK to one alone (NotSupported; a widow mine, simtest 2026-11-25), while your
-    group's attack-move just moves it (deviation 108). Not for a type in `armed` (a carrier, a
-    void ray: no weapon in the data, but they attack; their a-move came back as a MOVE, and
-    they flew on past the enemy: scenario armed_first, deviation 312)."""
+    SC2 refuses ATTACK to one alone (NotSupported; a widow mine, seen in a simtest), while your
+    group's attack-move just moves it. Not for a type in `armed` (a carrier, a void ray: no
+    weapon in the data, but they attack; as a MOVE they flew on past the enemy: scenario
+    armed_first)."""
     command = _restore_order(lease, snap)
     unit = snap.own.get(lease.tag)
     no_weapon = (
@@ -217,7 +216,7 @@ class LeaseManager:
     ) -> None:
         self.cfg = cfg
         # unit types that attack with no weapon in the game data (threats.weapon_ranges: a
-        # carrier, a void ray): a restored attack stays an attack (_restore; deviation 312)
+        # carrier, a void ray): a restored attack stays an attack (_restore)
         self.armed = frozenset(armed)
         self.step_loops = max(1, step_loops)
         self._on_event = on_event
@@ -228,14 +227,14 @@ class LeaseManager:
         self.cooldown_loops = seconds_to_loops(cfg.cooldown_s)
         self.human_cooldown_loops = seconds_to_loops(cfg.human_cooldown_s)
         self.rejections: Counter[tuple[str, int]] = Counter()
-        # take-backs of one unit in a row (deviation 171): tag -> (how many, loop of the last)
+        # take-backs of one unit in a row: tag -> (how many, loop of the last)
         self._takebacks: dict[int, tuple[int, int]] = {}
         # the game refused an order as one this unit cannot take: tag -> loop it is free again
         self._refused_until: dict[int, int] = {}
         self.refused_loops = seconds_to_loops(cfg.refused_backoff_s)
-        # a cast lease's tag -> the lease it took over, given back when the cast ends (180)
+        # a cast lease's tag -> the lease it took over, given back when the cast ends
         self._under: dict[int, Lease] = {}
-        # the workers left alone while he has them selected (deviation 348); none when off
+        # the workers left alone while the human has them selected; none when off
         self.hands_off_types = (
             frozenset(BUILDING_WORKERS) if cfg.leave_selected_workers else frozenset()
         )
@@ -265,11 +264,10 @@ class LeaseManager:
         return self.release(tag, EndReason.CANNOT_ORDER, snap, ledger)
 
     def human_cooldown(self, tag: int, loop: int) -> int:
-        """Loops a unit you took back stays yours: human_cooldown_s (Steven's 3 s), doubled for
-        each further take-back of it within takeback_window_s of the last (3, 6, 12 s), at most
-        takeback_max_s; takeback_window_s with none starts over (the coordinator's call,
-        round 2, 2026-11-25: a unit taken back 3 times in 30 s, the copilot back after 3 s
-        each time)."""
+        """Loops a unit you took back stays yours: human_cooldown_s (3 s), doubled for each
+        further take-back of it within takeback_window_s of the last (3, 6, 12 s), at most
+        takeback_max_s; takeback_window_s with none starts over (without the doubling, a unit taken
+        back 3 times in 30 s had the copilot back after 3 s each time)."""
         c = self.cfg
         if not c.takeback_backoff:
             return self.human_cooldown_loops
@@ -298,11 +296,11 @@ class LeaseManager:
     def active(self) -> list[Lease]:
         return sorted(self.leases.values(), key=lambda lease: (-lease.priority, lease.tag))
 
-    # ------------------------------------------------------------ a worker he has selected
+    # ------------------------------------------------------------ a selected worker
 
     def selected_worker(self, tag: int, snap: Snapshot) -> bool:
         """An own worker that builds (BUILDING_WORKERS) the human has selected now, with
-        lease.leave_selected_workers on (deviation 348)."""
+        lease.leave_selected_workers on."""
         if not self.hands_off_types or tag not in snap.selected:
             return False
         unit = snap.own.get(tag)
@@ -311,9 +309,10 @@ class LeaseManager:
     def leaves(
         self, behavior: str, tag: int, snap: Snapshot, what: str = "pick", reason: str = ""
     ) -> bool:
-        """True: `behavior` leaves this unit alone now, a worker he has selected (the module
-        docstring). Counted (`left_alone`, by `what`); the first time this behavior leaves it
-        while he holds it, a `selected_worker_left` event and one in `left_times`."""
+        """True: `behavior` leaves this unit alone now, a worker the human has selected (the
+        module docstring). Counted (`left_alone`, by `what`); the first time this behavior
+        leaves it while the human holds it, a `selected_worker_left` event and one in
+        `left_times`."""
         if not self.selected_worker(tag, snap):
             return False
         self.left_alone[(behavior, what)] += 1
@@ -328,15 +327,15 @@ class LeaseManager:
         return True
 
     def withholds(self, lease: Lease, snap: Snapshot) -> bool:
-        """A lease on a worker he has selected since sends it nothing: its behavior's step is
-        not asked (it would count a command as sent) until he selects something else. Not a
-        lease that may (selected_ok: scout_run)."""
+        """A lease on a worker the human has selected since sends it nothing: its behavior's
+        step is not asked (it would count a command as sent) until something else is selected.
+        Not a lease that may (selected_ok: scout_run)."""
         return not lease.selected_ok and self.leaves(
             lease.behavior, lease.tag, snap, "wait", lease.reason
         )
 
     def _forget_left(self, snap: Snapshot) -> None:
-        """The workers left alone that he no longer has selected (or that died): a
+        """The workers left alone that the human no longer has selected (or that died): a
         `selected_worker_free` event with how long and by whom."""
         for tag in [t for t in self._left if not self.selected_worker(t, snap)]:
             since, who = self._left.pop(tag)
@@ -361,7 +360,7 @@ class LeaseManager:
         groups: Mapping[int, ObservedCommand] | None = None,
     ) -> list[Ended]:
         """The human commanded these units: end their leases at once, without restoring.
-        `groups`: the units a group order took back (not an a-move: deviation 355), tag -> that
+        `groups`: the units a group order took back (not an a-move), tag -> that
         order; a `group_order_taken` event for each lease it ended."""
         ended = []
         for tag in tags:
@@ -431,7 +430,7 @@ class LeaseManager:
         self._forget_left(snap)
         ended = []
         todo = list(self.leases.values())
-        for lease in todo:  # a lease given back by a cast that ended joins the list (G2)
+        for lease in todo:  # a lease given back by a cast that ended joins the list (kill switch)
             if self.leases.get(lease.tag) is not lease:
                 continue
             prior = lease.prior
@@ -466,7 +465,7 @@ class LeaseManager:
             command = restore_command(lease, snap, self.armed)
             held = command is not None and not lease.selected_ok
             if held and self.leaves(lease.behavior, tag, snap, "restore", lease.reason):
-                command = None  # a worker he has selected now: his (deviation 348)
+                command = None  # a worker the human has selected now: theirs
             target = (
                 snap.positions.get(command.target_tag) if command and command.target_tag else None
             )
@@ -574,18 +573,18 @@ class LeaseManager:
             return Decision(False, 0, "cannot move")
         if not req.macro and unit.is_burrowed and unit.type_name not in BURROWED_MOVERS:
             return Decision(False, 0, "cannot move (burrowed)")
-        if not takes_orders(unit):  # stasis, neural parasite, graviton beam (deviation 108)
+        if not takes_orders(unit):  # stasis, neural parasite, graviton beam
             return Decision(False, 0, "cannot take orders")
         if not req.macro and unit.buffs & ROOTED:  # fungal growth: it would not move
             return Decision(False, 0, "rooted")
         if self.cfg.keep_channels and not req.emergency and channelling(unit):
-            held = self.leases.get(tag)  # yours, or another behavior's cast (deviation 247)
+            held = self.leases.get(tag)  # yours, or another behavior's cast
             if held is None or held.behavior != req.behavior:
                 return Decision(False, 0, "channelling a cast")
         if self._refused_until.get(tag, -1) > loop:
             return Decision(False, 0, "the game refused its last order: backing off")
         if not req.selected_ok and self.leaves(req.behavior, tag, snap, "lease", req.reason):
-            return Decision(False, 0, "a worker he has selected")  # deviation 348
+            return Decision(False, 0, "a worker he has selected")
         if not (switches.master and switches.enabled(req.behavior)):
             return Decision(False, 1, "switched off")
         if self._human_cooldown_until.get(tag, -1) > loop and not req.asked:
@@ -599,9 +598,9 @@ class LeaseManager:
             return Decision(False, 4, "human commanded it too recently")
         old = self.leases.get(tag)
         if old is None and req.cast:
-            pass  # a one-step cast is in no cap: a whole group stims in one step (180)
+            pass  # a one-step cast is in no cap: a whole group stims in one step
         elif old is None and not req.capped:
-            pass  # a dodge neither: every unit in the storm steps out at once (298)
+            pass  # a dodge neither: every unit in the storm steps out at once
         elif old is None and req.macro:
             if (
                 sum(1 for lease in self.leases.values() if lease.macro and not lease.cast)
@@ -609,7 +608,7 @@ class LeaseManager:
             ):
                 return Decision(False, 5, "macro_max_concurrent reached")
         elif old is None:
-            micro = [  # an uncapped lease (a dodge) counts in neither cap (298)
+            micro = [  # an uncapped lease (a dodge) counts in neither cap
                 lease
                 for lease in self.leases.values()
                 if not lease.macro and not lease.cast and lease.capped
