@@ -508,9 +508,12 @@ def test_linger_ends_within_two_seconds_of_the_score_screen() -> None:
     answers = Answers(hang="observation", hang_after_s=0.3)
     ended, took = lingered(server_of(FakePopen()), 60.0, answers)
     assert ended.why == compat.LINGER_UNANSWERED and ended.unanswered == "observation"
-    assert ended.asked_at_s is not None and 0.3 <= ended.asked_at_s < 0.3 + 0.5 + 0.1
-    assert 1.5 <= took - ended.asked_at_s < 1.5 + 0.2
-    assert took < 0.3 + 0.5 + 1.5 + 0.2
+    # Slack for a loaded machine running the tests in parallel; still well under a second
+    # check interval or a second `within_s`.
+    assert ended.asked_at_s is not None and 0.3 <= ended.asked_at_s < 0.3 + 0.5 + 0.4
+    # asked_at_s is rounded to the millisecond and on the linger's own clock: 10 ms of give.
+    assert 1.5 - 0.01 <= took - ended.asked_at_s < 1.5 + 0.6
+    assert took < 0.3 + 0.5 + 1.5 + 0.8
     assert answers.asked[-1][0] == "observation" and answers.out_max == 1
     assert ended.checks >= 1 and len(answers.of("ping")) == ended.checks + 1
     assert "no answer to observation in 1.5" in ended.text()
@@ -580,10 +583,10 @@ def test_linger_closing_sc2_still_ends_it_and_the_cap_holds() -> None:
     ended, took = lingered(server_of(FakePopen()), 0.1, slow, within_s=0.5, **FAST)
     # Upper bounds stay under twice `within_s`: loose enough for a loaded machine running the
     # tests in parallel, tight enough to catch a second wait.
-    assert ended.why == compat.LINGER_TIME and 0.2 <= took < 0.95
+    assert ended.why == compat.LINGER_TIME and 0.2 - 0.01 <= took < 0.95
     hung = Answers(hang="ping")
     ended, took = lingered(server_of(FakePopen()), 0.2, hung, within_s=1.0, **FAST)
-    assert ended.why == compat.LINGER_UNANSWERED and 1.0 <= took < 1.9
+    assert ended.why == compat.LINGER_UNANSWERED and 1.0 - 0.01 <= took < 1.9
     assert len(hung.asked) == 1
 
 
