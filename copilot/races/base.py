@@ -1,6 +1,5 @@
-"""What the shared code needs to know about a race: `RaceProfile` (docs/progress.md, "Per-race
-files"). Each race has one, `PROFILE` in copilot/races/<race>.py; the shared code only reads it
-through `copilot.races.get_race`.
+"""What the shared code needs to know about a race: `RaceProfile`. Each race has one, `PROFILE`
+in copilot/races/<race>.py; the shared code only reads it through `copilot.races.get_race`.
 
   facts      the game's names: the worker, how it mines, the townhalls, the gas buildings, the
              supply building and the order that makes it, aliases (UnitTypeId / AbilityId names,
@@ -46,7 +45,7 @@ class RaceProfile:
     supply_providers: frozenset[str]  # supply_soon: one being made is "on the way" (no townhalls)
     supply_footprint: float  # the bot's placement: side of supply_item's square (0: not placed)
     # idle_worker: a builder that goes idle right after one of these orders goes back to mining
-    # at once (Steven, G3 game: "the scv after build the supply should go back immediately")
+    # at once (an SCV that has built a supply depot should not stand around)
     quick_return_after: frozenset[str]
     # count these as the same build item / army unit (a lowered depot is a depot)
     aliases: Mapping[str, tuple[str, ...]]

@@ -1,17 +1,14 @@
-"""Zerg (docs/races/zerg.md): the game facts, the auto-macro behaviors and the coach for a Zerg
-player, filled in by the Zerg session from the stub (docs/progress.md, "Per-race files").
+"""Zerg: the game facts, the auto-macro behaviors and the coach for a Zerg player.
 
 Drones and overlords come from larva, not from a townhall or a builder, so Zerg brings its own
 auto_worker and auto_supply (copilot/races/zerg_macro.py): `worker_trainers` is empty and
 `supply_footprint` 0 (overlords are not placed). idle_worker is the shared one. There is no
-auto_repair. auto_inject is Zerg's own (Steven, 2026-11-22, asked whether the copilot should
-auto-cast Chrono Boost and Queen injects: "Yes, both"): mode off / remind / auto, default auto,
+auto_repair. auto_inject is Zerg's own: mode off / remind / auto, default auto,
 `!inject off|remind|auto`. So are auto_queens (copilot/races/zerg_queens.py: a queen per
 hatchery for injects plus `creep_queens`, `!queens`) and auto_creep (copilot/races/zerg_creep.py:
-the creep queens' tumors and the tumors' spread, `!creep`): Steven, 2026-11-23, wants inject
-queens ("负责注卵") and creep queens ("负责去铺军毯"). The coach (copilot/races/zerg_coach.py)
-says idle production as larva piling up, worker_idle from larva, and a queen's energy as a late
-inject.
+the creep queens' tumors and the tumors' spread, `!creep`): queens have two jobs, inject queens
+and creep queens. The coach (copilot/races/zerg_coach.py) says idle production as larva piling
+up, worker_idle from larva, and a queen's energy as a late inject.
 
 Tunable settings: config/races/zerg.yaml (`SETTINGS` = ZergSettings, with the larva rules and
 the configs of auto_inject, auto_queens, auto_creep); voice words: zerg.zh.yaml; example
@@ -59,7 +56,7 @@ def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
 
     m, zerg = cfg.macro, settings_of(cfg)
     larva = Larva()
-    # a base out of every queen's reach takes one beyond creep_queens (Z31); your queens
+    # a base out of every queen's reach takes one beyond creep_queens; your queens
     # are left alone for auto_creep's human_hold_s
     roles = QueenRoles(
         zerg.auto_inject.max_distance,
@@ -73,12 +70,12 @@ def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
         LarvaDrones(m.auto_worker, race, zerg.larva, larva),
         AutoInject(zerg.auto_inject, race, roles),
         AutoQueens(zerg.auto_queens, race, roles, larva),
-        # it gives way to a fight at our base: auto_join's test and numbers (deviation 223)
+        # it gives way to a fight at our base: auto_join's test and numbers
         AutoCreep(
             zerg.auto_creep, race, roles, HomeFights.of_config(cfg.behaviors.auto_join, cfg.threats)
         ),
-        AutoTransfuse(zerg.auto_transfuse, race, roles),  # Z40
-        AutoBile(zerg.auto_bile, race),  # Z41
+        AutoTransfuse(zerg.auto_transfuse, race, roles),
+        AutoBile(zerg.auto_bile, race),
     ]
 
 
@@ -131,7 +128,7 @@ PROFILE = RaceProfile(
     non_army=frozenset(
         {
             "DRONEBURROWED",
-            "QUEEN",  # injects and creep at home (Z5); auto_join's home_types: fights at home
+            "QUEEN",  # injects and creep at home; auto_join's home_types: fights at home
             "QUEENBURROWED",
             "OVERLORD",
             "OVERLORDTRANSPORT",
@@ -167,7 +164,7 @@ PROFILE = RaceProfile(
         "transfuse": "auto_transfuse",
         "transfusion": "auto_transfuse",
         "bile": "auto_bile",
-        # the shared auto_deploy with Zerg's rows (Z42): !lurker off, !crawler remind
+        # the shared auto_deploy with Zerg's rows: !lurker off, !crawler remind
         "lurker": "auto_deploy",
         "burrow": "auto_deploy",
         "crawler": "auto_deploy",

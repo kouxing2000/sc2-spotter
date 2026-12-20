@@ -1,6 +1,4 @@
-"""auto_feedback: a high templar Feedbacks an enemy caster that has energy, in range (Steven,
-2026-11-26: "再帮我想一下，还有哪些兵种的哪些技能是可以自动释放的？", then "交给会话做第一批吧"; the
-first batch of Protoss casts).
+"""auto_feedback: a high templar Feedbacks an enemy caster that has energy, in range.
 
 Feedback (FEEDBACK_FEEDBACK, a unit target; 50 energy and range 10: the config's, unverified)
 drains all of the target's energy and damages it for the energy drained. It hits its target
@@ -19,11 +17,11 @@ templar's orders or its energy dropped (at most max_duration_s).
 priority 47: above auto_shield (45) and auto_join (40), below low_hp_retreat (50).
 remind: "可以反馈". !feedback off|remind|auto. Snapshot: enemy energy is read (copilot/snapshot.py).
 
-On the shared CastBehavior (copilot/micro/cast.py; refactor batch 2, 2026-11-27): `choose`
-says who casts what, and the base sends each cast once, counts it and gives the summary its
-line. A macro lease as before (`macro`, a class attribute).
-`landed` is the old end: the energy dropped, the order is gone or the time is up.
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+On the shared CastBehavior (copilot/micro/cast.py): `choose` says who casts what, and the base
+sends each cast once, counts it and gives the summary its line. A macro lease (`macro`, a class
+attribute).
+`landed` is the end: the energy dropped, the order is gone or the time is up.
+"""
 
 from __future__ import annotations
 
@@ -79,7 +77,7 @@ class AutoFeedbackConfig(MacroBehaviorConfig):
 
 class AutoFeedback(CastBehavior):
     id = "auto_feedback"
-    macro = True  # a macro lease, as before (copilot/micro/cast.py)
+    macro = True  # a macro lease (copilot/micro/cast.py)
     cast_id = FEEDBACK
 
     def __init__(self, cfg: AutoFeedbackConfig, race: RaceProfile) -> None:
@@ -94,7 +92,7 @@ class AutoFeedback(CastBehavior):
         self._sent: dict[int, int] = {}  # target -> loop a templar was sent at it
 
     def wire(self, services: Services) -> None:
-        """Targets ranked by the game data's unit values (2026-11-26)."""
+        """Targets ranked by the game data's unit values."""
         self.value_of = services.value_of
 
     def in_range(self, templar: UnitView, enemy: UnitView) -> bool:

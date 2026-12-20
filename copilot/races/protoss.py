@@ -1,5 +1,5 @@
-"""Protoss: the same copilot as Terran (docs/races/protoss.md has the progress, the deviations
-P1, P2... and the manual steps). The shared code reads this through `copilot.races.get_race`.
+"""Protoss: the same copilot as Terran. The shared code reads this through
+`copilot.races.get_race`.
 
 Its tunable settings are config/races/protoss.yaml (default builds, hotkeys, labels, what
 idle_production suggests, auto_chrono's settings, the Protoss numbers for the shared macro
@@ -17,12 +17,12 @@ Macro (`macro_behaviors`):
   auto_shield   Protoss only (protoss_shield.py): Guardian Shield when the army is shot by
                 ranged units
   auto_feedback Protoss only (protoss_feedback.py): a high templar Feedbacks an enemy caster
-                with energy in range (the first batch of casts, 2026-11-26)
+                with energy in range
   auto_beam     Protoss only (protoss_beam.py): an oracle's Pulsar Beam off when nothing is near
   auto_shade    Protoss only (protoss_shade.py): your adepts' shade cancelled before it brings
                 them into a fight they clearly lose
   auto_prismatic Protoss only (protoss_prismatic.py): void rays turn on Prismatic Alignment
-                against armored targets (Steven, 2026-11-29)
+                against armored targets
 auto_supply also repowers: a pylon for buildings that lost theirs (protoss_supply.py), and the
 coach says so (protoss_coach.py).
 No auto_repair: probes cannot repair (`!repair` says the race has none).
@@ -60,22 +60,22 @@ NEXUS = frozenset({"NEXUS"})
 
 
 class ProtossConfig(RaceConfig):
-    """config/races/protoss.yaml: the shared race settings plus auto_chrono's (rule 7) and the
+    """config/races/protoss.yaml: the shared race settings plus auto_chrono's and the
     warp gate cooldowns the coach and auto_chrono count warp-ins with (protoss_warpgates.py).
     """
 
     auto_chrono: AutoChronoConfig = AutoChronoConfig()
     auto_shield: AutoShieldConfig = AutoShieldConfig()
-    # the first batch of casts (2026-11-26): Feedback, the oracle's beam off, a safe shade
+    # casts: Feedback, the oracle's beam off, a safe shade
     auto_feedback: AutoFeedbackConfig = AutoFeedbackConfig()
     auto_beam: AutoBeamConfig = AutoBeamConfig()
     auto_shade: AutoShadeConfig = AutoShadeConfig()
-    # void rays' Prismatic Alignment against armored targets (Steven, 2026-11-29)
+    # void rays' Prismatic Alignment against armored targets
     auto_prismatic: AutoPrismaticConfig = AutoPrismaticConfig()
     # unit -> warp gate cooldown after its warp-in, seconds (the zealot's 20 measured)
     warpgate_cooldowns: dict[str, float] = DEFAULT_COOLDOWNS
     # The opening pylon gets its minerals first once supply left is this low (0: off);
-    # copilot/races/protoss_supply.py (Steven: "supply block should be avoided as much as possible")
+    # copilot/races/protoss_supply.py (a supply block costs more than a short wait for money)
     pylon_save_supply_left: int = Field(default=2, ge=0)
     # Where auto_supply's pylons go: spread out, room for gateways (protoss_placement.py)
     pylon_placement: PylonPlacementConfig = PylonPlacementConfig()

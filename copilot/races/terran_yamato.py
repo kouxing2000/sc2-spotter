@@ -1,8 +1,7 @@
-"""auto_yamato: a Battlecruiser fires its Yamato Cannon at an enemy worth it (Steven, 2026-12-10,
-"三项都做"; deviations 245-249; the bar for a cheap target and the kills, 2026-12-13: 253, 254).
+"""auto_yamato: a Battlecruiser fires its Yamato Cannon at an enemy worth it.
 
 Mode off / remind / auto, default auto; `!yamato off|remind|auto`. Measured in this SC2
-(5.0.17, scenario terran_yamato, rule 3; runs/scenario-terran_yamato-20261210-120322):
+(5.0.17, scenario terran_yamato, rule 3):
   - YAMATO_YAMATOGUN (401) needs the Weapon Refit research at a Fusion Core
     (BATTLECRUISERENABLESPECIALIZATIONS): the game does not list it for a Battlecruiser
     before, and does after
@@ -30,7 +29,7 @@ Every step, the pairs (BC, target):
   targets   visible enemies (units and the defense structures: a planetary fortress), in
             vision (not Snapshot.enemy_unseen), not cloaked or burrowed (snapshot.hidden), not
             invulnerable; a type of `prefer`, or worth `min_value` (minerals + gas, the game
-            data's: 250, so a corruptor or an immortal, not a ravager's 200; deviation 253) or
+            data's: 250, so a corruptor or an immortal, not a ravager's 200) or
             more. In `prefer`'s order (the enemy's capital ships, Thors, ultralisks, brood lords,
             sieged tanks, planetary fortresses, casters), then the most valuable, then the least
             life left (a kill), then the tag
@@ -38,8 +37,8 @@ Every step, the pairs (BC, target):
             yours), must be at least `min_left` x `damage` (72: not one the guns finish anyway)
             for the first Yamato at a type of `prefer` (an infestor at 90 is one), and
             `min_left_other` x `damage` (120) at any other type (a hurt corruptor at 110 is not;
-            Steven's game 20261210-134803: 12 casts, at ravagers with 116-120 left, overseers,
-            infestors; deviation 253); `again_left` x `damage` (240: another one is used whole)
+            a played game without it: 12 casts, at ravagers with 116-120 left, overseers,
+            infestors); `again_left` x `damage` (240: another one is used whole)
             with one on the way or one landed within `again_s`. So two BCs never fire at a Thor
             (400: 160 left after one), a Carrier (450: 210) or a Tempest (350), but may at an
             enemy BC (550: 310) or an ultralisk (500: 260)
@@ -49,25 +48,24 @@ A shot is on the way from the order (ours: `sent`; yours: the BC's order, or you
 in `note_human_command`) until its target is hit (it lost `hit_share` of a Yamato in one step,
 `hit_after_s` or more after the order: two shots at one target, one drop, one hit, the oldest
 first) or died, or its BC no longer carries the order for `land_s` (the shot's flight). A target
-that died is a hit too, "killed" (deviation 254: a Yamato that kills leaves no drop to see, and
-Steven's game said "0 hits seen" for 12 casts), when the shot is `hit_after_s` old and its BC
+that died is a hit too, "killed" (a Yamato that kills leaves no drop to see: a played game said
+"0 hits seen" for 12 casts), when the shot is `hit_after_s` old and its BC
 had fired: seen without the order, in a step before, while the target lived (the order goes as
 it fires, 0.36 s or more before the hit). So guns that kill the target during the channel are
 not a hit; guns that kill it while the shot flies are (no way to tell). A shot that hit starts
 the BC's local cooldown (it is not asked about meanwhile).
 
-The lease (deviation 246): not macro, not in rule 5's army share (Zerg's casts' flags),
-priority 47 (above kite 45 and auto_join 40, which it takes the BC from; below unseen_fire 48,
-low_hp_retreat 50 and support_safety 55), restore prior (the BC's own order back, say your
-attack-move: the game queues it behind its attack at the target, 2.1 s in the thor trial, more
-than 3 s at a Carrier); done once the order is gone (fired). A BC you ordered
-within `min_human_quiet_ms` is yours; your command during the cast ends the lease (rule 4; the
-game queues it behind the Yamato), and the BC is yours for `cancelled_s`. A BC carrying a
-Yamato, yours or ours, is taken by no other behavior meanwhile (lease.keep_channels,
-copilot/lease/manager.py: deviation 247). The game's attack after the shot is not your
+The lease: not macro, not in rule 5's army share (Zerg's casts' flags), priority 47 (above kite 45
+and auto_join 40, which it takes the BC from; below unseen_fire 48, low_hp_retreat 50 and
+support_safety 55), restore prior (the BC's own order back, say your attack-move: the game queues it
+behind its attack at the target, 2.1 s in the thor trial, more than 3 s at a Carrier); done once the
+order is gone (fired). A BC you ordered within `min_human_quiet_ms` is yours; your command during
+the cast ends the lease (rule 4; the game queues it behind the Yamato), and the BC is yours for
+`cancelled_s`. A BC carrying a Yamato, yours or ours, is taken by no other behavior meanwhile
+(lease.keep_channels, copilot/lease/manager.py). The game's attack after the shot is not your
 take-back (the detector reads a BC's own orders as the general ones: `general` in
-copilot/lease/models.py, deviation 248).
-remind: "可以放大和炮" (reminders.yamato_ready) with the targets' names on the screen.
+copilot/lease/models.py). remind: "可以放大和炮" (reminders.yamato_ready) with the targets' names on
+the screen.
 """
 
 from __future__ import annotations
@@ -95,7 +93,7 @@ BUSY = frozenset({YAMATO, JUMP})
 BATTLECRUISER = UnitTypeId.BATTLECRUISER.name
 REFIT = UpgradeId.BATTLECRUISERENABLESPECIALIZATIONS.name
 REMIND = "yamato_ready"
-# what hurts us most, in this order (Steven's list, 2026-12-10)
+# what hurts us most, in this order
 PREFER = (
     "BATTLECRUISER",
     "CARRIER",
@@ -207,7 +205,7 @@ class AutoYamato(CastBehavior):
         self._aims: dict[int, UnitView] = {}  # this step's choice: BC tag -> target
         self.aimed: list[str] = []  # "m:ss TYPE" for each cast (the summary)
         self.landed_shots = 0
-        self.killed = 0  # of landed_shots: the target died (deviation 254)
+        self.killed = 0  # of landed_shots: the target died
         self.recent: dict[int, int] = {}  # target tag -> loop a Yamato hit it
         self.screen: str | None = None  # ASCII line with the remind (the hooks' `screen`)
 
@@ -334,7 +332,7 @@ class AutoYamato(CastBehavior):
         return out
 
     def kills_now(self, dead: frozenset[int], loop: int) -> list[int]:
-        """The BCs whose shot killed its target this step (deviation 254): the target died,
+        """The BCs whose shot killed its target this step: the target died,
         the shot is `hit_after_s` old or more and its BC had fired (Shot.fired, an earlier
         step). Its life + shields last step over damage, rounded up (at least one), of those
         shots, the oldest first."""

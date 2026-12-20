@@ -1,8 +1,8 @@
 """How many warp gates can warp in now: counted from the warp-ins the game shows.
 
 A warp gate never has a train order, so the Snapshot cannot tell a ready warp gate from one on
-cooldown. SC2 5.0.17 does not show it anywhere else either (probe 2026-11-23, docs/races/
-protoss.md P2): `get_available_abilities` lists WARPGATETRAIN_ZEALOT all through the cooldown
+cooldown. SC2 5.0.17 does not show it anywhere else either (checked in the game):
+`get_available_abilities` lists WARPGATETRAIN_ZEALOT all through the cooldown
 (warp-ins in it were refused with NotEnoughCharges), the gate has no order, buff or weapon
 cooldown, and a warp-in command is not echoed in the observation's actions, so it cannot be
 tied to a gate either.
@@ -18,7 +18,7 @@ and which gates are the ready ones is not known: the coach calls the `ready` low
 idle (stable from step to step), auto_chrono boosts warp gates only while every powered one is
 cooling (then any of them is right). The Snapshot has no build_progress for units (1.0), so
 the owners read the bot through the race hook `bot_query` (copilot/bot.py: once per step,
-after the pipeline, outside its timing). Read-only; no request is sent (rule 4, rule 5).
+after the pipeline, outside its timing). Read-only; no request is sent.
 Known limits: a Chrono Boosted gate cools down faster than counted, and a warp-in that was
 cancelled still counts until its cooldown ends.
 """
@@ -37,8 +37,8 @@ if TYPE_CHECKING:
 
 WARPGATE = UnitTypeId.WARPGATE.name
 DEFAULT_COOLDOWN_S = 20.0  # a warp-in of a type without a cooldown in the config
-# Warp gate cooldown after a warp-in, seconds (LotV): the zealot's measured (2026-11-23: refused
-# until 18.9 s, taken at 21.1 s after the warp-in, read every 0.5-3 s); the rest unverified.
+# Warp gate cooldown after a warp-in, seconds (LotV): the zealot's measured (refused until
+# 18.9 s, taken at 21.1 s after the warp-in, read every 0.5-3 s); the rest unverified.
 DEFAULT_COOLDOWNS = {
     "ZEALOT": 20.0,
     "ADEPT": 20.0,
@@ -57,8 +57,8 @@ POWER_FIELDS = frozenset({"PYLON", "WARPPRISMPHASING"})
 
 def unpowered(bot: BotAI, names: Iterable[str]) -> set[int]:
     """Finished own buildings of these types that need power and have none (their pylon died):
-    they make nothing, so auto_chrono does not boost them and the coach does not call them idle
-    (docs/races/protoss.md P9). Read-only: the bot's own units, no request. The Snapshot has no
+    they make nothing, so auto_chrono does not boost them and the coach does not call them idle.
+    Read-only: the bot's own units, no request. The Snapshot has no
     power, so the owners read it here, through their `bot_query` (one step behind)."""
     wanted = set(names) - NO_POWER_NEEDED
     if not wanted:

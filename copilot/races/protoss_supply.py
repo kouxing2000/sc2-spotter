@@ -1,22 +1,20 @@
 """Protoss auto_supply: the shared AutoSupply (copilot/macro/auto_supply.py), plus the opening
-pylon gets its minerals first (Steven, 2026-11-23: "supply block should be avoided as much as
-possible"; he left the trade-off to the copilot session: "you decide for me").
+pylon gets its minerals first: a supply block costs more than a probe that waits.
 
 Why: the shared Budget holds the pylon's 100 only once it can be paid. In the opening a nexus
 with chrono'd probes spends every 50 first, so the first pylon went down at about 17-19 s and
-was done at about 37 s; supply sat at 15/15 from about 21 s (autotests 2026-11-23: 15.1-15.5 s
-blocked, all of it the opening).
+was done at about 37 s; supply sat at 15/15 from about 21 s (autotests: 15.1-15.5 s blocked,
+all of it the opening).
 
 So in the opening (supply cap below auto_supply's late_from_cap) once supply left is at most
 `save_supply_left` (2: the second probe is the one that waits) and a pylon is wanted but not
 affordable yet, this behavior holds every mineral there is (up to the pylon's cost) in the
 shared Budget: auto_worker, which runs after it, trains nothing until the pylon is paid. It also
 asks the bot for the spot meanwhile, so the probe goes the step the money is there. After the
-opening the shared rule (keep ahead of the supply rate) decides alone. Since 2026-11-26 the rule
-is the shared AutoSupply's (`saving`, every race: Steven, "我们很多逻辑不是只在同一个种族上起作用");
-Protoss keeps its own number, `pylon_save_supply_left`.
+opening the shared rule (keep ahead of the supply rate) decides alone. The rule is the shared
+AutoSupply's (`saving`, every race); Protoss keeps its own number, `pylon_save_supply_left`.
 
-Where the pylon goes (Steven, 2026-11-23: spread them out so gateways fit): `find_spot`, the
+Where the pylon goes (spread out so gateways fit): `find_spot`, the
 bot's placement hook, uses copilot/races/protoss_placement.py, and the shared placement when
 that finds nothing or `pylon_placement.enabled` is off. The first pylon (none standing or
 planned, the human's included) goes where the shared placement puts it (`shared_first`): there
@@ -24,16 +22,15 @@ is nothing to spread from, and the opening above was tuned with that spot (a spo
 took another probe, 0.45 s more walking, and 0.8 s more supply block in every fast autotest).
 `spots` keeps each answer, for the scenario and the summary.
 
-Repower (Steven approved it 2026-11-24; P17, deviation 103): when a pylon dies and
-finished buildings lose their power, auto_supply on auto places a pylon that powers them again.
-`bot_query` reads which own buildings are unpowered (`is_powered`; nexuses, pylons and gas
-buildings need none). Those unpowered for `repower.after_s` (0: at once) are the targets, less any a
-pylon on the way already covers (unfinished, ordered, or a worker's pylon order, the human's
-too): no second pylon for the same buildings. While enemy army is within `repower.safe_radius`
-(8) of a target the probe is not sent (the coach still says it). The pylon's 100 is held in the
-shared Budget; the spot is protoss_placement.repower_spot: as many targets as possible within
-the power radius - `margin` (0.5). A pylon wanted for supply at the same time goes there too.
-remind and off: nothing here; the Protoss coach says it (`unpowered_alert`).
+Repower: when a pylon dies and finished buildings lose their power, auto_supply on auto places a
+pylon that powers them again. `bot_query` reads which own buildings are unpowered (`is_powered`;
+nexuses, pylons and gas buildings need none). Those unpowered for `repower.after_s` (0: at once) are
+the targets, less any a pylon on the way already covers (unfinished, ordered, or a worker's pylon
+order, the human's too): no second pylon for the same buildings. While enemy army is within
+`repower.safe_radius` (8) of a target the probe is not sent (the coach still says it). The pylon's
+100 is held in the shared Budget; the spot is protoss_placement.repower_spot: as many targets as
+possible within the power radius - `margin` (0.5). A pylon wanted for supply at the same time goes
+there too. remind and off: nothing here; the Protoss coach says it (`unpowered_alert`).
 """
 
 from __future__ import annotations
@@ -103,7 +100,7 @@ class ProtossSupply(AutoSupply):
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
         self.repower_targets = self.targets(snap) if self.repower.enabled else []
-        found = super().find_triggers(snap)  # the opening's save is the shared one (P10)
+        found = super().find_triggers(snap)  # the opening's save is the shared one
         if found or self.saving(snap):
             return found
         if self.repower_targets and not self.enemy_near(snap):
@@ -142,8 +139,9 @@ class ProtossSupply(AutoSupply):
     ) -> list[Point]:
         """The dark buildings no pylon covers or will: any pylon of ours, finished or not (a
         building in a standing pylon's field is powered, whatever the last reading said: the
-        power shows a step after a pylon finishes; protoss_repower, the first game, asked for a
-        third pylon then), the reserved spots, the pylons a worker is ordered to place."""
+        power shows a step after a pylon finishes; without this the protoss_repower scenario
+        asked for a third pylon then), the reserved spots, the pylons a worker is ordered to
+        place."""
         coming = [*pylons, *self.reserved(), *ordered]
         reach = self._radius - self.repower.margin
         return [b for b in dark if not any(distance(b, p) <= reach for p in coming)]
@@ -207,7 +205,7 @@ class ProtossSupply(AutoSupply):
         cfg = self.placement_cfg
         spot: Point | None = None
         info: dict[str, Any] = {}
-        ok = spot_check(bot, self.race.supply_footprint / 2)  # safe spots (deviation 295)
+        ok = spot_check(bot, self.race.supply_footprint / 2)  # safe spots (macro/danger.py)
         targets = self.repower_targets
         if self.repower.enabled and not targets and self.repower.after_s <= 0:
             targets = self.targets_now(bot)
@@ -218,7 +216,7 @@ class ProtossSupply(AutoSupply):
         self._repower_placement = spot is not None
         first = cfg.enabled and cfg.shared_first
         if spot is None and first and not any_pylon(bot, self.depots, self.reserved()):
-            spot = await bot.default_supply_spot(self, near)  # the first: P10's opening
+            spot = await bot.default_supply_spot(self, near)  # the first: the opening's spot
             info.update(spot=spot, tier="first")
         elif spot is None and cfg.enabled:
             if self._area is None:

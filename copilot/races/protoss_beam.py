@@ -1,6 +1,5 @@
 """auto_beam: an oracle's Pulsar Beam goes off when it has had nothing to shoot for a while, to
-save its energy (Steven, 2026-11-26, the first batch of Protoss casts; turning it on stays
-yours).
+save its energy (turning it on stays yours).
 
 Pulsar Beam on (BEHAVIOR_PULSARBEAMON, 25 energy, then it drains energy while on: unverified)
 shows as the ORACLEWEAPON buff on the oracle; off is BEHAVIOR_PULSARBEAMOFF (no target, instant).
@@ -11,9 +10,9 @@ A beam that was just turned on gets `idle_s` too (you may be flying it in).
 The lease is one step, restore keep: the toggle keeps the oracle's order. priority 35.
 remind: "先知光束可以关了". !beam (or !oracle) off|remind|auto.
 
-On the shared CastBehavior (copilot/micro/cast.py; refactor batch 2, 2026-11-27): `choose`
-says who casts what, and the base sends each cast once, counts it and gives the summary its
-line. A macro lease as before (`macro`, a class attribute).
+On the shared CastBehavior (copilot/micro/cast.py): `choose` says who casts what, and the base
+sends each cast once, counts it and gives the summary its line. A macro lease (`macro`, a class
+attribute).
 """
 
 from __future__ import annotations
@@ -49,7 +48,7 @@ class AutoBeamConfig(MacroBehaviorConfig):
 
 class AutoBeam(CastBehavior):
     id = "auto_beam"
-    macro = True  # a macro lease, as before (copilot/micro/cast.py)
+    macro = True  # a macro lease (copilot/micro/cast.py)
     cast_id = BEAM_OFF
 
     def __init__(self, cfg: AutoBeamConfig, race: RaceProfile) -> None:

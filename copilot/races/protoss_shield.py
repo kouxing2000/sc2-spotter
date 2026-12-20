@@ -1,5 +1,5 @@
 """auto_shield: a sentry turns on Guardian Shield when the army around it is being shot by
-ranged units (Steven approved it 2026-11-24; docs/races/protoss.md P16, deviation 102).
+ranged units.
 
 Guardian Shield (GUARDIANSHIELD_GUARDIANSHIELD, no target, 75 sentry energy, unverified)
 lowers ranged damage to own units within its radius (4.5, unverified) for a while; they carry
@@ -14,10 +14,10 @@ the GUARDIANSHIELD buff. A sentry casts when all of these hold:
     `hit_reach` (6.5) of the sentry;
   - one of those units lost life or shields within `hit_window_s` (1.5): the army is being shot
     (damage.DamageWatch). `hit_reach` is wider than the shield: the army moves with
-    the sentry, and stalkers ahead of it are shot first (protoss_shield, the first game: with
+    the sentry, and stalkers ahead of it are shot first (the protoss_shield scenario: with
     4.5 the shield came 4 s after the marines opened fire). Or, before the first hit, at least
     `in_range` (3; 0: off) of them are within their own weapon range of those units, no
-    margin: they shoot next (Steven, 2026-11-26: "或者敌方远程部队进了射程").
+    margin: they shoot next.
 Of several sentries the one covering the most units casts first; another casts this step only
 if it is farther than `radius` from every one chosen (another fight).
 
@@ -27,9 +27,9 @@ maybe to cast the shield yourself, is left alone). priority 45: above auto_join 
 low_hp_retreat (50), blink and the dodges. remind: "开守护者护盾". !shield (or !guardian)
 off|remind|auto.
 
-On the shared CastBehavior (copilot/micro/cast.py; refactor batch 2, 2026-11-27): `choose`
-says who casts what, and the base sends each cast once, counts it and gives the summary its
-line. A macro lease as before (`macro`, a class attribute).
+On the shared CastBehavior (copilot/micro/cast.py): `choose` says who casts what, and the base
+sends each cast once, counts it and gives the summary its line. A macro lease (`macro`, a class
+attribute).
 """
 
 from __future__ import annotations
@@ -75,7 +75,7 @@ class AutoShieldConfig(MacroBehaviorConfig):
 
 class AutoShield(CastBehavior):
     id = "auto_shield"
-    macro = True  # a macro lease, as before (copilot/micro/cast.py)
+    macro = True  # a macro lease (copilot/micro/cast.py)
     cast_id = GUARDIAN
 
     def __init__(self, cfg: AutoShieldConfig, race: RaceProfile) -> None:

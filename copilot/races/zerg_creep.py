@@ -1,5 +1,5 @@
-"""auto_creep: creep queens put creep tumors, and each tumor spreads once (Steven, 2026-11-23,
-wants queens "负责去铺军毯": for creep). Mode off / remind / auto, default auto; `!creep`.
+"""auto_creep: creep queens put creep tumors, and each tumor spreads once. Mode off / remind /
+auto, default auto; `!creep`.
 
 Who: the creep queens (QueenRoles, copilot/races/zerg_macro.py: every queen that is not a
 hatchery's inject queen; auto_queens makes `creep_queens` of them), idle, with `min_energy`
@@ -20,7 +20,7 @@ radius, `min_gap` of another tumor or spot, `safe_distance` of an enemy, or furt
 a goal; a tumor that finds none is tried again every RETRY_S, MAX_FAILS times, then left.
 When every goal is reached, nothing is placed (the energy stays for injects and transfusions).
 
-Steven, 2026-11-24 ("Yes, those three"), two more jobs:
+Two more jobs:
   spare  an inject queen (idle, free as above) with `inject_min_energy` (50: 25 stays for the
          next inject) puts a tumor on her own hatchery's creep, the spot nearest a goal within
          `inject_reach` (8.5) of the hatchery, while its inject (QUEENSPAWNLARVATIMER) has at
@@ -31,7 +31,7 @@ Steven, 2026-11-24 ("Yes, those three"), two more jobs:
          home_distance + `home_slack` (8) and within HOME_MAX of one; an inject queen after her
          spare tumor, to her own. A MOVE, never an attack: no fighting (but see give_way).
 
-Give way (Steven, 2026-12-08, `give_way`; deviation 223): while a fight is at our base
+Give way (`give_way`): while a fight is at our base
 (copilot/micro/home.py, auto_join's test: a fighting enemy within behaviors.auto_join.home_radius
 of a finished hatchery), no queen is sent to place a tumor, neither a creep queen's nor an inject
 queen's spare one (the walk home still goes), and a queen walking home attack-moves
@@ -39,16 +39,15 @@ queen's spare one (the walk home still goes), and a queen walking home attack-mo
 fight is sent the attack-move once. A tumor's spread goes on (no queen in it). remind mode says
 nothing then. A trip already under way when the fight starts is left to finish.
 
-Lanes (Steven, 2026-11-25: "did we try to balance them between bases?"; Z32): each of the
-first `creep_queens` (auto_queens') creep queens has her own goal and her own home base, so they
-work different fronts instead of bunching at one base: a goal and a home no other lane has
-first, then the home nearest her goal, then the shortest walk for her. Her tumor's spot is the
-one nearest her goal, and she waits at her own base (home_distance from it; she is walked there
-from anywhere within HOME_MAX of a hatchery). A lane is kept while its goal is not on creep and
-its home stands; then she gets a new one the same way (a new base takes a goal away: that lane
-moves). With fewer goals than lanes, lanes share a goal and get different homes; with no goal
-left, a home only. A creep queen beyond creep_queens (yours, or a spare) has no lane: she works
-toward any goal and waits at the nearest hatchery, as before.
+Lanes (balanced between bases): each of the first `creep_queens` (auto_queens') creep queens has her
+own goal and her own home base, so they work different fronts instead of bunching at one base: a
+goal and a home no other lane has first, then the home nearest her goal, then the shortest walk for
+her. Her tumor's spot is the one nearest her goal, and she waits at her own base (home_distance from
+it; she is walked there from anywhere within HOME_MAX of a hatchery). A lane is kept while its goal
+is not on creep and its home stands; then she gets a new one the same way (a new base takes a goal
+away: that lane moves). With fewer goals than lanes, lanes share a goal and get different homes;
+with no goal left, a home only. A creep queen beyond creep_queens (yours, or a spare) has no lane:
+she works toward any goal and waits at the nearest hatchery.
 
 How: a queen's lease sends BUILD_CREEPTUMOR_QUEEN at the spot (or MOVE home) once; done when a
 tumor stands there (or she is home), or her order was shown and is gone, or it never showed
@@ -117,7 +116,7 @@ class CreepMap(Protocol):
 
 @dataclass(frozen=True)
 class Geography:
-    """Your start, the enemy's, the bases' spots, the ramps; in a team game (Z33) every
+    """Your start, the enemy's, the bases' spots, the ramps; in a team game every
     enemy start (`enemies`, the ally's left out: copilot.teams) and the allies' townhalls, read
     again while the game goes (an ally's base may be seen after the first step)."""
 
@@ -160,7 +159,7 @@ def geography(bot: BotAI) -> Geography:
 
 
 def with_team(geo: Geography, bot: BotAI) -> Geography:
-    """The enemy starts and the allies' townhalls now (copilot.teams, Z33). In a 1v1 the one
+    """The enemy starts and the allies' townhalls now (copilot.teams). In a 1v1 the one
     enemy start, no allies."""
     allied = ally_halls(bot)
     starts = [point(s) for s in bot.enemy_start_locations]
@@ -195,7 +194,7 @@ class Spots:
         return any(distance(p, e) < safe for e in self.enemies)
 
     def within_front(self, p: Point) -> bool:
-        enemy = self.geo.nearest_enemy(p)  # team games: the nearest enemy start (Z33)
+        enemy = self.geo.nearest_enemy(p)  # team games: the nearest enemy start
         if enemy is None:
             return True
         mine, theirs = distance(p, self.geo.start), distance(p, enemy)
@@ -211,13 +210,13 @@ class Spots:
     ) -> Point | None:
         """The spot nearest a goal on the rings around `source`; None when there is none (or,
         with `progress`, none at least PROGRESS nearer a goal than `source`). `goals`: a lane's
-        own (Z32), else every goal."""
+        own, else every goal."""
         c = self.cfg
         targets = self.goals if goals is None else goals
         if not targets:
             return None
-        # a tumor (progress) casts where it stands: its spot must be in vision (r3-zerg-hgp,
-        # 2026-11-25: refused CantSeeBuildLocation, a spot up a cliff); a queen walks to hers
+        # a tumor (progress) casts where it stands: its spot must be in vision (a simtest:
+        # refused CantSeeBuildLocation, a spot up a cliff); a queen walks to hers
         seen = getattr(self.grid, "visible", None) if progress else None
         span = reach + 1.0
         blockers = [(b, r) for b, r in self.blockers if distance(source, b) <= span + r]
@@ -237,7 +236,7 @@ class Spots:
                 if not (self.grid.creep(p) and self.grid.placeable(p)):
                     continue
                 if seen and not seen(p):
-                    continue  # a tumor's spread out of vision: CantSeeBuildLocation (Z34)
+                    continue  # a tumor's spread out of vision: CantSeeBuildLocation
                 if any(distance(p, b) < keep for b, keep in blockers):
                     continue
                 if any(distance(p, t) < c.min_gap for t in tumors):
@@ -260,16 +259,16 @@ MOVE = AbilityId.MOVE_MOVE.value
 WALKS = frozenset({MOVE, ATTACK_ATTACK})  # the walk home: a move, or an attack-move (give_way)
 INJECT_RINGS = (0.0, 1.0, 2.0)  # inject_reach minus these: her own hatchery's creep
 HOME_NEAR = 2.0  # a queen this close to her home spot is there
-TEAM_S = 5.0  # the allies' bases and the enemy starts are read again this often (Z33)
+TEAM_S = 5.0  # the allies' bases and the enemy starts are read again this often
 HOME_MAX = 25.0  # a queen further than this from every hatchery is somewhere on purpose
-# a spot the game refused a queen's tumor at (CantFindPlacementLocation: zerg_queens
-# 2026-11-24, the same spot three times) is not chosen again, nor this close to it
+# a spot the game refused a queen's tumor at (CantFindPlacementLocation: the zerg_queens
+# scenario, the same spot three times) is not chosen again, nor this close to it
 REFUSED_KEEP_OFF = 1.5
 
 
 @dataclass(frozen=True)
 class Lane:
-    """A creep queen's own goal (None: no goal left) and home base (Z32)."""
+    """A creep queen's own goal (None: no goal left) and home base."""
 
     goal: Point | None
     home: int  # hatchery tag
@@ -319,8 +318,8 @@ class AutoCreep(MacroBase):
         self._order_seen: set[int] = set()  # queens whose order the game has shown
         self._human: dict[int, int] = {}  # unit tag -> loop of your last command (not a tumor)
         self.refused_spots: list[Point] = []  # the game refused a queen's tumor there
-        self.lanes: dict[int, Lane] = {}  # creep queen -> her goal and home (Z32)
-        self.ally_buildings: list[tuple[Point, float]] = []  # an ally's: kept off (Z33)
+        self.lanes: dict[int, Lane] = {}  # creep queen -> her goal and home
+        self.ally_buildings: list[tuple[Point, float]] = []  # an ally's: kept off
         self._next_team = 0
         self.lane_changes = 0  # a queen's lane given up for another (the summary)
         self.extras = 0  # creep queens beyond creep_queens, without a lane (the last look)
@@ -349,7 +348,7 @@ class AutoCreep(MacroBase):
     def goals(self, snap: Snapshot, geo: Geography, grid: CreepMap) -> list[Point]:
         c = self.creep_cfg
         halls = [u.position for u in snap.own.values() if u.type_name in self.race.townhalls]
-        halls += list(geo.allies)  # an ally's base is taken (Z33)
+        halls += list(geo.allies)  # an ally's base is taken
         enemies = geo.enemy_starts()
         bases = [
             e
@@ -377,8 +376,8 @@ class AutoCreep(MacroBase):
                 tumors.append(u.position)
             elif u.is_structure:
                 blockers.append((u.position, u.radius + c.keep_off_structure))
-        blockers += [(at, r + c.keep_off_structure) for at, r in self.ally_buildings]  # Z33
-        enemies = [e.position for e in snap.enemies]  # an ally's units are not here (Z33)
+        blockers += [(at, r + c.keep_off_structure) for at, r in self.ally_buildings]
+        enemies = [e.position for e in snap.enemies]  # an ally's units are not here
         return Spots(c, geo, grid, self.goals(snap, geo, grid), blockers, tumors, enemies)
 
     def free_queens(self, snap: Snapshot, tags: list[int]) -> list[UnitView]:
@@ -402,7 +401,7 @@ class AutoCreep(MacroBase):
     ) -> Point | None:
         """Where the queen waits: home_distance from `hall` (else the nearest finished
         hatchery) on her side; None when she is near enough, or further than HOME_MAX. With
-        `lane` (her own base, Z32): HOME_MAX from the nearest hatchery, her base at any
+        `lane` (her own base): HOME_MAX from the nearest hatchery, her base at any
         distance."""
         c = self.creep_cfg
         if not c.home:
@@ -426,8 +425,8 @@ class AutoCreep(MacroBase):
         return (hx + (qx - hx) * share, hy + (qy - hy) * share)
 
     def assign_lanes(self, snap: Snapshot, roles: QueenRoles, goals: list[Point]) -> None:
-        """Each of the first creep_queens creep queens: her goal and home (module docstring,
-        Z32). Kept while the goal is not reached and the home stands."""
+        """Each of the first creep_queens creep queens: her goal and home (module docstring).
+        Kept while the goal is not reached and the home stands."""
         halls = {h.tag: h for h in self.townhalls(snap)}
         creep = [t for t in roles.creep if t in snap.own]
         cap = roles.creep_queens if roles.creep_queens is not None else len(creep)
@@ -512,7 +511,7 @@ class AutoCreep(MacroBase):
         if not fight:
             self._gave_way_to = set()
         for q in self.free_queens(snap, roles.creep):  # a tumor, else home
-            lane = self.lanes.get(q.tag)  # her own goal and base (Z32); none: as before
+            lane = self.lanes.get(q.tag)  # her own goal and base; none: any goal
             goals = None if lane is None else ([lane.goal] if lane.goal is not None else [])
             wants = (
                 q.energy >= c.min_energy
@@ -717,7 +716,7 @@ class AutoCreep(MacroBase):
         if self.geo is None:
             self.geo = geography(bot)
             self._placeable_cells = grid.placeable_cells()
-        if loop >= self._next_team:  # the allies and the enemy starts (Z33), every TEAM_S
+        if loop >= self._next_team:  # the allies and the enemy starts, every TEAM_S
             self._next_team = loop + seconds_to_loops(TEAM_S)
             self.geo = with_team(self.geo, bot)
             self.ally_buildings = ally_buildings(bot)

@@ -4,10 +4,9 @@
                how much of it auto_worker may turn into drones (`share`, `opening_share`),
                how long it waits after you morph larva yourself (`human_pause_s`), and when
                the coach calls larva "piling up" (`full` at one hatchery)
-  auto_inject  the race-only macro behavior (Steven, 2026-11-22: "Yes, both"): its mode,
+  auto_inject  the race-only macro behavior: its mode,
                priority, label and color like the shared ones, plus its own numbers
   auto_queens  queens from the hatcheries: one inject queen per hatchery plus `creep_queens`
-               (Steven, 2026-11-23: inject queens and creep queens)
   auto_creep   creep queens put creep tumors toward the next bases and the front, and each
                tumor spreads once; inject queens' spare energy; creep queens walk back home
   supply_warn  the coach's "补领主" while auto_supply is on auto, when it could not
@@ -31,7 +30,7 @@ class _Strict(BaseModel):
 
 class LarvaConfig(_Strict):
     """Larva is shared: a drone, an overlord and a zergling all take one. auto_worker keeps a
-    share of it for you (docs/races/zerg.md, Z2)."""
+    share of it for you."""
 
     # auto_worker morphs a drone only while the drone eggs, the new one included, are at most
     # this share of all larva and eggs: the rest of your larva production stays yours
@@ -40,16 +39,17 @@ class LarvaConfig(_Strict):
     opening_share: float = Field(default=1.0, ge=0.0, le=1.0)
     # you morphed larva yourself (zerglings, a drone...): auto_worker leaves larva alone this long
     human_pause_s: float = Field(default=3.0, ge=0.0)
-    # Z36 (the value report, 2026-11-25: worker production idle 166 s / 10 min on vs 48 off; 70%
-    # of it the share): you have not morphed a larva for this long and drones are short: your
-    # share is used too (share 1.0) until you morph one again. 0: always keep it (Z2 as before)
+    # (the value report: worker production idle 166 s / 10 min on vs 48 off; 70% of it the
+    # share): you have not morphed a larva for this long and drones are short: your share is
+    # used too (share 1.0) until you morph one again. 0: always keep it
     share_release_s: float = Field(default=8.0, ge=0.0)
-    # Z37 and Z39 (a hatchery being built in the drone target, the build's next step keeps its
-    # minerals) are every race's now: macro.auto_worker count_building, build_yield_s,
-    # build_react_s (copilot/macro/auto_worker.py, deviation 188)
-    # Z38 (seed 1: the 2nd overlord at 16/22, 0:35, put the natural 8 s behind): before a pool
+    # A hatchery being built in the drone target, and the build's next step keeping its
+    # minerals, are every race's: macro.auto_worker count_building, build_yield_s,
+    # build_react_s (copilot/macro/auto_worker.py)
+    # (seed 1: the 2nd overlord at 16/22, 0:35, put the natural 8 s behind): before a pool
     # is finished, larva can only be drones or overlords, so auto_supply's overlord waits while
-    # the supply left is more than the larva could fill before it is out. false: Z3's rule only
+    # the supply left is more than the larva could fill before it is out. false: the saving
+    # rule only
     overlord_bound: bool = True
     # a hatchery's natural larva: one this often while it has fewer than 3 (unverified)
     spawn_s: float = Field(default=11.0, gt=0.0)
@@ -92,18 +92,18 @@ class AutoQueensConfig(MacroBehaviorConfig):
     creep_queens: int = Field(default=2, ge=0)  # and these for creep (auto_creep)
     max_queens: int = Field(default=8, ge=0)
     # a queen's minerals and supply when the game data has none (read at the start: 175 and 2
-    # in 5.0.17; the old 150 had SC2 refuse orders, Z22)
+    # in 5.0.17; 150 had SC2 refuse orders)
     cost: int = Field(default=175, ge=1)
     supply: float = Field(default=2.0, ge=0.0)
     # auto: when it cannot pay for a queen (or SC2 refused one for money), "补女王" first; you
-    # then have this long with the money there before it trains one (Steven, 2026-11-24; Z22).
-    # 0: off, it trains one as soon as it can pay
+    # then have this long with the money there before it trains one. 0: off, it trains one
+    # as soon as it can pay
     tell_first_s: float = Field(default=5.0, ge=0.0)
-    # a missing inject queen is saved for, as an overlord is (Z3): drones wait for its minerals;
+    # a missing inject queen is saved for, as an overlord is: drones wait for its minerals;
     # a creep queen only comes from minerals nobody else holds this step
     save_for_inject: bool = True
-    # the build (Z45): while its current step keeps its minerals from the drones (Z39), a queen
-    # only from the minerals above them; a queen that is the build's step is saved for
+    # the build: while its current step keeps its minerals from the drones, a queen only from
+    # the minerals above them; a queen that is the build's step is saved for
     follow_build: bool = True
     # a hatchery you gave a command (cancel, rally, a lair) trains no queen for this long
     human_hold_s: float = Field(default=20.0, ge=0.0)
@@ -143,10 +143,10 @@ class AutoCreepConfig(MacroBehaviorConfig):
     # (yours, or one the copilot did not see): it is not asked about again
     spent_after_s: float = Field(default=60.0, gt=0.0)
     sample_every_s: float = Field(default=30.0, gt=0.0)  # the summary's creep samples
-    # Steven, 2026-11-24 ("Yes, those three"): an inject queen with spare energy puts a tumor
-    # on her own hatchery's creep: only from inject_min_energy (50: 25 stays for the next
-    # inject), within inject_reach of her hatchery, and only while her hatchery's inject has
-    # at least inject_margin_s left (an inject lasts inject_s, unverified)
+    # an inject queen with spare energy puts a tumor on her own hatchery's creep: only from
+    # inject_min_energy (50: 25 stays for the next inject), within inject_reach of her
+    # hatchery, and only while her hatchery's inject has at least inject_margin_s left (an
+    # inject lasts inject_s, unverified)
     inject_queens: bool = True
     inject_min_energy: float = Field(default=50.0, ge=0.0)
     inject_reach: float = Field(default=8.5, gt=0.0)  # she stays in auto_inject's 10 of it
@@ -158,15 +158,15 @@ class AutoCreepConfig(MacroBehaviorConfig):
     home: bool = True
     home_distance: float = Field(default=4.0, ge=0.0)
     home_slack: float = Field(default=4.0, ge=0.0)
-    # Steven 2026-12-08 (deviation 223): while a fight is at our base (auto_join's test:
+    # while a fight is at our base (auto_join's test:
     # behaviors.auto_join.home_radius), no queen is sent to place a tumor (her own or a spare
     # one), and a queen walking home attack-moves instead of moving
     give_way: bool = True
 
 
 class SupplyWarnConfig(_Strict):
-    """Steven, 2026-11-24: "补领主" while auto_supply is on auto, when your money or larva went
-    to your own units and the copilot could not make the overlord (the coach,
+    """The coach's "补领主" while auto_supply is on auto, when your money or larva went to your
+    own units and the copilot could not make the overlord (the coach,
     copilot/races/zerg_coach.py). Never while an overlord is on the way. The lines, cooldowns
     and priorities are the coach's supply_blocked and supply_soon."""
 
@@ -180,10 +180,10 @@ class SupplyWarnConfig(_Strict):
 
 
 class EarlyOverlordsConfig(_Strict):
-    """Steven, 2026-11-24 ("让虫族会话也提前补领主"): auto_supply on auto, after the opening, when
-    at most `scarce_larva` larva are idle (your units take the rest), an overlord the lead rule
-    would want within `extra_lead_s` more is morphed now, and its minerals are held until a
-    larva is there, so your next unit does not take the last larva first (Z19)."""
+    """auto_supply on auto, after the opening, when at most `scarce_larva` larva are idle (your
+    units take the rest): an overlord the lead rule would want within `extra_lead_s` more is
+    morphed now, and its minerals are held until a larva is there, so your next unit does not
+    take the last larva first."""
 
     enabled: bool = True
     scarce_larva: int = Field(default=1, ge=0)
@@ -192,13 +192,13 @@ class EarlyOverlordsConfig(_Strict):
 
 
 class LarvaShortConfig(_Strict):
-    """Steven, 2026-11-24 ("虫卵不够是不是会提醒补基地"): the coach's idle_production also says to
-    build a hatchery when, over the last `short_s`, on average at most `max_idle_per_hatchery`
-    larva were idle per finished hatchery (your units take it as fast as it hatches), with at
+    """The coach's idle_production also says to build a hatchery when, over the last
+    `short_s`, on average at most `max_idle_per_hatchery` larva were idle per finished
+    hatchery (your units take it as fast as it hatches), with at
     least `min_minerals` banked, every inject on time (a late inject is said instead), not
     supply blocked (overlords first), under 200 supply, and no hatchery on the way. A free base
     within `expand_within` of a hatchery of yours, nearer to you than to the enemy, with no
-    enemy within `safe_distance` of it, is named; else a hatchery at home (Z20)."""
+    enemy within `safe_distance` of it, is named; else a hatchery at home."""
 
     enabled: bool = True
     short_s: float = Field(default=20.0, gt=0.0)
@@ -209,7 +209,7 @@ class LarvaShortConfig(_Strict):
 
 
 class AutoTransfuseConfig(MacroBehaviorConfig):
-    """auto_transfuse (Z40): a queen transfuses an own unit or building that is hurt in a fight
+    """auto_transfuse: a queen transfuses an own unit or building that is hurt in a fight
     and worth it. Measured (scenario zerg_casts): 50 energy, 75 life at once (and more over the
     TRANSFUSION buff's 7.14 s), cast range 7 (the game data's; read in the game)."""
 
@@ -234,7 +234,7 @@ class AutoTransfuseConfig(MacroBehaviorConfig):
 
 
 class AutoBileConfig(MacroBehaviorConfig):
-    """auto_bile (Z41): a ravager throws Corrosive Bile only at a target that cannot move away
+    """auto_bile: a ravager throws Corrosive Bile only at a target that cannot move away
     (a sieged tank, a landed liberator, a burrowed widow mine or lurker, a force field, an enemy
     building that shoots ground or a bunker), and only as many as it takes. Measured (scenario
     zerg_casts): cast range 9 (game data), 60 damage (armor does not lower it), lands 2.23 s
@@ -250,8 +250,8 @@ class AutoBileConfig(MacroBehaviorConfig):
     cast_range: float = Field(default=9.0, gt=0.0)  # the game data's when it is read
     damage: float = Field(default=60.0, gt=0.0)  # measured against armor 1: 60
     land_s: float = Field(default=2.3, gt=0.0)  # measured: 2.23 s; a bile in flight counts
-    # a ravager's next bile: one 7.05 s after the last order was refused (Cooldown; lean
-    # 2026-11-26), so about 7.14 s (10 at normal speed) from the cast itself (unverified)
+    # a ravager's next bile: one 7.05 s after the last order was refused (Cooldown; a lean
+    # suite run), so about 7.14 s (10 at normal speed) from the cast itself (unverified)
     cooldown_s: float = Field(default=7.5, ge=0.0)
 
 

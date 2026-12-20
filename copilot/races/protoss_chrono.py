@@ -1,5 +1,4 @@
-"""auto_chrono: a nexus casts Chrono Boost on a busy building (Steven, 2026-11-22, asked whether
-the copilot should auto-cast Chrono Boost and Queen injects: "Yes, both").
+"""auto_chrono: a nexus casts Chrono Boost on a busy building.
 
 Mode off / remind / auto, default auto; `!chrono off|remind|auto`. It acts only through a lease
 and the ledger, like every macro behavior:
@@ -16,19 +15,18 @@ different target in a step.
 An idle nexus that went idle less than `fresh_idle_s` ago is not a caster: auto_worker is about
 to train a probe there (its idle_s is 0.5 s), and the cooldown after a chrono lease (lease
 cooldown_s, 1 s) would hold the probe back. For the same reason a nexus whose probe finishes
-within `finish_guard_s` is not a caster either (protoss_build scenario 2026-11-23: 9 probes held
+within `finish_guard_s` is not a caster either (the protoss_build scenario: 9 probes held
 back by up to 1 s): the order's progress is read from the raw proto and the probe's build time
 from the game data, through the race hook `bot_query` (read-only, no request).
 
-The key path first (Steven, 2026-12-15: "对开关分清楚是提醒还是自动帮忙加速，这种关键路径上的东西都
-可以用来加速"; deviation 340). With `key_path` on (the default), a busy building making what the
-build and its plan wait for (copilot/coach/key_path.py, from the pipeline's Services.key_path)
-comes before the fixed order:
+The key path first: a boost does the most on what the build is waiting for. With `key_path` on
+(the default), a busy building making what the build and its plan wait for
+(copilot/coach/key_path.py, from the pipeline's Services.key_path) comes before the fixed order:
   1. the plan's next phase needs it (CARRIER: 8, PROTOSSAIRWEAPONSLEVEL1: done), or a build step
      marked `chrono: true` (where the build's source chrono boosts it) is not finished
   2. another unit or upgrade step of the build is not finished (warp gate research, the first
      carrier, blink, charge)
-  3. the rest, in `targets`' order (as before deviation 340)
+  3. the rest, in `targets`' order
 Within 1 and 2, the one whose item finishes latest (the order's progress, read in bot_query, and
 the item's time from the game data): it holds the plan up longest, and a boost on an item about
 done is partly wasted. What a building is making is its first order's (burnysc2's TRAIN_INFO,
@@ -38,7 +36,7 @@ kept back beyond keep_energy for a key-path building boosted now.
 
 The lease is on the nexus (`structures`); one EFFECT_CHRONOBOOSTENERGYCOST on the target, done
 the next step, restore "keep". A nexus the human ordered within `min_human_quiet_ms` (3 s) is
-left alone (rule 4): e.g. he cast Chrono Boost himself, or trains from it. Auto shows
+left alone (rule 4): e.g. the human cast Chrono Boost, or trains from it. Auto shows
 "AI-chrono: Carrier" (the label and what for, ASCII) on the building it boosted while the boost
 lasts (the overlay's `labels` hook); the nexus has the lease's "AI-chrono" for its step.
 remind mode casts nothing and says the building it would boost and what for, "星空加速星门：航母"
@@ -46,7 +44,7 @@ remind mode casts nothing and says the building it would boost and what for, "�
 "Chrono: Stargate (Carrier)" on screen, while a nexus has the energy and a target is busy, at
 most every remind_cooldown_s (20 s).
 It spends energy, not minerals: nothing to hold in the shared Budget.
-"""  # noqa: RUF002 (his words; the Chinese line)
+"""  # noqa: RUF002 (the Chinese line's full-width colon)
 
 from __future__ import annotations
 
@@ -122,7 +120,7 @@ class AutoChronoConfig(MacroBehaviorConfig):
     pending_s: float = Field(default=1.5, ge=0.0)  # a just-boosted target, before the buff shows
     # a nexus whose probe is done within this is left to auto_worker (lease cooldown 1 s + a step)
     finish_guard_s: float = Field(default=1.2, ge=0.0)
-    # what the build and its plan wait for first (deviation 340); false: `targets`' order only
+    # what the build and its plan wait for first; false: `targets`' order only
     key_path: bool = True
 
     @field_validator("targets")
@@ -159,7 +157,7 @@ class AutoChrono(MacroBase):
         self.unpowered: set[int] = set()  # targets whose pylon is gone (bot_query): no boost
         self.guard_loops = seconds_to_loops(cfg.finish_guard_s)
         self._probe_loops: float | None = None  # a probe's build time, from the game data
-        # the key path (deviation 340): the pipeline's (wire), the game data's build times, each
+        # the key path: the pipeline's (wire), the game data's build times, each
         # busy target's first order's progress (bot_query), this step's key items
         self.key_path: Callable[[Snapshot], Mapping[str, str]] | None = None
         self.build_time: Callable[[str], float | None] | None = None
@@ -239,7 +237,7 @@ class AutoChrono(MacroBase):
 
         return sorted(found, key=order)
 
-    # ------------------------------------------------------------ the key path (deviation 340)
+    # ------------------------------------------------------------ the key path
 
     def key_items(self, snap: Snapshot) -> Mapping[str, str]:
         """What the build and its plan wait for (Services.key_path), once a step; none with

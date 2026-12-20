@@ -1,9 +1,7 @@
-"""auto_mule: an orbital command calls down a MULE when it has the energy (Steven, 2026-11-26:
-"交给会话做第一批吧", the first Terran batch of skills the copilot casts; deviation 180).
+"""auto_mule: an orbital command calls down a MULE when it has the energy.
 
 Mode off / remind / auto, default auto; `!mule off|remind|auto`. Through a lease and the ledger,
-a cast on the shared CastBehavior (InstantCast, copilot/races/terran_cast.py; refactor batch 2,
-2026-11-27), on a macro lease as when it was a MacroBase behavior:
+a cast on the shared CastBehavior (InstantCast, copilot/races/terran_cast.py), on a macro lease:
 
 Caster: a finished orbital command with at least `energy` (50) energy, not one that cast within
 `pending_s` (the energy drops a step later), and not when the MULE would spend a scan that has
@@ -23,7 +21,7 @@ next step, restore "keep" (an orbital training an SCV keeps training: the call-d
 not the queue). priority 15, below auto_worker (25), as Protoss's chrono. An orbital you ordered
 within `min_human_quiet_ms` (3 s) is left alone: maybe you called the MULE yourself.
 remind: "可以扔矿骡" (reminders.mule_ready, config/races/terran.zh.yaml) while an orbital could
-cast. The coach's energy_ready says nothing for the orbital any more (config/races/terran.yaml
+cast. The coach's energy_ready says nothing for the orbital (config/races/terran.yaml
 `casters: {}`): the orbital's energy is auto_mule's, as a nexus's is auto_chrono's.
 It spends energy, not minerals: nothing to hold in the shared Budget.
 """

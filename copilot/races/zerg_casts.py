@@ -1,7 +1,5 @@
-"""Two Zerg casts (Steven, 2026-11-26: "再帮我想一下, 还有哪些兵种的哪些技能是可以自动释放的?",
-then "交给会话做第一批吧"; docs/races/zerg.md Z40, Z41, deviations 155, 156; the lurker's burrow,
-Z42, goes into the shared deploy behavior). Each is a race behavior with off / remind / auto
-(default auto), its own config in config/races/zerg.yaml.
+"""Two Zerg casts (the lurker's burrow is in the shared deploy behavior). Each is a race
+behavior with off / remind / auto (default auto), its own config in config/races/zerg.yaml.
 
   auto_transfuse  a queen transfuses (TRANSFUSION_TRANSFUSION, 1664) an own unit or building hurt
                   in a fight and worth it: at most `below` of its life, missing at least the
@@ -26,7 +24,7 @@ Measured in this SC2 (scenario zerg_casts, rule 3; the ids in burnysc2 and stabl
 transfusion 50 energy, 75 life at once, the TRANSFUSION buff 7.14 s, cast range 7, the queen on
 creep (the target need not be); bile 60 damage (armor 1: 60), lands 2.23 s after the order, cast
 range 9. The ranges are read from the game data (bot_query) when there is one; the energy, damage
-and times are config. Rule 4: every cast is a lease's command.
+and times are config. Every cast is a lease's command.
 """
 
 from __future__ import annotations
@@ -67,7 +65,7 @@ STILL = frozenset(
 
 class OneCast(CastBehavior):
     """Zerg's casts on the shared CastBehavior (copilot/micro/cast.py, its steps and `done`):
-    not macro leases (each sets macro False) and not in rule 5's army share, as before."""
+    not macro leases (each sets macro False) and not in rule 5's army share."""
 
     in_army_share = False  # one step: rule 5's army share is for moves that last
 

@@ -1,5 +1,4 @@
-"""auto_stim: marines and marauders stim together as a fight starts (Steven, 2026-11-26, the
-first Terran batch; deviation 182).
+"""auto_stim: marines and marauders stim together as a fight starts.
 
 Mode off / remind / auto, default auto; `!stim off|remind|auto`. Every step:
 
@@ -19,7 +18,7 @@ Mode off / remind / auto, default auto; `!stim off|remind|auto`. Every step:
             group's enemies is losing: nobody stims, the stim is kept for the retreat
             (`hold_when_losing`)
 
-The lease is a cast (LeaseRequest.cast, deviation 182): one EFFECT_STIM_MARINE /
+The lease is a cast (LeaseRequest.cast): one EFFECT_STIM_MARINE /
 EFFECT_STIM_MARAUDER, done the next step (InstantCast, copilot/races/terran_cast.py, on the shared
 CastBehavior), restore "keep" (a stim does not change the order). It
 is in no lease cap (a group of 20 stims at once), leaves no cooldown, and a lease below priority
@@ -28,9 +27,9 @@ kited, stimmed. Above it (unseen_fire, low_hp_retreat, blink, splits, dodges) th
 alone. A unit you commanded within `min_human_quiet_ms` (0.5 s) is left alone: maybe you
 stimmed it yourself.
 remind: "打兴奋剂" (reminders.stim_now) when a group would stim.
-The hits are copilot/micro/damage.py's DamageWatch with `skip_self` (refactor batch 2,
-2026-11-27): the life a stim costs is not a hit (deviation 184). Before, it was: a unit you
-stimmed counted as engaged for `hit_window_s`, and could make its group stim with no enemy near.
+The hits are copilot/micro/damage.py's DamageWatch with `skip_self`: the life a stim costs is
+not a hit. Otherwise a unit you stimmed would count as engaged for `hit_window_s`, and could
+make its group stim with no enemy near.
 """
 
 from __future__ import annotations
@@ -90,7 +89,7 @@ class AutoStimConfig(MacroBehaviorConfig):
 
 class AutoStim(InstantCast):
     id = "auto_stim"
-    cast_lease = True  # one-step casts in no lease cap (deviation 182)
+    cast_lease = True  # one-step casts in no lease cap
 
     def __init__(self, cfg: AutoStimConfig, race: RaceProfile) -> None:
         super().__init__(cfg, race)
@@ -107,7 +106,7 @@ class AutoStim(InstantCast):
         self._stim_step = -1
 
     def wire(self, services: Services) -> None:
-        """The stim is kept when auto_join's weighing says losing (deviation 182)."""
+        """The stim is kept when auto_join's weighing says losing."""
         join = services.behavior("auto_join")
         if isinstance(join, AutoJoin):
             self.fight_odds = join.weigh

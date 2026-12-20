@@ -1,4 +1,4 @@
-"""Zerg's coach (RaceProfile.coach, docs/races/zerg.md): the shared Coach, with three rules said
+"""Zerg's coach (RaceProfile.coach): the shared Coach, with three rules said
 the Zerg way. The others (build steps, supply, banked minerals) are the shared ones.
 
   idle_production  Zerg's production is larva, not buildings: larva piling up. A finished
@@ -6,7 +6,7 @@ the Zerg way. The others (build steps, supply, banked minerals) are the shared o
                    making larva; the coach then names what to make from it: the build's army
                    shares, else the first of `suggest.LARVA` you can make and afford, as for a
                    Terran barracks ("幼虫攒满了", then the unit). A larva counts for its nearest
-                   hatchery. The other way round (Steven, 2026-11-24; `larva_short`, Z20): over
+                   hatchery. The other way round (`larva_short`): over
                    short_s (20 s) at most max_idle_per_hatchery (0.5) larva idle on average
                    per hatchery (your units take it as it hatches), min_minerals (300)
                    banked, every inject on time (a late one is energy_ready's), not supply
@@ -18,7 +18,7 @@ the Zerg way. The others (build steps, supply, banked minerals) are the shared o
   worker_idle      no townhall trains drones: a larva has waited idle_s while drones (alive, and
                    in eggs) are below the target and a drone is affordable. As for Terran, only
                    while auto_worker is not on auto, and the target and count are auto_worker's
-                   (LarvaDrones': a hatchery being built counts; deviation 200).
+                   (LarvaDrones': a hatchery being built counts).
   energy_ready     a queen's energy is for injects: "注卵" when a finished hatchery near a queen
                    with `casters.QUEEN` energy (within auto_inject's max_distance) has had no
                    inject (QUEENSPAWNLARVATIMER), and none on the way, for auto_inject's late_s.
@@ -27,18 +27,18 @@ the Zerg way. The others (build steps, supply, banked minerals) are the shared o
 supply_soon / supply_blocked are the shared rules; an overlord egg is one on the way (it carries
 LARVATRAIN_OVERLORD, the overlord's creation ability), and zerg.zh.yaml says "领主". While
 auto_supply is on auto they are quiet, as for every race, unless the copilot could not make
-the overlord (Steven, 2026-11-24, "Yes, those three": your money or larva went to your own
-units): `supply_warn` (the race hooks _supply_blocked_auto / _supply_soon_auto):
+the overlord (your money or larva went to your own units): `supply_warn` (the race hooks
+_supply_blocked_auto / _supply_soon_auto):
   blocked  0 supply left and no overlord on the way for `starved_s` (3 s): reminders.supply_blocked
   soon     from `from_cap` (15: the 13 overlord is the copilot's) at `supply_left` (2) or less,
            supply rising in the last `rising_s` (something is being made) and no overlord on
            the way for `starved_s`: reminders.supply_soon (both say 补领主 in zerg.zh.yaml)
 The lines' cooldowns, backoff and priorities are the shared supply_blocked / supply_soon ones.
-One occasion, one line (Z21): while the shared money_taken has its occasion (the copilot held
+One occasion, one line: while the shared money_taken has its occasion (the copilot held
 money for the overlord and you spent it: reminders.money_taken, auto_supply's `money_short`),
 these two stay quiet; they are for the rest, mostly no larva left (money_taken never covers).
 
-Tell you first (Steven, 2026-11-24; Z22): auto_queens' `tell` that cannot pay asks for its
+Tell you first: auto_queens' `tell` that cannot pay asks for its
 line; the shared coach says it in the same step (copilot/coach/tell.py, Coach.step), at the
 remind-mode priority, and the behavior then gives you your turn.
 """
@@ -63,7 +63,7 @@ from copilot.teams import free_bases_in
 MORPH_DRONE = AbilityId.LARVATRAIN_DRONE.value
 BUILD_HATCHERY = AbilityId.ZERGBUILD_HATCHERY.value
 HATCHERY = "HATCHERY"
-# larva units that are the copilot's, not what more larva is for (larva_unit_wanted, Z29)
+# larva units that are the copilot's, not what more larva is for (larva_unit_wanted)
 MACRO_UNITS = frozenset({"DRONE", "OVERLORD"})
 
 
@@ -186,7 +186,7 @@ class ZergCoach(Coach):
 
     def wanted_units(self) -> set[str]:
         """Not LARVA (the `suggest` key): it is made by no ability, and burnysc2's calculate_cost
-        logs an error for it (autotest 2026-11-23). The rules need no fact about larva."""
+        logs an error for it (seen in an autotest). The rules need no fact about larva."""
         return super().wanted_units() - {LARVA}
 
     # ------------------------------------------------------------ rules
@@ -216,7 +216,7 @@ class ZergCoach(Coach):
         waited = [since for since in self._larva_since.values() if snap.time - since >= c.idle_s]
         if not halls or not waited:
             return None
-        drones = drones_alive(snap)  # one inside an extractor is not seen (Z28)
+        drones = drones_alive(snap)  # one inside an extractor is not seen
         eggs = sum(1 for u in snap.own.values() for o in u.orders if o.ability_id == MORPH_DRONE)
         if not self.workers_short(snap, len(halls), drones + eggs):  # LarvaDrones' (dev. 200)
             return None
@@ -253,9 +253,9 @@ class ZergCoach(Coach):
         if self.race is None or self.hatchery_coming(snap):
             return None
         if self.larva_unit_wanted(snap) is None:
-            return None  # more larva would make nothing you want now (no pool: Z29)
+            return None  # more larva would make nothing you want now (no pool)
         halls = self.halls(snap)
-        # a build that never expands (no HATCHERY step: onebase, 2v2 on a small map; Z35):
+        # a build that never expands (no HATCHERY step: onebase, 2v2 on a small map):
         # the hatchery goes in the main, never "去分矿"
         spot = self.free_base(snap, halls) if self.build_expands() else None
         self._hatch_where = "at a new base" if spot is not None else "at home"
@@ -264,16 +264,16 @@ class ZergCoach(Coach):
         return self._hatch_text, self.hotkeys.get(HATCHERY)
 
     def build_expands(self) -> bool:
-        """The build takes more bases (a HATCHERY step), or there is no build (Z35)."""
+        """The build takes more bases (a HATCHERY step), or there is no build."""
         build = self.build
         return build is None or any(step.item == HATCHERY for step in build.steps)
 
     def larva_unit_wanted(self, snap: Snapshot) -> str | None:
-        """What more larva would be for (Z29): the first unit of the build's army mix made from
+        """What more larva would be for: the first unit of the build's army mix made from
         larva (else `suggest.LARVA`) whose building is finished (a lair counts as a hatchery,
         Zerg's aliases) and that you can afford now. Not drones and overlords: those are
         auto_worker's and auto_supply's. None: larva is not what is missing. simtest
-        z-zvtbane (2026-11-24, no spawning pool): the copilot took every larva for drones
+        z-zvtbane (no spawning pool): the copilot took every larva for drones
         as it hatched, 700-1000 banked, and the line said build a hatchery three times; the
         fix was the pool (its queens inject), which build_behind had said."""
         table = self.trains.get(LARVA, {})
@@ -295,7 +295,7 @@ class ZergCoach(Coach):
     def larva_short_now(self, snap: Snapshot) -> bool:
         """Over the last short_s (a full window of it), on average at most
         max_idle_per_hatchery idle larva per finished hatchery: your units take the larva about
-        as fast as it hatches (zerg_larva 2026-11-24: "none idle for 20 s" never held against a
+        as fast as it hatches (scenario zerg_larva: "none idle for 20 s" never held against a
         player who morphs every 2.5 s, larva sits idle in between)."""
         c, window = self.short_cfg, self._idle_per_hall
         if len(window) < 2 or snap.time - window[0][0] < c.short_s - 1e-6:

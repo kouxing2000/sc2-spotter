@@ -1,6 +1,5 @@
 """auto_shade: a safe shade. When you shade adepts (Psionic Transfer) into a fight they clearly
-lose, the copilot cancels the shift before it ends and the adepts stay where they are (Steven,
-2026-11-26: "比如说神族的使徒？", the first batch of Protoss casts).
+lose, the copilot cancels the shift before it ends and the adepts stay where they are.
 
 Your ADEPTPHASESHIFT_ADEPTPHASESHIFT makes a shade (an own ADEPTPHASESHIFT unit) at the adept;
 after `shade_s` (7, unverified: the scenario measures it) the adept is moved to it. A new shade is
@@ -13,7 +12,7 @@ times what is left of health and shields; its `counts`: what fights), within `da
 and cancels when theirs >= `cancel_ratio` (2: clearly lost, a conservative line) x ours and
 theirs >= `min_enemy_value` (200), with more than `last_s` of the shade left (the cancel must
 come before the move), the shade at least `min_away` (3) from its adept, and the fight where
-the adept stands not clearly lost as well (the scenario's first run: roaches near both the
+the adept stands not clearly lost as well (the scenario without this: roaches near both the
 adepts and the shade's start, the shade cancelled at 0.09 s, and the adepts died where they
 stood: cancelling helps only where the shade is worse than here). The cancel is
 CANCEL_ADEPTPHASESHIFT on the adept (the adept's own cancel button: the shade goes, the adept
@@ -21,11 +20,11 @@ stays), once per shade. The lease is one step, restore keep.
 priority 60: above low_hp_retreat (50) and blink_back; min_human_quiet_ms 0 (your shade order
 is what it looks after). remind: "影子那边危险". !shade (or !adept) off|remind|auto.
 
-On the shared CastBehavior (copilot/micro/cast.py; refactor batch 2, 2026-11-27): `choose`
-says who casts what, and the base sends each cast once, counts it and gives the summary its
-line. A macro lease as before (`macro`, a class attribute).
+On the shared CastBehavior (copilot/micro/cast.py): `choose` says who casts what, and the base
+sends each cast once, counts it and gives the summary its line. A macro lease (`macro`, a class
+attribute).
 The summary's line adds the shades seen.
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+"""
 
 from __future__ import annotations
 
@@ -75,7 +74,7 @@ class Shade:
 
 class AutoShade(CastBehavior):
     id = "auto_shade"
-    macro = True  # a macro lease, as before (copilot/micro/cast.py)
+    macro = True  # a macro lease (copilot/micro/cast.py)
     cast_id = CANCEL_SHIFT
 
     def __init__(self, cfg: AutoShadeConfig, race: RaceProfile) -> None:
@@ -85,7 +84,7 @@ class AutoShade(CastBehavior):
         self.shade_loops = seconds_to_loops(cfg.shade_s)
         self.last_loops = seconds_to_loops(cfg.last_s)
         # the auto_join behavior (wire()): its strength and counts. Not `join`: that is
-        # AutoJoin's own config (code audit, 2026-11-26)
+        # AutoJoin's own config
         self.auto_join: AutoJoin | None = None
         self.shades: dict[int, Shade] = {}  # shade tag -> its adept and when it appeared
         self._shade_of: dict[int, int] = {}  # adept -> its shade to cancel (the last choose)
@@ -93,7 +92,7 @@ class AutoShade(CastBehavior):
         self.seen = 0  # shades paired with an adept this game
 
     def wire(self, services: Services) -> None:
-        """A fight weighed as auto_join weighs it (2026-11-26)."""
+        """A fight weighed as auto_join weighs it."""
         join = services.behavior("auto_join")
         if isinstance(join, AutoJoin):
             self.auto_join = join

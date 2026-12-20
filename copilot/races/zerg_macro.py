@@ -1,55 +1,54 @@
-"""Zerg's auto-macro behaviors (docs/races/zerg.md): built by copilot/races/zerg.py `macro`.
+"""Zerg's auto-macro behaviors: built by copilot/races/zerg.py `macro`.
 
 Drones, overlords and the army all come from larva, not from a townhall or a builder, so Zerg has
 its own versions of the shared auto_worker and auto_supply; idle_worker is the shared one (a
-drone mines like an SCV); auto_inject is Zerg's own (Steven, 2026-11-22: "Yes, both"). There is
-no auto_repair. Each is a MacroBase: mode off / remind / auto, macro leases, the CommandLedger.
+drone mines like an SCV); auto_inject is Zerg's own. There is no auto_repair. Each is a
+MacroBase: mode off / remind / auto, macro leases, the CommandLedger.
 
   auto_supply  (LarvaOverlords) the shared AutoSupply's rule for when (the opening: one at a
                time at `early_supply_left`; after it, keep ahead of the supply rate), but an
                overlord is a larva morph: no placement, no builder. Once one is wanted it
                saves for it: it holds the minerals there are, up to its cost, so auto_worker
-               does not spend them on a drone first (Z3). On the way: eggs morphing one, and
+               does not spend them on a drone first. On the way: eggs morphing one, and
                morphs just sent that the observation does not show yet. After the opening,
                with at most `early_overlords.scarce_larva` (1) idle larva (your units take the
                rest), it also wants an overlord the rule would want within `extra_lead_s`
                (12 s) more, so it saves for it and takes the next larva before your next unit
-               does (Steven, 2026-11-24; Z19). The same cap of overlords on the way. The
-               build's opening structure (a 12 pool, the shared Z46) goes first: no overlord
-               from its minerals, and none saved for meanwhile.
+               does. The same cap of overlords on the way. The build's opening structure (a
+               12 pool, the shared `opening_first`) goes first: no overlord from its minerals,
+               and none saved for meanwhile.
   auto_worker  (LarvaDrones) a larva morphs a drone while drones (alive, plus eggs, plus just
                sent) are below the target (like the shared one: each hatchery at its need
-               120 s ahead, each extractor at auto_gas's plan; Z23-Z25), there is a drone's
+               120 s ahead, each extractor at auto_gas's plan), there is a drone's
                cost after what the others hold this step, and 1 supply. Larva is shared with
-               your army, so it keeps a share for you (`larva.share`, Z2): it morphs one only
+               your army, so it keeps a share for you (`larva.share`): it morphs one only
                while the drone eggs, the new one included, are at most that share of all larva
                and eggs. Before a spawning pool is finished larva can only be drones or
                overlords: `larva.opening_share`. After you morph larva yourself it waits
-               `larva.human_pause_s` (Z4).
+               `larva.human_pause_s`.
   auto_inject  (AutoInject) an idle inject queen (QueenRoles) with `min_energy` injects her
                own hatchery, or the nearest finished hatchery (lair, hive) within
                `max_distance` that has no inject queen of its own, when it has no inject
                running (its QUEENSPAWNLARVATIMER buff) and none on the way. One queen per
                hatchery. Your group a-move with the walking queen keeps the lease: the inject
-               is sent again, and she follows your a-move once it lands ("No, keep helping");
-               any other group order takes her back (deviation 355).
+               is sent again, and she follows your a-move once it lands (the copilot keeps
+               helping); any other group order takes her back.
                A queen QueenRoles fetched to a hatchery out of reach (below) is walked there
                when she is idle, not yours within auto_creep's human_hold_s: one move to
-               WALK_TO from it, a lease of one step (Z31); then she injects as above.
+               WALK_TO from it, a lease of one step; then she injects as above.
   auto_queens  (copilot/races/zerg_queens.py) queens up to one per hatchery plus creep queens
   auto_creep   (copilot/races/zerg_creep.py) creep queens and tumors spread creep
 
-QueenRoles (shared by auto_inject, auto_queens and auto_creep): each finished hatchery has at
-most one inject queen, the queen nearest to it within auto_inject's max_distance, kept while
-she lives and stays in reach (moved away and no other queen near: still hers). A hatchery
-still without one (a new base: no queen near it; Steven, 2026-11-25, "not every base has
-queen"; Z31) takes the nearest queen beyond auto_queens' `creep_queens`, at any distance and
-not one you commanded within auto_creep's human_hold_s: she is its inject queen from then on
-(`fetching` while she walks, so no queen nearer by takes it meanwhile) and auto_inject walks
-her there. Every other queen is a creep queen: creep_queens is how many stay creep queens
-while a hatchery lacks one, the rest is theirs as before. A queen hatches next to the
-hatchery that trained her, so auto_queens trains first at a hatchery that has no inject
-queen, and also when one has none and no queen can be fetched (`uncovered`).
+QueenRoles (shared by auto_inject, auto_queens and auto_creep): each finished hatchery has at most
+one inject queen, the queen nearest to it within auto_inject's max_distance, kept while she lives
+and stays in reach (moved away and no other queen near: still hers). A hatchery still without one (a
+new base: no queen near it) takes the nearest queen beyond auto_queens' `creep_queens`, at any
+distance and not one you commanded within auto_creep's human_hold_s: she is its inject queen from
+then on (`fetching` while she walks, so no queen nearer by takes it meanwhile) and auto_inject walks
+her there. Every other queen is a creep queen: creep_queens is how many stay creep queens while a
+hatchery lacks one, the rest is theirs. A queen hatches next to the hatchery that trained her, so
+auto_queens trains first at a hatchery that has no inject queen, and also when one has none and no
+queen can be fetched (`uncovered`).
 
 A larva lease lasts one step and never restores your group order (`morph_done`): the larva is
 an egg by then. A larva in one of your commands within min_human_quiet_ms is not offered.
@@ -92,14 +91,14 @@ DRONES = frozenset({UnitTypeId.DRONE.name, UnitTypeId.DRONEBURROWED.name})
 INJECT_BUFF = BuffId.QUEENSPAWNLARVATIMER.name  # an injected hatchery has it (snapshot buffs)
 INJECT = AbilityId.EFFECT_INJECTLARVA.value
 MOVE = AbilityId.MOVE_MOVE.value
-WALK_TO = 4.0  # a fetched queen is walked to this far from her new hatchery (in reach: Z31)
+WALK_TO = 4.0  # a fetched queen is walked to this far from her new hatchery (in reach)
 MORPH_DRONE = AbilityId.LARVATRAIN_DRONE.value
 # Every ability that morphs a larva (burnysc2's TRAIN_INFO): you using larva pauses auto_worker
 LARVA_MORPHS = frozenset(
     info["ability"].value  # type: ignore[union-attr]
     for info in TRAIN_INFO[UnitTypeId.LARVA].values()
 )
-# What larva can become but a drone: a build step for one of these wants your larva (Z36)
+# What larva can become but a drone: a build step for one of these wants your larva
 LARVA_UNITS = frozenset(t.name for t in TRAIN_INFO[UnitTypeId.LARVA] if t is not UnitTypeId.DRONE)
 ORDER_SETTLE_S = 2.0  # a morph or inject just sent counts as on the way this long, seen or not
 
@@ -114,7 +113,7 @@ def drones_alive(snap: Snapshot) -> int:
     an extractor is not in the observation (scenario drone_count: with 3 on gas the drones seen
     go 12-13 while food_workers stays 13); food_workers counts it, and not the drone eggs (they
     are on the way: LarvaDrones counts them itself) nor a drone that became a building (gone
-    from both). As the shared auto_worker (ec2ffe8, deviation 105); Z28, deviation 135."""
+    from both). As the shared auto_worker."""
     return max(own_count(snap, DRONES), int(snap.supply_workers))
 
 
@@ -128,10 +127,10 @@ class Larva:
     that step. Larva comes from the hatchery with the most larva first: SC2 stops a hatchery's
     natural larva at 3 (unverified), so using those keeps every hatchery spawning. A larva in a
     command of yours within the behavior's min_human_quiet_ms is not offered at all: the lease
-    manager would refuse it (rule 4) every step while other larva are free (review, 2026-11-23).
+    manager would refuse it (rule 4) every step while other larva are free.
 
     The supply they take in the step, too: auto_queens (priority 28) claims a queen's 2 before
-    auto_worker (25) counts what is left for drones (zerg_cocontrol 2026-11-23: two queens and
+    auto_worker (25) counts what is left for drones (scenario zerg_cocontrol: two queens and
     two drones were ordered against 4 supply left; the game dropped the drones)."""
 
     def __init__(self) -> None:
@@ -143,7 +142,7 @@ class Larva:
 
     def read_game_data(self, bot: Any) -> None:
         """A hatchery's build time from the game data, once (rule 3; the behaviors' bot_query).
-        Without it 0: a hatchery being built counts as done (Z37, Z38)."""
+        Without it 0: a hatchery being built counts as done."""
         if self.hatch_build_s is not None:
             return
         self.hatch_build_s = 0.0
@@ -188,7 +187,7 @@ class Larva:
         """Unclaimed larva with no order and none of your commands within `quiet_loops`, from
         the fullest hatchery first. `room_first` (drones): larva at a finished hatchery whose
         base still has room (assigned < ideal harvesters) before the others: a drone hatches
-        at its larva and mines at that base (the coordinator's base balancing, 2026-11-23)."""
+        at its larva and mines at that base (base balancing)."""
         self._start(snap)
         self._human = {t: at for t, at in self._human.items() if t in snap.own}
         touched = {t for t, at in self._human.items() if snap.loop - at <= quiet_loops}
@@ -253,7 +252,7 @@ class _Morphs:
 
 def morph_done(lease: Lease, snap: Snapshot) -> bool:
     """A larva lease ends on the step after its morph was sent, and never restores a human
-    group order that reached the larva in that step (review, 2026-11-23): the larva is an egg
+    group order that reached the larva in that step: the larva is an egg
     now, or your morph took it; sending your morph to it again would be refused by the game, or
     morph a second larva you did not ask for."""
     issued = lease.last_issued
@@ -282,7 +281,7 @@ class LarvaOverlords(AutoSupply):
         self.unit_types = frozenset({LARVA})
         self.larva = larva
         self.larva_cfg = larva_cfg or LarvaConfig()
-        self.waited_s = 0.0  # an overlord the rules wanted waited for the larva (Z38, summary)
+        self.waited_s = 0.0  # an overlord the rules wanted waited for the larva (summary)
         self._wait_at: int | None = None  # the loop of the last step it waited
         self.morph = race.supply_build_id  # LARVATRAIN_OVERLORD
         self.morphs = _Morphs(self.morph)
@@ -309,7 +308,8 @@ class LarvaOverlords(AutoSupply):
         overlords: the most supply the larva can add before an overlord ordered now is out.
         That is the idle larva but the one it takes, plus each hatchery's natural larva within
         lead_s (one every larva.spawn_s; a hatchery being built from when it is done). None
-        once a pool is finished (queens, units: Z3's rule alone) or with overlord_bound off."""
+        once a pool is finished (queens, units: the saving rule alone) or with overlord_bound
+        off."""
         c = self.larva_cfg
         if not c.overlord_bound or finished(snap, frozenset({SPAWNING_POOL})):
             return None
@@ -324,7 +324,7 @@ class LarvaOverlords(AutoSupply):
 
     def needed(self, snap: Snapshot) -> bool:
         """The rules below; before a pool, only once the larva could fill the supply left
-        before the overlord is out (Z38: else the 2nd overlord came at 16/22, 100 minerals
+        before the overlord is out (else the 2nd overlord came at 16/22, 100 minerals
         before the natural, which the larva could not fill for a minute). It only ever waits:
         an overlord the rules do not want is never made for it."""
         want = self._wanted(snap)
@@ -341,7 +341,7 @@ class LarvaOverlords(AutoSupply):
 
     def _wanted(self, snap: Snapshot) -> bool:
         """The shared rule; after the opening, with scarce larva, also an overlord the rule
-        would want within extra_lead_s more (Z19). The same cap on overlords on the way."""
+        would want within extra_lead_s more. The same cap on overlords on the way."""
         self._early_now = False
         if super().needed(snap):
             return True
@@ -360,27 +360,26 @@ class LarvaOverlords(AutoSupply):
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
         cost = self.supply.min_minerals
         needed = self.needed(snap)
-        self.urgent_step(snap, needed)  # the shared urgent hold (deviation 170)
-        self._watch_money(snap, needed, cost)  # the coach's money_taken (Z21)
+        self.urgent_step(snap, needed)  # the shared urgent hold
+        self._watch_money(snap, needed, cost)  # the coach's money_taken
         if not needed:
             return []
         if self.urgent_now:
             self.budget.mark_urgent(snap, self.id)
         have = self.budget.left(snap, self.id)[0]
-        if self.opening_first(snap, have):  # Z46: the build's 12 pool before this overlord
+        if self.opening_first(snap, have):  # the build's 12 pool before this overlord
             return []
         if have < cost:
-            # Save for it (Z3) only when the money is there within max_hold_s (the shared rule,
-            # Steven 2026-11-24: hold money as short as possible; Zerg's 10 s keeps the 13
-            # overlord, Z21), or while a block is close (urgent, deviation 170): hold what
-            # there is, so no drone spends it first.
+            # Save for it only when the money is there within max_hold_s (the shared rule:
+            # money is held as briefly as possible; Zerg's 10 s keeps the 13 overlord), or
+            # while a block is close (urgent): hold what there is, so no drone spends it first.
             eta = (cost - have) / self.income(snap)
             s = self.supply
             soon = self.urgent_now or s.max_hold_s <= 0 or eta <= s.max_hold_s
             self.budget.allow_saving(snap, self.id, soon)
             self.budget.take(snap, self.id, max(0, have))  # refused when it may not save
             return []
-        self.budget.take(snap, self.id, cost)  # held while no larva is free (Z19)
+        self.budget.take(snap, self.id, cost)  # held while no larva is free
         free = self.larva.free(snap, self.race.townhalls, self.cfg.min_human_quiet_loops)
         if not free:
             return []
@@ -431,9 +430,9 @@ class LarvaOverlords(AutoSupply):
 
 class LarvaDrones(AutoWorker):
     """auto_worker for Zerg: drones from larva, keeping a share of the larva for you. The
-    target (a hatchery being built counts, Z37) and the build's next step keeping its
-    minerals (Z39) are the shared auto_worker's (deviation 188); here only what larva needs:
-    your share (Z2, Z36), the pause after your morph (Z4), the queen step left to
+    target (a hatchery being built counts) and the build's next step keeping its
+    minerals are the shared auto_worker's; here only what larva needs:
+    your share, the pause after your morph, the queen step left to
     auto_queens."""
 
     id = "auto_worker"
@@ -451,13 +450,13 @@ class LarvaDrones(AutoWorker):
         self.paused_until = -1
         self.release_loops = seconds_to_loops(larva_cfg.share_release_s)
         self._human_larva_at = 0  # loop of your last larva morph (none yet: the game's start)
-        self._released: set[int] = set()  # larva leased with your share (Z36)
+        self._released: set[int] = set()  # larva leased with your share
         self.morphed = 0  # drones the copilot morphed (the summary)
         self.morphed_released = 0  # ...of them with your share
 
     def note_human_command(self, tag: int, observed: ObservedCommand, loop: int) -> None:
-        """You morphed larva (rule 4 in spirit, Z4): leave the larva to you for a moment, and
-        your share is yours again (Z36)."""
+        """You morphed larva (rule 4 in spirit): leave the larva to you for a moment, and
+        your share is yours again."""
         self.larva.note_human(tag, loop)
         if observed.ability_id in LARVA_MORPHS:
             self.paused_until = max(self.paused_until, loop + self.pause_loops)
@@ -470,17 +469,17 @@ class LarvaDrones(AutoWorker):
         return item in QUEENS and mode is not None and mode("auto_queens") == "auto"
 
     def worker_count(self, snap: Snapshot) -> int:
-        """The drones there (inside extractors too, Z28) and on the way: what find_triggers
+        """The drones there (inside extractors too) and on the way: what find_triggers
         counts against the target, as the shared auto_worker's `worker_count`. The value report
         reads it (scenarios/simtest.py `_workers_enough`); without it, it counted the drones
         seen and the eggs, so one inside an extractor read as short while this behavior was
-        at its target: 54 of the 78 s of worker production idle in a game (Z36)."""
+        at its target: 54 of the 78 s of worker production idle in a game."""
         return drones_alive(snap) + self.morphs.coming(snap)
 
     def released(self, snap: Snapshot) -> bool:
-        """You have not morphed a larva for share_release_s: your share is used too (Z36).
+        """You have not morphed a larva for share_release_s: your share is used too.
         Not while the build's current step is a larva unit (zerglings...): you may be waiting
-        for the money or a larva for it (value seed 1, 2026-11-26: the build's two zerglings
+        for the money or a larva for it (a value run, seed 1: the build's two zerglings
         waited 2:26 to 3:29, 2:13 with the copilot off, and every later step with them)."""
         if self.release_loops <= 0 or snap.loop - self._human_larva_at < self.release_loops:
             return False
@@ -488,8 +487,8 @@ class LarvaDrones(AutoWorker):
         return step is None or step.item not in LARVA_UNITS
 
     def share(self, snap: Snapshot) -> float:
-        """Z2: the share of larva and eggs drone eggs may be; all of it before a pool, and
-        while you have not used larva for share_release_s (Z36)."""
+        """The share of larva and eggs drone eggs may be; all of it before a pool, and
+        while you have not used larva for share_release_s."""
         if self.released(snap):
             return 1.0
         pool = finished(snap, frozenset({SPAWNING_POOL}))
@@ -501,7 +500,7 @@ class LarvaDrones(AutoWorker):
             return []
         coming = self.morphs.coming(snap)
         target = self.target(snap)
-        missing = target - drones_alive(snap) - coming  # inside extractors too (Z28)
+        missing = target - drones_alive(snap) - coming  # inside extractors too
         if missing <= 0:
             return []
         cost = max(1, self.worker_cfg.min_minerals)
@@ -510,15 +509,15 @@ class LarvaDrones(AutoWorker):
         quiet = self.cfg.min_human_quiet_loops
         free = self.larva.free(snap, self.race.townhalls, quiet, room_first=True)
         limit = min(missing, affordable, int(supply), len(free))
-        limit = self.hold_limit(snap, limit, left, cost)  # the build's step keeps its (Z39)
-        # Z2: drone eggs (with this one) <= share x (larva + eggs): the rest is yours
+        limit = self.hold_limit(snap, limit, left, cost)  # the build's step keeps its
+        # drone eggs (with this one) <= share x (larva + eggs): the rest is yours
         pool = len(self.larva.all(snap)) + own_count(snap, EGG)
         allowed = self.share(snap) * pool
         count = 0
         while count < limit and coming + count + 1 <= allowed + 1e-9:
             count += 1
         picked = free[:count]
-        if picked and self.released(snap):  # the ones past Z2's share were yours (the summary)
+        if picked and self.released(snap):  # the ones past the share were yours (the summary)
             pool_share = (
                 self.larva_cfg.share
                 if finished(snap, frozenset({SPAWNING_POOL}))
@@ -572,8 +571,8 @@ class QueenRoles:
         creep_queens: int | None = None,
         hold_s: float = 0.0,
     ) -> None:
-        """`creep_queens` None: no queen is fetched to a hatchery out of reach (the roles
-        before Z31; tests of the other rules)."""
+        """`creep_queens` None: no queen is fetched to a hatchery out of reach (for tests of
+        the other rules)."""
         self.reach = reach
         self.townhalls = townhalls
         self.creep_queens = creep_queens
@@ -581,7 +580,7 @@ class QueenRoles:
         self._loop = -1
         self.inject: dict[int, int] = {}  # hatchery tag -> its inject queen
         self.creep: list[int] = []  # the other queens (not burrowed)
-        self.fetching: dict[int, int] = {}  # queen -> the hatchery she walks to (Z31)
+        self.fetching: dict[int, int] = {}  # queen -> the hatchery she walks to
         self.uncovered: list[int] = []  # finished hatcheries with no inject queen (auto_queens)
         self.fetched = 0  # queens fetched to a hatchery out of reach (the summary)
         self._held: dict[int, int] = {}  # queen -> loop you last commanded her
@@ -677,7 +676,7 @@ class AutoInject(MacroBase):
         self._target: dict[int, int] = {}  # queen tag -> the hatchery it was asked to inject
         self._sent: dict[int, int] = {}  # hatchery tag -> loop an inject was sent to it
         self._order_seen: set[int] = set()  # queens whose inject order the game has shown
-        self._walk: dict[int, int] = {}  # queen tag -> the hatchery she is walked to (Z31)
+        self._walk: dict[int, int] = {}  # queen tag -> the hatchery she is walked to
         self.walks_sent = 0  # the summary
 
     def note_human_command(self, tag: int, observed: ObservedCommand, loop: int) -> None:
@@ -687,7 +686,7 @@ class AutoInject(MacroBase):
 
     def walks(self, snap: Snapshot) -> list[tuple[UnitView, UnitView]]:
         """(queen, hatchery): a fetched inject queen (QueenRoles.fetching) idle out of reach of
-        her hatchery, not yours within the hold (Z31)."""
+        her hatchery, not yours within the hold."""
         if self.roles is None:
             return []
         roles = self.roles.update(snap)
@@ -764,13 +763,13 @@ class AutoInject(MacroBase):
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
         out = []
-        for queen, hall in self.walks(snap):  # out of reach: walked first (Z31)
+        for queen, hall in self.walks(snap):  # out of reach: walked first
             self._walk[queen.tag] = hall.tag
             out.append(self.request(queen.tag, reason=f"walk to hatchery {hall.tag}"))
         for queen, hall in self.pairs(snap):
             self._walk.pop(queen.tag, None)
             self._target[queen.tag] = hall.tag
-            self._order_seen.discard(queen.tag)  # a new lease watches its own order (review)
+            self._order_seen.discard(queen.tag)  # a new lease watches its own order
             out.append(self.request(queen.tag, reason=f"inject hatchery {hall.tag}"))
         return out
 
@@ -795,10 +794,9 @@ class AutoInject(MacroBase):
 
     def reassert(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
         """You a-moved the walking queen with others (>= group_order_min_units): the lease is
-        kept (Steven: "No, keep helping"), so the inject is sent again; she follows your a-move
-        once it lands (the lease's restore). A box-move takes her back (deviation 355). As
-        auto_supply does for its builder (b6395a4; review 2026-11-23: without this the inject
-        was dropped)."""
+        kept (the copilot keeps helping), so the inject is sent again; she follows your a-move
+        once it lands (the lease's restore). A box-move takes her back. As auto_supply does for
+        its builder (without this the inject was dropped)."""
         issued = lease.last_issued
         hall = issued.command.target_tag if issued is not None else None
         if issued is None or hall is None or hall not in snap.own:
@@ -811,7 +809,7 @@ class AutoInject(MacroBase):
         """The hatchery has the inject (or is gone); or the queen's inject order is gone after
         the game showed it (cast, or refused); or it never showed within ORDER_SETTLE_S. While
         she follows your group order and the inject is not sent again yet: only the first.
-        A walk (Z31): the step after the move was sent (she keeps walking without a lease)."""
+        A walk: the step after the move was sent (she keeps walking without a lease)."""
         issued = lease.last_issued
         if unit.tag in self._walk:
             if issued is None:

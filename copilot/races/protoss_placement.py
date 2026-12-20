@@ -1,7 +1,5 @@
-"""Protoss pylon placement: auto_supply's pylons spread out, so gateways fit (Steven,
-2026-11-23: spread the probes' pylons out, not crowded together, or the gateways are hard to
-place; his words are in config/races/protoss.yaml). Deviation 100 in docs/progress.md;
-docs/races/protoss.md.
+"""Protoss pylon placement: auto_supply's pylons spread out, so gateways fit (pylons crowded
+together leave the gateways hard to place).
 
 The shared placement (copilot/bot.py `default_supply_spot`: a grid around the depot search
 point, a 1-cell lane around each) puts each new pylon one lane from the last. Terran depots
@@ -41,7 +39,7 @@ still none, the shared placement decides, so this rule never causes a supply blo
 answer is a `pylon_spot` telemetry event with its tier: room or spaced (at `min_spacing`),
 closer (a lower spacing, `spacing` says which), packed, or shared.
 
-Safe spots (deviation 295, copilot/macro/danger.py): `is_safe` (placement.spot_check)
+Safe spots (copilot/macro/danger.py): `is_safe` (placement.spot_check)
 turns away a spot near a building of ours lost lately or in a visible enemy's reach, in every
 tier and for a repower pylon, before the game is asked; none left: None, as when the game
 takes none.
@@ -79,7 +77,7 @@ class PylonPlacementConfig(BaseModel):
     enabled: bool = True  # False: the shared placement (each pylon next to the last)
     min_spacing: float = Field(default=6.0, ge=0.0)  # center to center, from every other pylon
     min_spacing_floor: float = Field(default=4.0, ge=0.0)  # the main full: down to this, by 1
-    power_radius: float = Field(default=6.5, gt=0.0)  # until the API shows one; 待核实 (6.5)
+    power_radius: float = Field(default=6.5, gt=0.0)  # until the API shows one; unverified
     gateway_slots: int = Field(default=2, ge=0)  # free 3x3 spots in the new pylon's field
     structure_gap: int = Field(default=1, ge=0)  # free cells between the pylon and a structure
     mining_clearance: float = Field(default=2.5, ge=0.0)  # from townhall-to-resource lines
@@ -230,8 +228,7 @@ def candidates(
 ) -> list[Candidate]:
     """Spots by preference: for each spacing level from min_spacing down, those with room
     nearest to `near` first, then those without; at most `verify` of each. Stops once the top
-    level has `verify` spots with room (enough for one query). Only safe ones (`is_safe`,
-    deviation 295)."""
+    level has `verify` spots with room (enough for one query). Only safe ones (`is_safe`)."""
     shift = _grid_offset(site.pylon_half)
     r = cfg.search_radius
     cx, cy = round(near[0] - shift), round(near[1] - shift)

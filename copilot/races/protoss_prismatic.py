@@ -1,13 +1,12 @@
-"""auto_prismatic: void rays turn on Prismatic Alignment as they fight armored targets (Steven,
-2026-11-29: "可以加自动开启"; deviation 197). Protoss only: no other
-race has the cast.
+"""auto_prismatic: void rays turn on Prismatic Alignment as they fight armored targets. Protoss
+only: no other race has the cast.
 
 Prismatic Alignment (EFFECT_VOIDRAYPRISMATICALIGNMENT, no target, instant) gives a void ray
 bonus damage against armored targets for a while and slows it; it shows as the
 VOIDRAYSWARMDAMAGEBOOST buff. The game data has no duration or cooldown: `duration_s` and
 `cooldown_s` are the config's, unverified (scenario protoss_prismatic measures the buff).
 
-Mode off / remind / auto, default auto (Steven asked for it on, as blink_back is);
+Mode off / remind / auto, default auto (on, as blink_back is);
 `!prismatic` (or `!align`, `!voidray`) off|remind|auto. Every step:
 
   stance    a finished VOIDRAY, alive, without the buff, not one we cast for within
@@ -18,8 +17,8 @@ Mode off / remind / auto, default auto (Steven asked for it on, as blink_back is
   engaged   a visible armored enemy (the game data's Armored attribute, read once in
             `bot_query`: roach, stalker, tank, thor, carrier...; a unit or a defense structure,
             not other buildings) within its weapon range + `engage_margin`, edge to edge. The
-            game data gives the void ray no weapon (the snapshot's ranges are 0: the scenario's
-            first run), so its range is the config's `range` (6, unverified)
+            game data gives the void ray no weapon (the snapshot's ranges are 0, as the scenario
+            shows), so its range is the config's `range` (6, unverified)
   worth     the void rays linked within `group_radius` of each other are a group; the armored
             enemies its engaged ones face have at least `min_armored_hp` life + shields
             together (250: two roaches; not a lone stalker): a big cooldown is not spent on

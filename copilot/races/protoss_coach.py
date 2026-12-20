@@ -7,9 +7,8 @@ counted by a WarpTracker from the warp-ins the game shows (copilot/races/protoss
 read through the race hook `bot_query`): the game cannot say which gate is the ready one, so
 the lowest-tag powered gates are. The same count says which are busy (production_more: every
 production building busy) and whether a step only warp gates make can start now (build_afford,
-`_race_can_make`, with power for a building: the code audit's second batch, 2026-11-27; the
-shared coach counted warp-in commands by its own table before). A production building without
-power (its pylon died) is never idle: it cannot make anything (P9). Then idle_production names
+`_race_can_make`, with power for a building). A production building without power (its pylon
+died) is never idle: it cannot make anything. Then idle_production names
 the warp gate and the unit to make, with the unit's hotkey, like a Terran barracks
 (reminders.idle_production with unit_names.WARPGATE, protoss.zh.yaml).
 
@@ -18,12 +17,11 @@ supply_blocked (pylons; the Pylon wording is in config/races/protoss.zh.yaml), t
 steps (a pylon step is left to auto_supply on auto). Nexus energy is auto_chrono's (its remind
 mode), not energy_ready's: protoss.yaml has no `casters`.
 
-Unpowered buildings (Steven approved it 2026-11-24; P17): when finished buildings lose
-their power (their pylon died) the coach says so, after `unpowered_alert.after_s` (1), then at
-most every `cooldown_s` (20) while they stay unpowered, and at once when more lose it. With
-auto_supply on auto: the reminder `unpowered_auto` (auto_supply places the pylon,
-protoss_supply.py); otherwise `unpowered` and the pylon's keys (protoss.zh.yaml). On screen:
-"No power: N buildings". The shared rules cannot take a new rule without the shared coach
+Unpowered buildings: when finished buildings lose their power (their pylon died) the coach says so,
+after `unpowered_alert.after_s` (1), then at most every `cooldown_s` (20) while they stay unpowered,
+and at once when more lose it. With auto_supply on auto: the reminder `unpowered_auto` (auto_supply
+places the pylon, protoss_supply.py); otherwise `unpowered` and the pylon's keys (protoss.zh.yaml).
+On screen: "No power: N buildings". The shared rules cannot take a new rule without the shared coach
 config, so this one is the Protoss coach's own, after them (settings in protoss.yaml).
 """
 
@@ -107,7 +105,7 @@ class ProtossCoach(Coach):
 
     def _is_idle(self, u: UnitView) -> bool:  # type: ignore[override]
         if u.tag in self.unpowered:
-            return False  # no power: it cannot make anything (P9)
+            return False  # no power: it cannot make anything
         if u.type_name == WARPGATE:
             return u.build_progress >= 1.0 and self.warps.is_ready(u.tag)
         return Coach._is_idle(u)

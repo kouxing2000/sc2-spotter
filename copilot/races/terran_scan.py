@@ -1,5 +1,4 @@
-"""auto_scan: an orbital command scans where something we cannot see or detect is hurting us
-(Steven, 2026-11-26, the first Terran batch; deviation 181).
+"""auto_scan: an orbital command scans where something we cannot see or detect is hurting us.
 
 Mode off / remind / auto, default auto; `!scan off|remind|auto`.
 
@@ -32,12 +31,12 @@ remind: reminders.scan_needed ("there is an enemy we cannot see, scan") when it 
 unseen_fire still pulls the units back from fire it cannot explain; once the scan shows the
 shooter, the hit is explained and the army can fight it.
 
-The hits are copilot/micro/damage.py's DamageWatch (`skip_self`: a stim is not a hit, deviation
-184) and "explained" is copilot/micro/fire.py's FireExplainer, as unseen_fire's (refactor batch
-2, 2026-11-27), with one difference kept from before: an enemy we see but cannot hit without
-detection (snapshot.hidden: cloaked, burrowed) is not a seen shooter here (SeenOnly). auto_scan
-is there to show it; unseen_fire counts it. The four settings stay auto_scan's own (the same
-values as unseen_fire's today): a scan wasted costs 50 energy, a retreat a few steps.
+The hits are copilot/micro/damage.py's DamageWatch (`skip_self`: a stim is not a hit) and
+"explained" is copilot/micro/fire.py's FireExplainer, as unseen_fire's, with one difference: an
+enemy we see but cannot hit without detection (snapshot.hidden: cloaked, burrowed) is not a seen
+shooter here (SeenOnly). auto_scan is there to show it; unseen_fire counts it. The four settings
+stay auto_scan's own (the same values as unseen_fire's today): a scan wasted costs 50 energy, a
+retreat a few steps.
 """
 
 from __future__ import annotations

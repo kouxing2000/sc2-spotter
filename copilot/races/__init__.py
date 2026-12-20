@@ -1,5 +1,5 @@
-"""The race registry (docs/progress.md, "Per-race files"): the shared code asks here for the race
-it plays and never names a race's units itself.
+"""The race registry: the shared code asks here for the race it plays and never names a race's
+units itself.
 
   get_race(name)        the race's RaceProfile (copilot/races/<name>.py `PROFILE`); raises
                         RaceNotSupported for a race whose module has none yet, and for random
@@ -12,7 +12,8 @@ it plays and never names a race's units itself.
 `game.race: random` (`copilot play --race random`): the game is created with Race.Random and
 CopilotBot.on_start takes the race SC2 gave (burnysc2's `self.race`) before any behavior runs.
 
-One module per race; a race session edits only its own module, config files, builds and tests.
+Each race's code lives in its own modules (copilot/races/<race>*.py), with its config files,
+builds and tests.
 """
 
 from __future__ import annotations
