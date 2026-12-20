@@ -1,11 +1,9 @@
-"""Move StarCraft II's window onto the chosen screen once it shows (Steven, 2026-12-07;
-deviation 215).
+"""Move StarCraft II's window onto the chosen screen once it shows.
 
-game.screen (copilot/screens.py) sends SC2 -windowx -windowy -windowwidth -windowheight. Steven's
-test: borderless on DISPLAY2 (the left 2560x1440 at -2560,0; the primary DISPLAY1 is 2880x1800 at
-200%), and SC2 opened on the primary screen all the same (runs/20261207-214448). SC2 ignores the
-place in borderless, likely in fullscreen too; windowed is untested. He chose: once SC2's window
-shows, the copilot moves it.
+game.screen (copilot/screens.py) sends SC2 -windowx -windowy -windowwidth -windowheight. Tested:
+borderless on DISPLAY2 (the left 2560x1440 at -2560,0; the primary DISPLAY1 is 2880x1800 at
+200%), and SC2 opened on the primary screen all the same. SC2 ignores the place in borderless,
+likely in fullscreen too; windowed is untested. So once SC2's window shows, the copilot moves it.
 
   which window  the visible top-level window without an owner of the process burnysc2 started
                 (its PID: compat.on_launch hands over the Popen), the largest if several,
@@ -15,7 +13,7 @@ shows, the copilot moves it.
                 moved and maximized again (Windows maximizes it on the monitor it is on now).
                 SC2 keeps a windowed window's proportions: SetWindowPos to 1440x1720 gave
                 1440x1202 (the windowed test below), so only the place is sure, not the size
-  when          a daemon thread (rule 5: nothing waits in on_step) looks every POLL_S for the
+  when          a daemon thread (nothing waits in on_step) looks every POLL_S for the
                 window, at most game.screen_wait_s (20 s) from SC2's start, then lets SC2 place
                 it first: its place unchanged SETTLE_S (at most SETTLE_MAX_S). On the chosen
                 monitor then (MonitorFromWindow): not moved. Else it is moved. Either way it is
@@ -35,8 +33,8 @@ Only a person's game with a monitor chosen (play, the sandbox, the drill: the ru
 interactive games; game.screen_move true); unattended games get no monitor
 (display.screen_for_game) and so no thread. It is the Win32 window API on a window of our own
 child process: not simulated input, not reading SC2's memory. Exclusive fullscreen may not move
-this way (its display mode stays on one output): 待核实, Steven checks it (docs/manual-test.md);
-the line says where SC2's window ended up.
+this way (its display mode stays on one output): not verified, a manual check
+(docs/manual-testing.md, section 8); the line says where SC2's window ended up.
 """
 
 from __future__ import annotations

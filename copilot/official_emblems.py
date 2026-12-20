@@ -1,11 +1,10 @@
-"""The official race emblems, downloaded from Blizzard's site when the user asks (Steven,
-2026-12-04: "I like this icon can we make it as default? if not, or one button to let user agree
-to download and use it, we don't hardcode").
+"""The official race emblems, downloaded from Blizzard's site when the user asks and agrees,
+never hardcoded.
 
-They cannot ship with the repo: they are Blizzard's art and trademarks (removed for the
-open-source release, 2026-11-30). So the repo holds no picture and no picture address, only the
-official page's (OFFICIAL_PAGE). At the user's request (`copilot images download`, or the start
-window's offer under the race cards, copilot/gui.py) this:
+They cannot ship with the repo: they are Blizzard's art and trademarks. So the repo holds no
+picture and no picture address, only the official page's (OFFICIAL_PAGE). At the user's request
+(`copilot images download`, or the start window's offer under the race cards, copilot/gui.py)
+this:
 
   1. reads the page (one GET, no cookies, nothing about the user in it),
   2. finds each race's `<race>_icon_default.webp` on it (not the _hover / _active ones), only on
@@ -19,8 +18,8 @@ A picture that is already there is kept unless `overwrite`. Random has no offici
 card keeps the drawn "?". Nothing runs unless asked, and nothing is sent anywhere else.
 
 The network call blocks: it runs on the command line or on the window's worker thread, never in
-a game (rule 5 is about on_step). `fetch_url` is the one way out to the network; tests pass
-their own `fetch` (or replace fetch_url).
+a game (the rule against blocking is about on_step). `fetch_url` is the one way out to the
+network; tests pass their own `fetch` (or replace fetch_url).
 """
 
 from __future__ import annotations
@@ -47,7 +46,7 @@ OFFICIAL_PAGE = "https://starcraft2.blizzard.com/en-us/"
 ASSET_HOST = "blz-contentstack-images.akamaized.net"  # where the page's pictures are
 PNG_QUERY = "format=png&width=256"  # the image host converts: a PNG 256 pixels wide
 TIMEOUT_S = 15.0
-# the most read of the page or one picture (2026-12-04: the page 63 KB, the pictures 16-32 KB)
+# the most read of the page or one picture (measured: the page 63 KB, the pictures 16-32 KB)
 MAX_BYTES = 8 * 1024 * 1024
 USER_AGENT = "Mozilla/5.0 (compatible; sc2-copilot)"
 OFFICIAL_RACES = RACE_NAMES  # terran, protoss, zerg: random has none

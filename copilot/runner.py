@@ -1,12 +1,12 @@
 """Launch a game with CopilotBot: preflight, run folder, telemetry, SC2 hosted, summary.
 
-Run folder (section 10): `runs/<YYYYMMDD-HHMMSS>/` for `play`, `runs/scenario-<name>-<time>/`
+Run folder: `runs/<YYYYMMDD-HHMMSS>/` for `play`, `runs/scenario-<name>-<time>/`
 for scenarios, each with events.jsonl, replay.SC2Replay, config.snapshot.yaml, summary.json
 and copilot.log (the console's lines and every traceback: copilot/telemetry/runlog.py). Each
 game also adds a line to runs/index.jsonl (`copilot runs`: copilot/telemetry/runs.py). As each
 launch opens its first game's folder, before SC2 starts, old replays and map copies go from
-runs/ (runs.prune; copilot/telemetry/prune.py, deviation 360), and test runs older than a week
-whole, for at most half a second (deviation 361).
+runs/ (runs.prune; copilot/telemetry/prune.py), and test runs older than a week whole, for at
+most half a second.
 
 How SC2 opens (copilot/display.py): a person's game (`interactive`: play, the sandbox, the drill)
 as game.display_mode says, on the monitor game.screen names (copilot/screens.py), and the
@@ -14,22 +14,21 @@ console says which, with the arguments sent; once SC2's window shows it is moved
 monitor (copilot/sc2_window.py: SC2 ignores the arguments in borderless). Every other game
 windowed where SC2 keeps it.
 
-Hosting (deviation 347; spike R1, docs/restart-spikes/README.md): the runner hosts SC2 itself,
-as burnysc2's run_game does for one game (its _host_game: SC2 started, the game created and
-joined, the bot's loop, the replay saved, left, SC2 quit), so that `!restart` (a request with
-`restartable`: copilot play, the start window's games, scenario restart) can play the game again
-on the same SC2: the game's replay and summary as at its end, then RequestRestartGame on the
-same connection (or, when SC2 refuses it, the game left and a new one created and joined on the
-same SC2), and a new CopilotBot with a run folder of its own. SC2 and its window stay; about
-5 s on a 1v1 map. When the connection closes while SC2 still runs (its own menu's Restart,
-which the copilot cannot follow), the game ends with one line that says so and points to
-`!restart`, not a traceback; SC2 then closes as before.
+Hosting: the runner hosts SC2 itself, as burnysc2's run_game does for one game (its _host_game:
+SC2 started, the game created and joined, the bot's loop, the replay saved, left, SC2 quit), so
+that `!restart` (a request with `restartable`: copilot play, the start window's games, scenario
+restart) can play the game again on the same SC2: the game's replay and summary as at its end,
+then RequestRestartGame on the same connection (or, when SC2 refuses it, the game left and a new
+one created and joined on the same SC2), and a new CopilotBot with a run folder of its own. SC2
+and its window stay; about 5 s on a 1v1 map. When the connection closes while SC2 still runs
+(its own menu's Restart, which the copilot cannot follow), the game ends with one line that says
+so and points to `!restart`, not a traceback; SC2 then closes as before.
 
-The end (Session._end; deviation 364): the replay is saved the moment the result comes. A game a
-person plays then has its summary printed and SC2 stays open game.end_linger_s (60 s): the
-game's own end screen. Closing SC2 ends the wait at once, and so does leaving the game (its
-score screen, which an API game does not draw: a black window; game.end_close_on_leave,
-deviations 370, 371); after it the game is left and SC2 quit, quietly when he has left the game.
+The end (Session._end): the replay is saved the moment the result comes. A game a person
+plays then has its summary printed and SC2 stays open game.end_linger_s (60 s): the game's own
+end screen. Closing SC2 ends the wait at once, and so does leaving the game (its score screen,
+which an API game does not draw: a black window; game.end_close_on_leave); after it the game is
+left and SC2 quit, quietly when the player has left the game.
 """
 
 from __future__ import annotations
@@ -65,17 +64,17 @@ RUNS_DIR = REPO_ROOT / "runs"
 RUN_FOLDER_LINE = "[copilot] run folder: "  # + the path; the window (copilot/gui.py) reads it
 REPLAY_NAME = "replay.SC2Replay"
 RESTARTED = "Restarted"  # a restarted game's result (summary.json, runs/index.jsonl)
-# SC2's own menu Restart closes the connection while SC2 runs on (R1; Steven's
-# runs/20261216-104423): the one line said instead of a traceback, the game's error
+# SC2's own menu Restart closes the connection while SC2 runs on (measured): the one line said
+# instead of a traceback, the game's error
 MENU_RESTART = "SC2's menu Restart can't be followed; type !restart in the game chat next time"
 ENDED_MENU_RESTART = "menu_restart"  # summary.json `ended` (copilot/gui.py says it)
 
 
 @dataclass(frozen=True)
 class GameRequest:
-    """One game to run: run_copilot_game's arguments, handed on as one (code audit, 2026-11-26:
-    _run_locked took eight positional arguments). `restartable`: `!restart` plays it again on
-    the same SC2 (deviation 347); unattended runs leave it off and ignore the word."""
+    """One game to run: run_copilot_game's arguments, handed on as one. `restartable`:
+    `!restart` plays it again on the same SC2; unattended runs leave it off and ignore the
+    word."""
 
     cfg: Config
     realtime: bool
@@ -149,7 +148,7 @@ def run_copilot_game(
     from copilot.teams import map_problem
 
     if players_in(cfg.game.mode) > 6:
-        # 4v4: not played yet, whatever the map (deviation 357: 3v3 first)
+        # 4v4: not played yet, whatever the map
         problem = map_problem(cfg.game.mode, cfg.game.map, None)
     else:
         report = require(cfg.game.map)
@@ -185,7 +184,7 @@ def run_copilot_game(
 @dataclass
 class Game:
     """One game of a session: its run folder, log, telemetry and bot. A restarted game is a new
-    one (R1: a new CopilotBot per game on the same client runs as in a first game)."""
+    one (tested: a new CopilotBot per game on the same client runs as in a first game)."""
 
     run_dir: Path
     telemetry: JsonlTelemetry
@@ -210,7 +209,7 @@ class Session:
         self.game: Game | None = None
         self.restarts = 0
         self.dropped: str | None = None  # MENU_RESTART when the connection closed, SC2 running
-        self.pins: Pins | None = None  # a team game's start locations (deviation 359)
+        self.pins: Pins | None = None  # a team game's start locations
 
     # ------------------------------------------------------------ a game's folder
 
@@ -283,12 +282,12 @@ class Session:
             from copilot.teams import lineup_record
 
             summary.update(lineup_record(cfg.game))
-            if self.pins is not None:  # where each player started (deviation 359)
+            if self.pins is not None:  # where each player started
                 summary["start_pins"] = self.pins.record()
             results = game_results(getattr(bot, "client", None))
             if len(results) > 1 and not restarted:  # SC2's own (leaving: burnysc2 has ours)
                 summary["results_by_player"] = {str(k): v.name for k, v in results.items()}
-        if game.restart is not None:  # how it began: !restart (deviation 347)
+        if game.restart is not None:  # how it began: !restart
             began = dict(game.restart)
             if bot.first_step_at is not None and game.asked_at is not None:
                 began["first_step_s"] = round(bot.first_step_at - game.asked_at, 2)
@@ -380,7 +379,7 @@ class Session:
 
         request, bot = self.request, self.current().bot
         players = self.players()
-        if players_in(self.cfg.game.mode) > 2:  # a team game: every start pinned (deviation 359)
+        if players_in(self.cfg.game.mode) > 2:  # a team game: every start pinned
             game_map = maps.Map(self._pin(team_map_file(self.cfg.game.map)))
         else:
             game_map = maps.get(self.cfg.game.map)
@@ -396,7 +395,7 @@ class Session:
         """The team map with every player's start location pinned, drawn from the game's seed
         (a fresh one when none is given; a new game after !restart the next), written into the
         run folder: the game is made from that copy and its replay opens while it is there
-        (copilot/start_pins.py, spike S10ad)."""
+        (copilot/start_pins.py)."""
         from copilot import start_pins
 
         ours, theirs = TEAM_SIDES[self.cfg.game.mode]
@@ -419,16 +418,14 @@ class Session:
 
     async def _end(self, server: Any, client: Any) -> None:
         """The game's end, as burnysc2's _host_game: the replay saved at once, the game left,
-        SC2 quit. A person's game (bot.end_linger_s; deviation 364) has its summary printed
-        and stays open game.end_linger_s in between: SC2's own end screen. Steven's 3v3
-        (runs/20261217-210744): he clicked the score screen in
-        the old 5 s wait, which came before the replay; the replay failed ("Game not
-        initialized") and none was kept. Closing SC2 ends the wait at once, and so does leaving
-        the game (game.end_close_on_leave; deviation 370): an API game has no score screen,
-        SC2 showed a black window until the wait ran out (Steven's runs/20261218-200948).
-        After the real click SC2 answers a ping but not the observation (deviation 371): the
-        wait ends unanswered, nothing more is sent, SC2 is terminated. How the wait ended
-        (which request went unanswered) goes into copilot.log."""
+        SC2 quit. A person's game (bot.end_linger_s) has its summary printed and stays open
+        game.end_linger_s in between: SC2's own end screen. The replay comes first: a player
+        who clicked the score screen during a wait before the replay lost it ("Game not
+        initialized"). Closing SC2 ends the wait at once, and so does leaving the game
+        (game.end_close_on_leave): an API game has no score screen, and SC2 showed a black
+        window until the wait ran out. After the real click SC2 answers a ping but not the
+        observation: the wait ends unanswered, nothing more is sent, SC2 is terminated. How the
+        wait ended (which request went unanswered) goes into copilot.log."""
         from sc2.protocol import ConnectionAlreadyClosedError, ProtocolError
 
         game = self.current()
@@ -450,7 +447,7 @@ class Session:
             flush=True,
         )
         game_cfg = self.cfg.game
-        watch = client if game_cfg.end_close_on_leave else None  # deviations 370, 371
+        watch = client if game_cfg.end_close_on_leave else None  # the player leaving ends it
         within = game_cfg.end_check_within_s
         lingered = await compat.linger(server, linger, client=watch, within_s=within)
         RUN_LOG.note(f"end wait: {lingered.text()}")  # the next real click: what SC2 did
@@ -468,7 +465,7 @@ class Session:
             print("[copilot] you left the game: closing SC2", flush=True)
         else:
             print(f"[copilot] {linger:g} s are up: SC2 closes", flush=True)
-            # he may have left the game in SC2 (its score screen) with the watch off: SC2
+            # the player may have left the game (its score screen) with the watch off: SC2
             # then answers "Game not initialized", or the connection is gone; nothing to say
             with suppress(ProtocolError, OSError):
                 await client.leave()
@@ -499,7 +496,7 @@ class Session:
         return True
 
     async def _restart(self, server: Any, client: Any, player_id: int) -> tuple[Any, int] | None:
-        """!restart: this game's replay (SC2 keeps no replay of a restarted game; 0.06 s, R1),
+        """!restart: this game's replay (SC2 keeps no replay of a restarted game; 0.06 s),
         on_end and summary, then the next game's folder and bot, and the game again. None:
         a test out of time, the game left (no next game)."""
         from sc2.data import Result
@@ -546,7 +543,7 @@ class Session:
         return client, player_id
 
     async def _new_game(self, server: Any, client: Any) -> tuple[Any, int]:
-        """The fallback (R1 `new`: the same time): this game left, a new one created and joined
+        """The fallback (measured: about as fast): this game left, a new one created and joined
         on the same SC2, as burnysc2's run_multiple_games keeps SC2 between games."""
         from sc2.protocol import ProtocolError
 
@@ -569,12 +566,12 @@ def _run_locked(request: GameRequest) -> GameOutcome:
     if first is None:  # a test out of time starts no further game
         return session.done[-1]
     # old replays and map copies out of runs/, and old test runs whole, before SC2 starts
-    # (deviations 360, 361); this game's folder never touched
+    # (copilot/telemetry/prune.py); this game's folder never touched
     prune.at_launch(cfg.runs, RUNS_DIR, first.run_dir, first.telemetry)
     display = for_game(cfg, request.interactive)  # unattended: windowed, nothing said
     screen = screen_for_game(cfg, request.interactive, display.mode)  # unattended: nothing sent
     # its window moved onto the chosen monitor once it shows, watched until the game has
-    # started (the bot stepped; deviation 215); unattended: none. A restart keeps the window.
+    # started (the bot stepped); unattended: none. A restart keeps the window.
     mover = None
     if request.interactive:
         mover = sc2_window.for_game(cfg, screen, display.mode, started=lambda: first.bot.steps > 0)

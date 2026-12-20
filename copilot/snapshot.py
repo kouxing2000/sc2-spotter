@@ -1,9 +1,10 @@
-"""Read-only view of one observation (docs/design.md section 3, step 1).
+"""Read-only view of one observation, built at the start of each step.
 
 Everything after this step reads a `Snapshot`, never the BotAI. The views are plain frozen
 dataclasses rather than burnysc2 `Unit` objects, so the lease logic and behaviors run in unit
-tests without SC2, and a behavior has no object it could issue a command through (rule 4).
-`SnapshotBuilder` (and the view helpers it uses) is the only part that touches burnysc2.
+tests without SC2, and a behavior has no object it could issue a command through (commands go
+only through the CommandLedger). `SnapshotBuilder` (and the view helpers it uses) is the only
+part that touches burnysc2.
 """
 
 from __future__ import annotations
@@ -27,10 +28,10 @@ Point = tuple[float, float]
 
 # Units that are never army, for every race (the workers, larva, eggs). Each race adds its own
 # (RaceProfile.non_army, copilot/races/): the snapshot carries the set of the race played
-# (`non_army`: army_count for rule 5, auto_group, auto_join, low_hp_retreat) and of the
-# opponent's (`enemy_non_army`). Names checked in tests.
+# (`non_army`: army_count for the lease army share, auto_group, auto_join, low_hp_retreat) and of
+# the opponent's (`enemy_non_army`). Names checked in tests.
 NON_ARMY_TYPES = frozenset({"SCV", "PROBE", "DRONE", "MULE", "LARVA", "EGG"})
-# Every race's workers, the MULE too (code audit 2026-11-26: defined once)
+# Every race's workers, the MULE too (defined once)
 WORKERS = frozenset({"SCV", "MULE", "PROBE", "DRONE"})
 # Enemy structures that defend but have no weapon of their own in the game data: a bunker
 # shoots with the marines inside (kite keeps out of its range, `behaviors.kite.bunker_range`)
@@ -39,13 +40,13 @@ DEFENSE_WITHOUT_WEAPON = frozenset({"BUNKER"})
 CLOAKED_HIDDEN = 1
 # Buffs whose start costs the unit its own life (a stim: 10 for a marine, 20 for a marauder).
 # The life lost in the step one appears is not a hit: unseen_fire pulled freshly stimmed
-# marines out of the fight as unseen fire (scenario terran_stim, 2026-11-26; deviation 184)
+# marines out of the fight as unseen fire (scenario terran_stim)
 SELF_DAMAGE_BUFFS = frozenset({"STIMPACK", "STIMPACKMARAUDER"})
 
 
 def hidden(u: UnitView) -> bool:
     """An enemy we cannot attack without detection: cloaked, or burrowed (a burrowed widow
-    mine reads CloakState NotCloaked, 3, not Cloaked: scenario terran_scan, 2026-11-26)."""
+    mine reads CloakState NotCloaked, 3, not Cloaked: scenario terran_scan)."""
     return u.cloaked or u.is_burrowed
 
 
@@ -55,8 +56,8 @@ def self_inflicted(before: frozenset[str] | None, now: frozenset[str]) -> bool:
 
 
 # Buffs that make a unit invulnerable: an attack ordered on it is refused
-# (CantTargetInvulnerableUnits; kite, Zerg 2v2 value run 2026-11-25). BuffId names checked in
-# burnysc2 7.3.0 and data/stableid-98745.json (rule 3); which a melee game uses is 待核实:
+# (CantTargetInvulnerableUnits; seen with kite in a Zerg 2v2). BuffId names checked in
+# burnysc2 7.3.0 and data/stableid-98745.json (rule 3); which a melee game uses is not verified:
 # the stasis ward's for sure, NexusPhaseShift / NexusInvulnerability (the Nexus's recall)
 # likely, the rest are kept from the data (campaign and old ones).
 INVULNERABLE_BUFFS = (
@@ -80,8 +81,8 @@ def distance(a: Point, b: Point) -> float:
 
 # A battlecruiser has its own move, attack, patrol, hold and stop (it fires on the move): a MOVE
 # sent as MOVE_MOVE reads MOVE_BATTLECRUISER in its orders, and signal B took that for the
-# human's (scenario air_micro, 2026-12-10: its low_hp_retreat leases ended after 6 loops, "ability
-# 3776 target point (sent 16)"; deviation 243). The same generic ability in the game data
+# human's (scenario air_micro: its low_hp_retreat leases ended after 6 loops, "ability 3776
+# target point (sent 16)"). The same generic ability in the game data
 # (burnysc2's GENERIC_REDIRECT_ABILITIES): its orders read as the usual ids (tests/test_air_micro.py
 # checks them against burnysc2, rule 3).
 ORDER_ALIASES: dict[int, int] = {
@@ -99,8 +100,8 @@ ORDER_ALIASES: dict[int, int] = {
 # was the lease's prior, given back at the end: the game refused it (NotSupported, a full
 # hangar) or it was not sent (still building), and your a-move was lost either way; and signal B
 # took it for your take-back while the copilot's attack or move ran under it (214 times in 30
-# kept runs, 90 in four of Steven's games: air_focus, kite, armed_first, low_hp_retreat;
-# deviation 362). An autocast heal or repair is not one: it is done instead of the order.
+# kept runs, 90 in four games a person played: air_focus, kite, armed_first, low_hp_retreat).
+# An autocast heal or repair is not one: it is done instead of the order.
 SELF_ORDERS = frozenset({1042})
 
 
@@ -129,15 +130,14 @@ class UnitView:
     shield: float = 0.0
     build_progress: float = 1.0  # structures: 1.0 when finished
     # a unit still warping in (Protoss) or being made: it takes no orders (the game answers
-    # NotSupported: auto_join's attack, low_hp_retreat's move on warping zealots and stalkers;
-    # test audit, 2026-11-25)
+    # NotSupported: auto_join's attack, low_hp_retreat's move on warping zealots and stalkers)
     warping: bool = False
     assigned_harvesters: int = 0  # townhalls and gas buildings
     ideal_harvesters: int = 0
     is_carrying: bool = False  # a worker carrying minerals or gas
     is_mechanical: bool = False
     # own units: game loops until the weapon can fire again (0: ready; -1: it has no weapon);
-    # 0 for enemies (the observation gives it for own units). kite (deviation 93).
+    # 0 for enemies (the observation gives it for own units). kite.
     weapon_cooldown: float = 0.0
     # movement speed from the game data, in map units per game second at "faster" (the data's
     # "normal" speed x 1.4); no upgrades, buffs or creep (kite measures the enemy's as it moves)
@@ -146,21 +146,21 @@ class UnitView:
     # Protoss: the full shield (with `shield`, auto_join weighs a fight by health and shields)
     shield_max: float = 0.0
     energy: float = 0.0  # casters (orbital command): the coach's energy_ready
-    # weapon range against air (game data), 0 = cannot shoot air: support_safety (2026-11-26)
+    # weapon range against air (game data), 0 = cannot shoot air: support_safety
     air_range: float = 0.0
     cargo: int = 0  # own transports: cargo space taken (support_safety leaves a drop alone)
     addon: str | None = None  # own barracks/factory/starport: "TECHLAB", "REACTOR" or None
     # own units: BuffId names (per race: a chrono-boosted nexus has CHRONOBOOSTENERGYCOST, an
-    # injected hatchery QUEENSPAWNLARVATIMER); added with the per-race files (deviation 71)
+    # injected hatchery QUEENSPAWNLARVATIMER)
     buffs: frozenset[str] = frozenset()
     # Any owner's unit with a buff in INVULNERABLE_BUFFS (stasis, the Nexus's): an attack
-    # ordered on it is refused (CantTargetInvulnerableUnits: kite, value run 2026-11-25)
+    # ordered on it is refused (CantTargetInvulnerableUnits: seen with kite)
     invulnerable: bool = False
     # An enemy cloaked or burrowed that we do not detect (the proto's CloakState Cloaked): only
-    # a scan or a detector shows it (Terran's auto_scan, 2026-11-26)
+    # a scan or a detector shows it (Terran's auto_scan)
     cloaked: bool = False
     # the player who owns it (the raw `owner`; 0: not known, a test's stand-in): which enemy of a
-    # team game a unit or building is (reinforce's split, deviation 368)
+    # team game a unit or building is (reinforce's split)
     owner: int = 0
 
     @property
@@ -189,10 +189,10 @@ class UnitView:
 
 
 def _view_maker() -> Callable[..., UnitView]:
-    """UnitView(...) with every field given by keyword, in half the time (deviation 282): the
-    frozen dataclass's __init__ sets each of its 31 fields with object.__setattr__ by name, 8 us
-    a view, 1.5 ms a step for the 180 views of a late game; this one sets them through the
-    slots' own descriptors. The same object either way (tests/test_snapshot.py)."""
+    """UnitView(...) with every field given by keyword, in half the time: the frozen dataclass's
+    __init__ sets each of its 31 fields with object.__setattr__ by name, 8 us a view, 1.5 ms a
+    step for the 180 views of a late game; this one sets them through the slots' own
+    descriptors. The same object either way (tests/test_snapshot.py)."""
     names = [f.name for f in dataclass_fields(UnitView)]
     scope: dict[str, Any] = {"_new": object.__new__, "_cls": UnitView}
     lines = [f"def make_view(*, {', '.join(names)}):", "    view = _new(_cls)"]
@@ -324,7 +324,7 @@ class GridCreep:
     `visibility`: the game's (2 = in vision now); None: everything counts as seen. Read by
     bot_query: Zerg's auto_creep, and auto_deploy for a crawler's root (every race); every
     Snapshot's `ground` is one with the creep only (no placement: nowhere placeable), the
-    step's own (auto_join's queens, deviation 231)."""
+    step's own (auto_join's queens)."""
 
     def __init__(self, creep: Any, placement: Any = None, visibility: Any = None) -> None:
         self._creep = creep
@@ -344,7 +344,7 @@ class GridCreep:
         return self._placement is not None and self._at(self._placement, p)
 
     def visible(self, p: Point) -> bool:
-        """In vision now (a tumor's spread must be: CantSeeBuildLocation otherwise, Z34)."""
+        """In vision now (a tumor's spread must be: CantSeeBuildLocation otherwise)."""
         grid = self._visibility
         if grid is None:
             return True
@@ -369,20 +369,20 @@ class Snapshot:
     # visible enemy structures that shoot ground (a cannon, a spine, a planetary) and bunkers
     enemy_defense: tuple[UnitView, ...] = ()
     # every enemy structure in sight (no snapshots: those are memories) and our vision, for
-    # the coach's scout (copilot/coach/scout.py; deviation 186)
+    # the coach's scout (copilot/coach/scout.py)
     enemy_structures: tuple[UnitView, ...] = ()
     sight: Sight = field(default_factory=NoSight)
     # the creep this step (SC2's creep grid; anyone's creep: ours and the enemy's): auto_join's
-    # queens join a fight at home only on creep (deviation 231). A lookup per point
+    # queens join a fight at home only on creep. A lookup per point
     ground: Ground = field(default_factory=NoGround)
     # every vespene geyser known (tag -> position; snapshots too): the coach's gas_more looks
-    # for a free one at a base of ours (deviation 187)
+    # for a free one at a base of ours
     geysers: Mapping[int, Point] = field(default_factory=dict)
     # Enemy units in `enemies` whose spot we have no vision of (the visibility grid, as
     # burnysc2's is_visible reads it): a roach shooting down from high ground is in the
     # observation (display Visible) but SC2 does not carry out an attack ordered on it; it
-    # turns it into an attack on a point, with no echo (simtest 2026-11-24: all of kite's
-    # missing attacks; deviation 104). Behaviors must not target these by tag.
+    # turns it into an attack on a point, with no echo (in a simtest these were all of kite's
+    # missing attacks). Behaviors must not target these by tag.
     enemy_unseen: frozenset[int] = frozenset()
     enemy_prev: Mapping[int, Point] = field(default_factory=dict)  # positions one step ago
     positions: Mapping[int, Point] = field(default_factory=dict)  # every visible unit, any owner
@@ -404,7 +404,7 @@ class Snapshot:
     # is seen, so a gather order should target a visible field when there is one
     snapshot_minerals: frozenset[int] = frozenset()
     # minerals left in each mineral field in sight (tag -> contents; SC2 gives no contents for
-    # a snapshot): what each base has left (copilot/macro/bases.py, Steven 2026-11-24)
+    # a snapshot): what each base has left (copilot/macro/bases.py)
     mineral_left: Mapping[int, int] = field(default_factory=dict)
     base: BaseInfo | None = None
     # The human's UI (only with the feature-layer interface, see auto_group): control group
@@ -431,18 +431,18 @@ class Snapshot:
     income_minerals: float = 0
     income_vespene: float = 0
     # the score's army value (minerals + gas) we have killed of theirs and lost of ours, this
-    # game: reinforce's won fight (copilot/reinforce.py, deviation 264)
+    # game: reinforce's won fight (copilot/reinforce.py)
     killed_army: float = 0
     lost_army: float = 0
-    # The bases, for every race (2026-11-26; Zerg's coach read them itself first, Z33): the
-    # map's bases (burnysc2's expansion_locations_list, read once), the enemy townhalls in the
-    # observation (seen ones stay as snapshots), and the start locations an enemy may hold (not
-    # ours, not an ally's: copilot/teams.py). copilot.teams.free_bases_in reads them
+    # The bases, for every race: the map's bases (burnysc2's expansion_locations_list, read once),
+    # the enemy townhalls in the observation (seen ones stay as snapshots), and the start
+    # locations an enemy may hold (not ours, not an ally's: copilot/teams.py).
+    # copilot.teams.free_bases_in reads them
     expansions: tuple[Point, ...] = ()
     enemy_halls: tuple[Point, ...] = ()
     enemy_starts: tuple[Point, ...] = ()
     # every enemy building known: in sight and remembered (SC2's snapshots), each with its owner:
-    # which enemy of a team game still has something (reinforce, deviation 368)
+    # which enemy of a team game still has something (reinforce)
     enemy_buildings: tuple[UnitView, ...] = ()
 
     @property
@@ -466,7 +466,7 @@ def _army_value(score: Any, which: str) -> float:
 
 
 class GridTerrain:
-    """Pathability from the game's pathing grid (spec section 6: `in_pathing_grid`)."""
+    """Pathability from the game's pathing grid (`in_pathing_grid`)."""
 
     def __init__(self, bot: BotAI) -> None:
         self._bot = bot
@@ -479,7 +479,7 @@ class GridTerrain:
         return bool(self._bot.in_pathing_grid(Point2(p)))
 
     def height(self, p: Point) -> float:
-        """Terrain height (z) at p, -inf off the map (unseen_fire's high ground; deviation 106)."""
+        """Terrain height (z) at p, -inf off the map (unseen_fire's high ground)."""
         from sc2.position import Point2
 
         if not self._bot.in_map_bounds(p):
@@ -488,8 +488,7 @@ class GridTerrain:
 
     def in_playable(self, p: Point, margin: float = 0.0) -> bool:
         """Inside the game's playable area, `margin` from its border: where a flyer can go
-        (copilot/micro/air.py; deviation 240). Not in the Terrain protocol: callers use
-        getattr, as height."""
+        (copilot/micro/air.py). Not in the Terrain protocol: callers use getattr, as height."""
         area = self._bot.game_info.playable_area
         return (
             area.x + margin <= p[0] <= area.x + area.width - margin
@@ -499,7 +498,7 @@ class GridTerrain:
 
 class _Ids:
     """burnysc2's enum sets as raw ints, looked up once (not per unit and step: rebuilding one
-    in `_scv_building` was 12% of the snapshot in Steven's 17-minute game, 2026-11-23)."""
+    in `_scv_building` was 12% of the snapshot in a 17-minute game)."""
 
     def __init__(self) -> None:
         from sc2.constants import IS_CARRYING_RESOURCES, IS_CONSTRUCTING_SCV
@@ -530,7 +529,7 @@ def _ids() -> _Ids:
 def _order_views(unit: Unit) -> tuple[OrderView, ...]:
     """From the raw protos, not burnysc2's `Unit.orders`: that looks each ability up in
     game_data and raises KeyError for one newer than burnysc2 (a gateway morphing into a
-    warpgate: 4115; deviation 77). The proto's ability_id is already the exact id."""
+    warpgate: 4115). The proto's ability_id is already the exact id."""
     return _raw_orders(unit._proto.orders)
 
 
@@ -666,8 +665,8 @@ FASTER = 1.4  # burnysc2 Unit.movement_speed is at game speed "normal": x 1.4 fo
 def _fast_view(unit: Unit, own: bool, facts: TypeFacts) -> UnitView:
     """`_unit_view` for a burnysc2 Unit, the same values read from its raw proto, with the
     type's facts from `facts` (filled from burnysc2's properties the first time a type is
-    seen). About 10 times faster: Steven's 17-minute game spent 12 ms of each step in
-    `_unit_view` for 140 units (deviation 85)."""
+    seen). About 10 times faster: a 17-minute game spent 12 ms of each step in `_unit_view`
+    for 140 units."""
     p = unit._proto
     fact = facts.get(p.unit_type)
     if fact is None:
@@ -717,7 +716,7 @@ def _fast_view(unit: Unit, own: bool, facts: TypeFacts) -> UnitView:
         speed=speed,
         health_max=health_max,
         shield_max=p.shield_max,
-        energy=p.energy,  # enemy casters' too: auto_feedback (2026-11-26)
+        energy=p.energy,  # enemy casters' too: auto_feedback
         addon=_addon(unit) if own and structure and p.add_on_tag else None,
         buffs=_raw_buffs(buff_ids) if own and buffed else frozenset(),
         invulnerable=buffed and _invulnerable(buff_ids),
@@ -829,8 +828,8 @@ class SnapshotBuilder:
 
         view = self.view
         # A unit type burnysc2 does not know (UNKNOWN_2009, the Xel'Naga tower's range
-        # indicator; copilot/compat.py) is left out: no behavior counts, leases or targets it
-        # (deviation 107). Its position stays in `positions` (the ledger's echo matching).
+        # indicator; copilot/compat.py) is left out: no behavior counts, leases or targets it.
+        # Its position stays in `positions` (the ledger's echo matching).
         own = {
             u.tag: v for u in bot.all_own_units if not unknown_unit((v := view(u, True)).type_name)
         }
@@ -844,12 +843,12 @@ class SnapshotBuilder:
             v
             for u in bot.all_units
             if getattr(u, "alliance", None) == ALLIANCE_ALLY
-            and bank_marker(getattr(u, "health_max", 0.0)) is None  # the teammate's (S10m)
+            and bank_marker(getattr(u, "health_max", 0.0)) is None  # not a team map's marker
             and not unknown_unit((v := view(u, False)).type_name)
         )
         lap("allies")
-        # each once, the snapshots (memories) marked: the views in sight are the same ones
-        # (deviation 282: they were made twice)
+        # each once, the snapshots (memories) marked: the views in sight are the same ones (not
+        # made twice)
         seen = [
             (v, getattr(u, "is_snapshot", False))
             for u in bot.enemy_structures
@@ -869,7 +868,7 @@ class SnapshotBuilder:
                 self._expansions = tuple((float(p.x), float(p.y)) for p in spots)
             except Exception:  # burnysc2 finds no bases on some maps; tests' stand-in bots
                 self._expansions = ()
-        # in sight now (the Protoss session's scouting): remembered buildings left out
+        # in sight now (for scouting): remembered buildings left out
         visible_structures = tuple(v for v, memory in seen if not memory)
         lap("halls_visible")
         grid = getattr(getattr(bot.state, "visibility", None), "data_numpy", None)
@@ -924,7 +923,7 @@ class SnapshotBuilder:
         lap("unseen")
         positions = {}
         for u in bot.all_units:
-            if isinstance(u, unit_class):  # its raw proto: burnysc2 makes a Point2 (282)
+            if isinstance(u, unit_class):  # its raw proto: burnysc2 makes a Point2
                 raw = u._proto
                 pos = raw.pos
                 positions[raw.tag] = (pos.x, pos.y)
@@ -934,8 +933,8 @@ class SnapshotBuilder:
         terrain = terrain if terrain is not None else GridTerrain(bot)
         selected = frozenset(u.tag for u in bot.all_own_units if getattr(u, "is_selected", False))
         selection = _selection(state.observation.ui_data)
-        # an enemy's, an ally's or a mineral selected: its tag (raw is_selected shows them too,
-        # S9), for SelectionWrap to select it again (ledger Restore "units")
+        # an enemy's, an ally's or a mineral selected: its tag (raw is_selected shows them
+        # too), for SelectionWrap to select it again (ledger Restore "units")
         others = (
             tuple(
                 u.tag for u in bot.all_units if getattr(u, "is_selected", False) and not u.is_mine

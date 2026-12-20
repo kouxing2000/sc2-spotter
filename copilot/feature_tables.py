@@ -1,5 +1,5 @@
-"""The feature tables of README.md and README.zh.md, made from the code (Steven, 2026-12-01:
-"Readme 里面怎么没有一个我们支持的所有开关列表和功能列表？相当于这些才是最吸引人的。").
+"""The feature tables of README.md and README.zh.md, made from the code so that they always
+list every switch and feature.
 
 Every assist of copilot.assists.catalog, in the four blocks the READMEs show:
 
@@ -18,7 +18,7 @@ Chinese. In each README a block sits between `<!-- assists:<block>:start -->` an
 
 tests/test_feature_tables.py fails when a README differs from what this makes, or an assist has
 no description: a new switch missing from the README names itself.
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+"""
 
 from __future__ import annotations
 

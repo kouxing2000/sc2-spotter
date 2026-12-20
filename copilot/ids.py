@@ -1,4 +1,4 @@
-"""burnysc2's ids against the game's own list (Steven, 2026-11-24: "Yes, add it"; deviation 168).
+"""burnysc2's ids against the game's own list.
 
 burnysc2 7.3.0's enums (`sc2.ids`) were generated for 4.11.4.78285. The game writes its own
 list for the installed build, `stableid.json`, on every start, next to Battle.net's
@@ -6,8 +6,8 @@ ExecuteInfo.txt (burnysc2's `IdGenerator.DATA_JSON`: Documents/StarCraft II/ on 
 Library/Application Support/Blizzard/StarCraft II/ on macOS). Parsed with burnysc2's own
 `IdGenerator.parse_data`, so the names are the enum names it would generate.
 
-SC2 5.0.17 against burnysc2 7.3.0 (2026-11-24): 7 abilities moved +3 (MORPHTOBANELING_BANELING
-4121 -> 4124 among them: the baneling morph, deviation 167), 6 rock unit types +3, 8 buffs +2
+SC2 5.0.17 against burnysc2 7.3.0: 7 abilities moved +3 (MORPHTOBANELING_BANELING
+4121 -> 4124 among them: the baneling morph), 6 rock unit types +3, 8 buffs +2
 (TAKENDAMAGE 299 -> 301, BATTERYOVERCHARGE 301 -> 303...), a few new ones (4115, the warp
 gate's free morph: copilot/compat.py); upgrades and effects the same. None of the moved ones
 is used by the copilot.

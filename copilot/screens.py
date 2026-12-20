@@ -1,5 +1,4 @@
-"""Which screen (monitor) StarCraft II opens on for a game a person plays (Steven, 2026-12-06:
-"要支持选择哪个屏幕吗？", then "现在就加").
+"""Which screen (monitor) StarCraft II opens on for a game a person plays.
 
   game.screen    sc2 (the default): SC2's own saved window position; nothing is passed, as before.
                  Or a monitor (VALUE, below). `copilot play --screen VALUE` (and the sandbox, the
@@ -9,10 +8,10 @@
                  them only for a windowed first player given a resolution and a placement, which
                  the copilot never gives): -windowx -windowy -windowwidth -windowheight, the
                  chosen monitor's work area (less the taskbar) for a windowed game, its whole
-                 bounds for fullscreen and borderless (window_arguments). Steven's test
-                 (2026-12-07): borderless on DISPLAY2 opened on the primary screen anyway, so
-                 once SC2's window shows the copilot moves it there (copilot/sc2_window.py,
-                 deviation 215); the arguments are still sent (harmless).
+                 bounds for fullscreen and borderless (window_arguments). Tested: borderless
+                 on DISPLAY2 opened on the primary screen anyway, so once SC2's window shows
+                 the copilot moves it there (copilot/sc2_window.py); the arguments are still
+                 sent (harmless).
 
 The values (VALUE; any case, and Windows' own `\\\\.\\` before DISPLAY may be written):
 
@@ -31,12 +30,12 @@ The monitor list (`monitors`): Windows' EnumDisplayMonitors and GetMonitorInfoW 
 device name, bounds, work area, primary; the primary first, then from left to right. In pixels
 of the screen itself: the enumeration runs with the thread's DPI awareness set to per-monitor
 (v2, else v1; SetThreadDpiAwarenessContext, Windows 10 1607+) and set back after, whatever the
-process's own (the start window is system aware, `copilot play` unaware). On Steven's machine a
-DPI-unaware process sees his 2880x1800 laptop screen at 200% as 1440x900, a system-aware one sees
-the external screen at -5120; SC2 calls SetProcessDpiAwareness and keeps windowx=-2560 and
-windowwidth=2514 for its window on the external screen, the screen's own pixels. Not Windows, or
-the call fails: no monitors, and only sc2 can be chosen.
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+process's own (the start window is system aware, `copilot play` unaware). Measured on one
+machine: a DPI-unaware process sees a 2880x1800 laptop screen at 200% as 1440x900, a
+system-aware one sees the external screen at -5120; SC2 calls SetProcessDpiAwareness and keeps
+windowx=-2560 and windowwidth=2514 for its window on the external screen, the screen's own
+pixels. Not Windows, or the call fails: no monitors, and only sc2 can be chosen.
+"""
 
 from __future__ import annotations
 
@@ -186,8 +185,8 @@ def window_area(monitor: Monitor, mode: str) -> Rect:
 def window_arguments(monitor: Monitor, mode: str) -> dict[str, str]:
     """SC2's -windowx -windowy -windowwidth -windowheight for `monitor`: its work area in a
     windowed game (`mode`, the resolved display mode), its whole bounds in fullscreen and
-    borderless (window_area). Borderless ignores them (Steven's test, 2026-12-07): the window
-    is moved there after it shows (copilot/sc2_window.py)."""
+    borderless (window_area). Borderless ignores them (tested): the window is moved there
+    after it shows (copilot/sc2_window.py)."""
     area = window_area(monitor, mode)
     values = (area.left, area.top, area.width, area.height)
     return {name: str(n) for name, n in zip(WINDOW_ARGUMENTS, values, strict=True)}

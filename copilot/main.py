@@ -1,4 +1,4 @@
-"""`copilot` command line (docs/design.md section 11).
+"""`copilot` command line.
 
 copilot preflight                      check SC2, the map folder and Simple64
 copilot keytest [--seconds 30]         show how each mouse button / key press is named
@@ -57,7 +57,7 @@ copilot runs prune [--dry-run]         old replays and map copies out of runs/ n
 copilot maps make-team MAP 2v2         a team map made in code: Maps/Teams/Pinned/MAP_2v2.SC2Map,
                                        players 1 and 2 against 3 and 4 (copilot/team_maps.py;
                                        1v2, 1v3: player 1 alone against the rest)
-copilot spike [sN]                     Phase 0 spikes
+copilot spike [sN]                     the bot API spikes (spikes/)
 copilot integrate BRANCH [BRANCH ...] [--base master] [--suite lean|nightly|none] [--only ITEMS]
                   [--apply] [--keep]   merge the branches in a temporary worktree, run ruff,
                                        mypy, pytest and the suite there; --apply: the same merges
@@ -73,7 +73,7 @@ Run as a command, everything the console shows also goes into the game's run fol
 copilot.log, with every traceback (copilot/telemetry/runlog.py); a crash before any game
 leaves runs/crash-<time>.log. And Windows' QuickEdit is off in its console window until it ends,
 so a click there cannot hold its prints and the command with them (copilot/console.py;
-game.quick_edit_off; deviation 367).
+game.quick_edit_off).
 """
 
 from __future__ import annotations
@@ -94,7 +94,7 @@ from scenarios import SCENARIOS
 from spikes import SPIKES
 
 Command = Callable[[argparse.Namespace], int]
-COMPARE_TRIALS = 5  # section 10: "各跑 5 次" (all trials in one game: about 35 s)
+COMPARE_TRIALS = 5  # --compare: 5 trials each, on and off (all trials in one game: about 35 s)
 MODES = ("1v1", "1v2", "1v3", "2v2", "2v3", "2v4", "3v3", "4v4")
 MODE_HELP = (
     "1v1 (default); 1v2, 1v3, 2v2, 2v3, 2v4, 3v3: on a team map made once with copilot maps "
@@ -237,7 +237,7 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
 
     teammate = bool(getattr(args, "teammate", False))
     mode = getattr(args, "mode", None) or ("2v2" if teammate else cfg.game.mode)
-    teammate = teammate or mode in TEAMMATE_MODES  # 2v3, 2v4: always (deviation 330)
+    teammate = teammate or mode in TEAMMATE_MODES  # 2v3, 2v4: always
     difficulty = getattr(args, "difficulty", None)
     ai_build = getattr(args, "ai_build", None)
     vs_text = getattr(args, "vs", None)
@@ -294,7 +294,7 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
         base = allies[0] if allies and ally_text else {"race": default}
         if base.get("race") == "random":
             base = {**base, "race": default}
-        # 3v3 (deviation 357): the teammate is player 2, the other allies Computers: as --ally
+        # 3v3: the teammate is player 2, the other allies Computers: as --ally
         # names them (its second spec on), as saved, or random ones
         if (ally_text and given > 1) or (not ally_text and allies):
             computers = [{**a, "controller": "computer"} for a in allies[1:]]
@@ -415,8 +415,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
     from copilot.runner import run_copilot_game
 
     cfg = spoken_language(_load(args))
-    # !restart plays the game again on the same SC2, as often as typed (deviation 347): the
-    # last game's error is the exit code
+    # !restart plays the game again on the same SC2, as often as typed: the last game's error
+    # is the exit code
     outcome = run_copilot_game(cfg, realtime=True, interactive=True, restartable=True)
     return 1 if outcome.error else 0
 
@@ -474,8 +474,8 @@ def _run_scenario(args: argparse.Namespace) -> int:
     trials = args.trials if args.trials is not None else default
     from copilot.wall_limit import wall_limit
 
-    # one scenario command is one test: at most limits.max_wall_s (Steven: 3 min); a person's
-    # games (sandbox, the drill) have no limit (the runner leaves those alone)
+    # one scenario command is one test: at most limits.max_wall_s; a person's games (sandbox,
+    # the drill) have no limit (the runner leaves those alone)
     with wall_limit(cfg.limits.max_wall_s, f"scenario {args.name}"):
         return int(
             module.run(
@@ -590,10 +590,10 @@ def _cmd_runs(args: argparse.Namespace) -> int:
 
 def _prune_runs(*, dry_run: bool) -> int:
     """`copilot runs prune [--dry-run]`: old replays and map copies out of runs/ now, and old
-    test runs whole, by the rules each game's start follows (copilot/telemetry/prune.py;
-    deviations 360, 361), with config/default.yaml's `runs` numbers (runs.prune off or not: you
-    asked). Every folder is opened, the ones a game's start passes over too, and every old test
-    run goes (a game's start stops after LAUNCH_BUDGET_S)."""
+    test runs whole, by the rules each game's start follows (copilot/telemetry/prune.py), with
+    config/default.yaml's `runs` numbers (runs.prune off or not: you asked). Every folder is
+    opened, the ones a game's start passes over too, and every old test run goes (a game's start
+    stops after LAUNCH_BUDGET_S)."""
     from copilot import runner
     from copilot.config import load_config
     from copilot.telemetry.prune import prune, report
@@ -695,7 +695,7 @@ def _cmd_maps_survey(args: argparse.Namespace) -> int:
         info = archive.read_file("MapInfo") or b""
         hosts = [k for k in ("1v2", "1v3") if slots_problem(name, info, k) is None]
         rows[name] = row(measure(terrain), rules, hosts)
-        if hosts and len(points) >= 4:  # every computer across (deviation 359)
+        if hosts and len(points) >= 4:  # every computer across
             ids = dict(enumerate(points))
             splits = [([ids[i] for i in a], [ids[i] for i in b]) for a, b in tied_sides(ids)]
             rows[name]["across"] = across_row(measure_across(terrain, splits), rules)
@@ -714,7 +714,7 @@ def _survey_table(rows: dict[str, dict[str, Any]]) -> str:
         show = lambda v: "-" if v is None else f"{v:.1f}"  # noqa: E731
         verdict = ", ".join(r["fits"]) if r["fits"] else f"no: {r['not']}"
         across = r.get("across")
-        if across:  # deviation 359
+        if across:  # every computer across
             verdict += f"; across: {', '.join(across['fits']) or 'no: ' + across['not']}"
         lines.append(
             f"{name:22s} {r['starts']:>6d} {show(r['nat_width']):>8s} {show(r['main_width']):>6s} "
@@ -780,8 +780,8 @@ def _lineup_options() -> argparse.ArgumentParser:
 
 
 def _language_options() -> argparse.ArgumentParser:
-    """--lang: what the coach says and the start window shows (game.language; Steven,
-    2026-11-27). The game screen is English in both."""
+    """--lang: what the coach says and the start window shows (game.language). The game
+    screen is English in both."""
     from copilot.config import LANGUAGES
 
     options = argparse.ArgumentParser(add_help=False)
@@ -797,10 +797,10 @@ def _assist_options() -> argparse.ArgumentParser:
 
 
 def _display_options() -> argparse.ArgumentParser:
-    """--display: how SC2 opens (game.display_mode, copilot/display.py; Steven, 2026-12-04), and
-    --screen: on which monitor (game.screen, copilot/screens.py; 2026-12-06). Only the commands
-    a person plays take them: play, and scenario (its sandbox and --drill); autotest and simtest
-    have no screen of anyone's to take (they are always windowed where SC2 keeps them)."""
+    """--display: how SC2 opens (game.display_mode, copilot/display.py), and --screen: on
+    which monitor (game.screen, copilot/screens.py). Only the commands a person plays take
+    them: play, and scenario (its sandbox and --drill); autotest and simtest have no screen of
+    anyone's to take (they are always windowed where SC2 keeps them)."""
     from copilot.config import DISPLAY_MODES
 
     options = argparse.ArgumentParser(add_help=False)
@@ -822,7 +822,7 @@ def _screen_value(text: str) -> str:
 def build_parser() -> argparse.ArgumentParser:
     """The command line. Each command's `func` runs it; the game commands take a game slot
     (play, autotest, simtest, a named scenario). The options several commands share come from
-    one parent parser each (code audit, 2026-11-26: --config was defined 8 times)."""
+    one parent parser each."""
     config, lineup, assist = _config_options(), _lineup_options(), _assist_options()
     lang, display = _language_options(), _display_options()
     parser = argparse.ArgumentParser(prog="copilot", description="SC2 Spotter")
@@ -1097,7 +1097,7 @@ def main(argv: list[str] | None = None) -> int:
     if argv is not None:  # a test calling main(): the console is not the copilot's to change
         return _main(argv, None)
     # Run as a command, every command: QuickEdit off in its console window first, before the
-    # imports and any print, back when the command ends (copilot/console.py; deviation 367)
+    # imports and any print, back when the command ends (copilot/console.py)
     with quick_edit_off() as quick_edit:
         return _main(None, quick_edit)
 
@@ -1163,7 +1163,7 @@ def _cmd_autotest(args: argparse.Namespace) -> int:
 
 def _cmd_simtest(args: argparse.Namespace) -> int:
     """A simulated player plays the build alongside the copilot (scenarios/simtest.py, the
-    test rig, loaded here and not imported by the copilot; deviation 165)."""
+    test rig, loaded here and not imported by the copilot)."""
     cfg = _load(args)
     module = importlib.import_module("scenarios.simtest")
     return int(

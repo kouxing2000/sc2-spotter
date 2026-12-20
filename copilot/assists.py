@@ -1,5 +1,4 @@
-"""The assists that can be switched before a game (Steven, 2026-11-24, asking for the switches
-of the assists in the start menu: "把各种辅助技能的开关放在开始菜单里面"): each micro behavior
+"""The assists that can be switched before a game, in the start window: each micro behavior
 on/off, each auto-macro behavior off/remind/auto, and the coach and auto_group on/off.
 
 `copilot play --assist auto_gas=off` sets one (repeatable, or a comma list: `--assist
@@ -18,7 +17,7 @@ A new behavior shows up here (and in the window) once it is built and has its co
   general  coach.enabled, auto_group.enabled         (not behaviors: !coach, !group)
            reinforce.mode                            off / remind / auto, as a macro one (the
                                                      Computer's reinforcements: !reinforce;
-                                                     MODED_GENERAL, deviation 264)
+                                                     MODED_GENERAL)
            coach.<rule>.enabled                      the coach's rules switched on their own
                                                      (copilot/control/switches.py COACH_SWITCHES:
                                                      !plan, !scout, !afford, !more, !gasmore,
@@ -31,22 +30,19 @@ A new behavior shows up here (and in the window) once it is built and has its co
                                                      150, REINFORCE_PERCENTS; with the coach's)
            voice.chat                                which of the coach's lines go to the team
                                                      chat too (chat: steps|all|off; with the
-                                                     coach's: deviations 344, 346)
-           behaviors.scout_run.after, hotkeys.scout  one of a list (CHOICES; 2026-12-07, "make
-                                                     this configurable in option page"): what a
-                                                     scout does after its route (scout_after=
-                                                     home|watch|loop) and the scout key
-                                                     (scout_key=ctrl+e|f13|...|off; off: no
-                                                     key)
+                                                     coach's)
+           behaviors.scout_run.after, hotkeys.scout  one of a list (CHOICES): what a scout does
+                                                     after its route (scout_after=home|watch|
+                                                     loop) and the scout key (scout_key=ctrl+e|
+                                                     f13|...|off; off: no key)
 
-The numbers (Steven, 2026-11-29: "自动编队是编到哪一队，是用我的默认的 2，还是用用户可以指定的
-别的数字") and the choices are no switch: no chat word changes them in game, `all=off` leaves
+The numbers and the choices are no switch: no chat word changes them in game, `all=off` leaves
 them.
 
 An assist built for every race is shared; one built for some races only is those races' own
 (Terran auto_repair, Protoss auto_chrono, Zerg auto_inject / auto_queens / auto_creep; of the
 coach's rules production_more, which Zerg's coach does not have: coach_rule_applies).
-"""  # noqa: RUF002 (his words, with their full-width commas)
+"""
 
 from __future__ import annotations
 
@@ -75,7 +71,7 @@ SWITCH = (OFF, ON)
 MICRO, MACRO, GENERAL, NUMBER, CHOICE = "micro", "macro", "general", "number", "choice"
 NONE = "none"  # a group number not wanted: the config's null (exclude_group)
 # (id, its key in the config, chat word): the switches that are not behaviors: the coach, its
-# rules switched on their own (deviation 190), auto_group
+# rules switched on their own, auto_group
 GENERAL_SWITCHES = (
     ("coach", ("coach", "enabled"), "coach"),
     *(
@@ -83,29 +79,27 @@ GENERAL_SWITCHES = (
         for rule, path in COACH_SWITCHES.items()
     ),
     ("auto_group", ("auto_group", "enabled"), "group"),
-    # production buildings into group 4 (2026-11-29): no chat word, it is set at the start only
+    # production buildings into group 4: no chat word, it is set at the start only
     # (raw_affects_selection; copilot/control/auto_group.py)
     ("auto_group_buildings", ("auto_group", "buildings"), None),
 )
-# (id, its key in the config): the control groups auto_group uses (2026-11-29). The id is not
-# `group`: that is auto_group's chat word (--assist group=off)
+# (id, its key in the config): the control groups auto_group uses. The id is not `group`: that
+# is auto_group's chat word (--assist group=off)
 GROUP_NUMBERS = (
     ("army_group", ("auto_group", "group")),  # new army goes here
     ("exclude_group", ("auto_group", "exclude_group")),  # yours: kept out of army_group
     ("buildings_group", ("auto_group", "buildings_group")),  # with auto_group_buildings on
 )
 # (id, its key in the config, chat word): off / remind / auto like a macro behavior, but no
-# behavior: the Computer's reinforcements (copilot/reinforce.py, deviation 264). The window and
-# the READMEs show it with the coach (English words only, as every command: 2026-12-14)
+# behavior: the Computer's reinforcements (copilot/reinforce.py). The window and the READMEs
+# show it with the coach (English words only, as every command)
 MODED_GENERAL = (("reinforce", ("reinforce", "mode"), "reinforce"),)
 MODED_GENERAL_IDS = frozenset(i for i, _, _ in MODED_GENERAL)
-# How much the Computer gets, a percent of your army (Steven, 2026-12-14: "可以让用户选是 70%、
-# 100% 还是 120%"): one of a list, beside reinforce in the coach's block (COACH_CHOICE_IDS);
-# `!reinforce N` takes any N in game
+# How much the Computer gets, a percent of your army, for the user to choose: one of a list,
+# beside reinforce in the coach's block (COACH_CHOICE_IDS); `!reinforce N` takes any N in game
 REINFORCE_PERCENTS = ("50", "70", "100", "120", "150")
-# Which of the coach's lines also go to the team chat (deviation 344; Steven, 2026-12-16: "也精
-# 简"): steps (the build's steps and the plan's calls: voice.chat_rules), all, off. In the
-# window with the coach's since deviation 346; no chat word
+# Which of the coach's lines also go to the team chat: steps (the build's steps and the plan's
+# calls: voice.chat_rules), all, off. In the window with the coach's; no chat word
 CHAT_MODES: tuple[str, ...] = get_args(VoiceConfig.model_fields["chat"].annotation)
 COACH_CHOICES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ("reinforce_percent", ("reinforce", "percent"), REINFORCE_PERCENTS),
@@ -113,10 +107,8 @@ COACH_CHOICES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
 )
 COACH_CHOICE_IDS = frozenset(i for i, _, _ in COACH_CHOICES)
 MAY_BE_NONE = ("exclude_group",)  # none: no group kept out (buildings: its switch turns it off)
-# The scout key's choices in the start window (2026-12-07; Steven: "F9 is okay, make the key
-# configurable"). F9 alone opens SC2's achievements panel (his test), so Ctrl+F9 ("加组合键
-# Ctrl+F9"; deviation 214); SC2 opened it for Ctrl+F9 too, so Ctrl+E (2026-12-08, "other
-# combined key, like ctrl+e?"; deviation 217: docs/manual-test.md asks him to check SC2 does
+# The scout key's choices in the start window. F9 alone opens SC2's achievements panel, so
+# Ctrl+F9; SC2 opened it for Ctrl+F9 too, so Ctrl+E (docs/manual-testing.md checks that SC2 does
 # nothing with it); F13-F16 SC2 never binds. Any hotkey config.hotkey_name takes works from a
 # --config file. A remembered f9 or ctrl+f9 (start-last.json) is not a choice any more: the
 # window starts on the default.
@@ -214,8 +206,8 @@ class Catalog:
 
     def resolve(self, values: Mapping[str, str]) -> dict[str, str]:
         """{name or chat word: value} -> {id: value}, each value checked (ValueError). `all`
-        sets every assist (only `off`, the one value they all take: the copilot does nothing;
-        2026-11-25, its value measured with it on and off); a later name still changes one."""
+        sets every assist (only `off`, the one value they all take: the copilot does nothing, so
+        its worth can be measured with it on and off); a later name still changes one."""
         out: dict[str, str] = {}
         for name, value in values.items():
             if name.strip().lower() == ALL:

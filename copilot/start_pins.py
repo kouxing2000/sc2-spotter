@@ -1,11 +1,10 @@
-"""Every team game's start locations pinned per player, drawn at random at each launch
-(deviation 359; Steven, 2026-12-17: change the map a little at each launch to set the start
-locations, chosen at random first and then set; then "Fresh each launch").
+"""Every team game's start locations pinned per player, drawn at random at each launch: a copy
+of the map changed a little to set them, fresh each launch.
 
 A MapInfo player row (version 39, no AI name, no decal) is PLAYER_ROW bytes; the int32 at
 START_LOC_AT is the player's start location: 0 random, else the ObjectPoint Id of a StartLoc in
 Objects, and SC2 puts the player there in a game the API makes, whatever the seed or race
-(spike S10ac: six players pinned on Slowdive with seeds 1, 12 and 2, all on their pins; their
+(measured: six players pinned on Slowdive with seeds 1, 12 and 2, all on their pins; their
 place in MapInfo's start list did nothing). The Computers play normally from a pinned start.
 
 `seat` draws the pins: the map's start locations split into two sides (`two_sides`: the split
@@ -151,7 +150,7 @@ def launch_copy(team_map: Path, folder: Path, pins: Mapping[int, int]) -> Path:
 class Pins:
     """A launch's start locations: `players` player -> (x, y) (players 1 to `ours` our side),
     drawn from `seed`; `copy` the map the game was made from (its replay opens only while that
-    file is there: spike S10ad)."""
+    file is there)."""
 
     seed: int
     ours: int

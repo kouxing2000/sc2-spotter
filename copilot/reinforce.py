@@ -1,27 +1,26 @@
-"""Reinforcements for the Computer (Steven, 2026-12-14: "每次玩家好不容易攒了一大堆兵，A 过打
-过去赢了，电脑很快就投降了 ... 能不能针对现在的实力，给对手加一点兵，让他们能跟我们再来作战一次";
-"别多到现在玩家自己的兵打不过了，要确保还是能打得过，但是还能再玩会儿"; deviation 264).
+"""Reinforcements for the Computer: after the player has built up an army and won the big
+fight, the Computer soon gives up. Giving it some units, sized to the player's strength, buys
+one more fight the player can still win.
 
-What the game showed first (spike S11a, docs/spike-results.md): in seven of his won games the
-Computer never typed anything; its army was gone (under a tenth of his) 30 s to 4 min before
-the end, and in three it left with buildings standing but no town hall or production. So "it
-gives up too soon" is one decisive fight and then nothing left to fight: the moment to give it
-an army is right after that fight, while it still has buildings (once it has left, nothing can
-be done). S11b: the units debug_create_unit gives it are its AI's like its own.
+What the game showed first: in seven won games the Computer never typed anything; its army was
+gone (under a tenth of the player's) 30 s to 4 min before the end, and in three it left with
+buildings standing but no town hall or production. So "it gives up too soon" is one decisive
+fight and then nothing left to fight: the moment to give it an army is right after that fight,
+while it still has buildings (once it has left, nothing can be done). The units
+debug_create_unit gives it are its AI's like its own (measured).
 
   !reinforce [N]           send them now (N: percent of your army, for once); the hotkey too
   !reinforce off|remind|auto  the mode; the start window sets the first one
   remind                   after a won fight the coach asks "要给电脑补兵再打一波吗？敲 !reinforce"
   auto                     after a won fight it sends them
-English words only (Steven, 2026-12-14: "在游戏里敲中文很别扭的，还是都统一支持英文好了").
+English words only (typing Chinese in the game chat is awkward).
 
-How much: `percent` of your army (Strength.army_total: what goes out, minerals + gas by
-health), less the Computer's army seen in the last enemy_memory_s: its army then comes to
-`percent` of yours (70: you should still win; the start window offers 50-150, Steven
-2026-12-14: "可以让用户选是 70%、100% 还是 120%"). What: the army types it showed this game, by
-the value seen of each (its tech and upgrades are its own: a spawned unit has the player's
-upgrades), or its race's `mixes` when it showed little. Where: behind the enemy town hall
-(seen, or its start) farthest from your army, at least min_distance from every unit of it.
+How much: `percent` of your army (Strength.army_total: what goes out, minerals + gas by health),
+less the Computer's army seen in the last enemy_memory_s: its army then comes to `percent` of
+yours (70: you should still win; the start window offers 50-150). What: the army types it showed
+this game, by the value seen of each (its tech and upgrades are its own: a spawned unit has the
+player's upgrades), or its race's `mixes` when it showed little. Where: behind the enemy town
+hall (seen, or its start) farthest from your army, at least min_distance from every unit of it.
 
 The pipeline decides (pure, like everything in it); the bot sends what is queued (`drain`) with
 debug_create_unit, an awaited request after the step. Not through the CommandLedger: that one
@@ -31,36 +30,35 @@ reports.reinforce, the run index's `reinforced` (copilot runs keeps those games 
 game a person plays (`allowed`, set by the bot): autotest, scenario (unless it asks), simtest and
 the suite never spawn anything.
 
-Team games too (Steven, 2026-12-18: "为什么我们的 reinforce 不能在多人对战的时候使用？能不能把它
-改成也能使用？", and for the size "Your whole side"; deviation 368; only 1v1 until then). `ours`
-is your army plus your allies' (a Computer ally, the copilot's teammate: Snapshot.allies), valued
-the same way; `theirs` every enemy's army seen in the last enemy_memory_s; the target is ratio x
-ours - theirs, as in a 1v1. One request queues one spawn per enemy still in the game, an equal
-part each (`enemies`: the bot gives each enemy's player id, its pinned start and its race). Each
-gets its own seen types (by the units' `owner`) or its race's mix, behind its own town hall
-(seen, or its start) farthest from your side's army; never an ally (the bot sends only to enemy
-ids). Still in: the API has no player's state during a game (ResponseObservation.player_result
-only when the game ends; game_info's player_info never changes), so it is what our side sees:
-an enemy is out once no building of its is known (in sight or remembered: SC2 keeps a building
-seen as a snapshot until the spot is seen again) and its start has been in our sight with no
-building of its there; in again when a building of its is seen. An enemy that left with
-buildings standing still counts (S11a: the Computer leaves with next to nothing). An equal part
-each: each Computer gets the same help, whatever we happened to see of its army. max_per_game
-and cooldown_s count requests, not spawns. A 1v1 is as before (its one enemy is always in).
+Team games too, sized against your whole side. `ours` is your army plus your allies' (a Computer
+ally, the copilot's teammate: Snapshot.allies), valued the same way; `theirs` every enemy's army
+seen in the last enemy_memory_s; the target is ratio x ours - theirs, as in a 1v1. One request
+queues one spawn per enemy still in the game, an equal part each (`enemies`: the bot gives each
+enemy's player id, its pinned start and its race). Each gets its own seen types (by the units'
+`owner`) or its race's mix, behind its own town hall (seen, or its start) farthest from your
+side's army; never an ally (the bot sends only to enemy ids). Still in: the API has no player's
+state during a game (ResponseObservation.player_result only when the game ends; game_info's
+player_info never changes), so it is what our side sees: an enemy is out once no building of its
+is known (in sight or remembered: SC2 keeps a building seen as a snapshot until the spot is seen
+again) and its start has been in our sight with no building of its there; in again when a
+building of its is seen. An enemy that left with buildings standing still counts (it leaves with
+next to nothing, as seen above). An equal part each: each Computer gets the same help, whatever
+we happened to see of its army. max_per_game and cooldown_s count requests, not spawns. In a 1v1
+its one enemy is always in.
 
-What Steven's 2v4 showed (deviation 369, runs/20261218-200948): every Computer counted out two
-minutes before the game ended (one still had buildings we never saw), so two !reinforce were
-refused as "enough". Now: nobody counted in but the game goes on (it would have ended with no
-enemy building left): the enemy whose building we saw last gets it all (`receivers`; a tie: the
-one we saw the most buildings of, then the lower id); the "nobody" line only when no enemy
-building was ever seen. "Enough" only when their armies seen reach the target. The question
-(remind) and auto only when a request would send something now (`outlook`, the plan without
-the spots). Every request's outcome is a record (`drain_log`: sent or refused, why, the line, the
-numbers, who is in and out), and so is an enemy marked out or back in. The spot keeps
-min_distance from every unit of your side's army: each of its town halls is tried, farthest
-first, and when all are too close (its base under attack) rings farther out from the farthest
-(`_away`), never within min_distance of your side's town halls either (it gave 4.9 there).
-"""  # noqa: RUF002 (his words and the coach's, full-width)
+What a 2v4 showed: every Computer counted out two minutes before the game ended (one still had
+buildings we never saw), so two !reinforce were refused as "enough". So: nobody counted in but
+the game goes on (it would have ended with no enemy building left): the enemy whose building we
+saw last gets it all (`receivers`; a tie: the one we saw the most buildings of, then the lower
+id); the "nobody" line only when no enemy building was ever seen. "Enough" only when their
+armies seen reach the target. The question (remind) and auto only when a request would send
+something now (`outlook`, the plan without the spots). Every request's outcome is a record
+(`drain_log`: sent or refused, why, the line, the numbers, who is in and out), and so is an
+enemy marked out or back in. The spot keeps min_distance from every unit of your side's army:
+each of its town halls is tried, farthest first, and when all are too close (its base under
+attack) rings farther out from the farthest (`_away`), never within min_distance of your side's
+town halls either (it gave 4.9 there).
+"""  # noqa: RUF002 (the coach's words, full-width)
 
 from __future__ import annotations
 
@@ -247,7 +245,7 @@ class Reinforce:
         self.notice: tuple[str, float] | None = None  # the overlay's line, until a game time
         # records for the run folder (the pipeline's events, drain_log): each request's outcome
         # (reinforce_request), an enemy out or in (reinforce_enemy), a question not asked
-        # (reinforce_ask_skipped); deviation 369
+        # (reinforce_ask_skipped)
         self._log: list[tuple[str, dict[str, Any]]] = []
         self.refused: list[dict[str, Any]] = []  # the requests refused (the summary)
 
@@ -285,9 +283,9 @@ class Reinforce:
         """Who a request goes to, and why: the enemies still in ("in"); nobody in while the game
         goes on (it ends when no enemy has a building left, so one still has some we do not
         know): the one whose building our side saw last ("last_seen": the last one we were
-        taking apart, the likeliest to have one left; Steven's 2v4, deviation 369), on a tie the
-        one we saw the most buildings of (a bigger base), then the lower id; no enemy building
-        ever seen: nobody ("nobody")."""
+        taking apart, the likeliest to have one left), on a tie the one we saw the most
+        buildings of (a bigger base), then the lower id; no enemy building ever seen: nobody
+        ("nobody")."""
         players = self.still_in()
         if players:
             return players, "in"
@@ -310,9 +308,9 @@ class Reinforce:
     def _mark_out(self, snap: Snapshot) -> None:
         """A team game: an enemy is out while none of its buildings is known (in sight or
         remembered) and its start has been seen without one of its buildings there (since the
-        last one seen there; in sight two steps running, deviation 369); a building of its seen
-        anywhere: in again. Each change a reinforce_enemy record; when each enemy's building
-        was last in sight (receivers)."""
+        last one seen there; in sight two steps running); a building of its seen anywhere: in
+        again. Each change a reinforce_enemy record; when each enemy's building was last in
+        sight (receivers)."""
         if not self.team:
             return
         for b in snap.enemy_structures:  # in sight now: when each enemy's was seen last
@@ -340,7 +338,7 @@ class Reinforce:
                 self._log.append(("reinforce_enemy", self._enemy_record(snap, enemy, mine)))
 
     def _enemy_record(self, snap: Snapshot, enemy: Enemy, mine: list[UnitView]) -> dict[str, Any]:
-        """An enemy marked out or back in (deviation 369): why, for the run folder."""
+        """An enemy marked out or back in: why, for the run folder."""
         record: dict[str, Any] = {
             "loop": snap.loop,
             "clock": clock_text(snap.time),
@@ -414,7 +412,7 @@ class Reinforce:
         return self.strength.army_total(snap.allies, self.ally_non_army)
 
     def ours(self, snap: Snapshot) -> float:
-        """Your side's army: yours plus your allies' (Steven, 2026-12-18: "Your whole side")."""
+        """Your side's army: yours plus your allies'."""
         return self.yours(snap) + self.allied(snap)
 
     def theirs(self) -> float:
@@ -500,7 +498,7 @@ class Reinforce:
         cfg = self.cfg
         asked = cfg.percent if percent is None else percent
         asked = max(asked, cfg.percent_min)
-        if cfg.percent_max:  # 0: no cap (deviation 314)
+        if cfg.percent_max:  # 0: no cap
             asked = min(asked, cfg.percent_max)
         return asked / 100.0
 
@@ -570,8 +568,8 @@ class Reinforce:
         line: str,
         spawns: list[Spawn],
     ) -> None:
-        """A request's outcome for the run folder (deviation 369): sent or refused, why, the
-        line said, the numbers; a refused one is kept for the summary too."""
+        """A request's outcome for the run folder: sent or refused, why, the line said, the
+        numbers; a refused one is kept for the summary too."""
         record = {
             **self._numbers(snap, look),
             "source": source,
@@ -706,7 +704,7 @@ class Reinforce:
             k = short[-1][1]
             count[k] += 1
             left -= self.value(k)
-        cap = self.cfg.max_units  # 0: no cap (deviation 314)
+        cap = self.cfg.max_units  # 0: no cap
         while cap and sum(count.values()) > cap:  # too many: one fewer of the most numerous
             k = max(count, key=lambda name: count[name])
             count[k] -= 1
@@ -744,11 +742,11 @@ class Reinforce:
         """Behind the enemy's town hall (seen, else its start) farthest from your side's army,
         pushed further while it is under min_distance of it, a pathable spot near that; when
         that one is still too close, the next hall of it ("behind"). Every one too close (its
-        bases under attack: Steven's 2v4 gave 4.9, deviation 369): rings farther out from the
-        farthest, the first ring with a spot min_distance from your side's army and town halls
-        ("away"); none: the farthest tried ("closest"). Also where (main | base: the hall's), how
-        far the spot is from your side's army (the spot sent, after the pathable search), the
-        hall, and which of the three."""
+        bases under attack: a 2v4 gave 4.9): rings farther out from the farthest, the first ring
+        with a spot min_distance from your side's army and town halls ("away"); none: the
+        farthest tried ("closest"). Also where (main | base: the hall's), how far the spot is
+        from your side's army (the spot sent, after the pathable search), the hall, and which of
+        the three."""
         army = [
             u.position
             for u in snap.own.values()
@@ -877,7 +875,7 @@ class Reinforce:
     def report(self) -> dict[str, Any]:
         """The summary's reports.reinforce (and its line): `count` the requests, `items` each
         spawn (its enemy's player id, its request's number), `players` what each enemy got,
-        `refused` each request that sent nothing (when, from where, why; deviation 369)."""
+        `refused` each request that sent nothing (when, from where, why)."""
         items = [s.record() for s in self.sent]
         value = round(sum(s.value for s in self.sent))
         players: dict[str, dict[str, int]] = {}
