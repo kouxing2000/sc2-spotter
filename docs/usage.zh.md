@@ -16,7 +16,7 @@
 6. **地图**（右边一栏，标题是“2v4 的地图”这样）：一张基础地图一项，打开的列表里写着这张图能打哪些阵容，例如 `FearandFaithLE — 1v1 1v2 1v3 2v2（可带队友）`，框里只写图名。列表里只有能打现在阵容的图；纯的对战图（`Maps\Melee`、`Maps\Ladder…`）只能 1v1，`Maps\Teams` 里的 `<图>_1v2`、`<图>_2v2` 这些是它的队伍版。实际用哪个文件窗口按阵容选：2v2 是 `FearandFaithLE_2v2`，带队友时是 `FearandFaithLE_2v2_teammate`（3v3 带队友是 `Slowdive_3v3_teammate`；命令里的 `--map` 就是它）。Simple64、Simple96、Simple128 在最前，Flat 和 Empty 这几张测试图在最后，后面标着“（测试）”。下面是这张图自己的小地图（从 `.SC2Map` 文件里读出来的）、能打的阵容、这个阵容用的文件、有几个出生点。测试图的小地图是一片纯色（编辑器存的时候没有地形），窗口在上面用绿点标出出生点；Empty128 一个出生点都没有，框里写“没有出生点”。在 1v1 里，队伍图和队友版的图都不出现（在队伍图上 2 号玩家是盟友）。以前存的设置文件照样能读：没有阵容的就是 1v1，4v4（或者没有 3v3 地图时的 3v3）回到 1v1，存的 `_2v2` 或 `_2v2_teammate` 都回到同一张基础图。
 7. **辅助技能的开关**：在第二个标签页 **辅助** 里。左边是微操（各自 on / off）、教练和它的几项提醒、给电脑补兵（off / remind / auto，下面一行是补多少：50% / 70% / 100% / 120% / 150%，[见下](#给电脑补兵)）、发到聊天的话（只发 build 和作战计划、每句都发、都不发：`voice.chat`）、自动编队（on / off），再下面是编队用的三个队号（见 [features.zh.md](features.zh.md#编队)）和 **一键探路**：探完以后做什么（回家、在对面二矿外放哨、一直绕圈）和探路键（Ctrl+E、F13–F16，或者不用；见 [features.zh.md](features.zh.md#微操)）；右边是运营（各自 off / remind / auto），下面是你这个种族自己的，最下面是 **种族图案**（[见下](#换成官方图片)）。选随机时三个种族的都显示，SC2 给你哪个种族就用哪个的。每一行后面是游戏里切换它的聊天命令（例如 `!gas`）。改过的那一项名字变成蓝色，标签页标题写着改了几项（“辅助（改了 2 项）”）；**全部恢复默认** 全部回到配置里的默认值。列表是从代码和配置读出来的，以后新加的辅助技能会自己出现在这里。
 8. **语言**（标签页右边，语言 中文 | English）：窗口的字、build 的名字和说明、教练的语音和聊天、`!help`、`!status` 都换成这个语言。第一次打开时用 Windows 的显示语言（中文 Windows 是中文，其他是英文），以后用你上次选的。点一下窗口马上换。命令行是 `--lang zh|en`（`play`、`gui`、`autotest`、`simtest`、`scenario` 都认）。游戏画面上的字两种语言都是英文（中文画不出来，S4）。
-9. **画面**（**开始游戏** 右边）：星际2 用什么方式打开。“跟随星际2设置”（默认）按你上次在星际2自己的选项里设的打开，这一项写着现在是什么，例如“跟随星际2设置：全屏”。陪练从 `文档\StarCraft II\Variables.txt` 的 `displaymode` 读（只读，不改它）；没有这个文件或这一行时写着“跟随星际2设置：没找到，用窗口”，游戏用窗口打开。也可以选“窗口”“全屏”“无边框窗口”（也叫窗口化全屏）。和别的选择一样会记住；第一次是配置里的 `game.display_mode`（`sc2`）。命令行是 `--display sc2|windowed|fullscreen|borderless`（`play`，还有 `scenario sandbox`、`scenario banelings --drill`）。只有你自己玩的局这样打开：无人值守的（`autotest`、`scenario`、`simtest`、`suite`、`spike`）一律用窗口，`scenario sandbox --waves N` 不带 `--display` 时也用窗口。2026-12-04 以前每局都是窗口。
+9. **画面**（**开始游戏** 右边）：星际2 用什么方式打开。“跟随星际2设置”（默认）按你上次在星际2自己的选项里设的打开，这一项写着现在是什么，例如“跟随星际2设置：全屏”。陪练从 `文档\StarCraft II\Variables.txt` 的 `displaymode` 读（只读，不改它）；没有这个文件或这一行时写着“跟随星际2设置：没找到，用窗口”，游戏用窗口打开。也可以选“窗口”“全屏”“无边框窗口”（也叫窗口化全屏）。和别的选择一样会记住；第一次是配置里的 `game.display_mode`（`sc2`）。命令行是 `--display sc2|windowed|fullscreen|borderless`（`play`，还有 `scenario sandbox`、`scenario banelings --drill`）。只有你自己玩的局这样打开：无人值守的（`autotest`、`scenario`、`simtest`、`suite`、`spike`）一律用窗口，`scenario sandbox --waves N` 不带 `--display` 时也用窗口。
 10. **屏幕**（**画面** 右边）：星际2 在哪块显示器上打开。“跟随星际2设置”（默认）什么都不传给星际2，它在自己记住的位置打开（`Variables.txt` 里的 `windowx`、`windowy`，只读）；这个位置在你某块显示器上时，这一项写着是哪块，例如“跟随星际2设置：副屏（左）”。下面每块显示器一项：主显示器是“主屏 2880×1800”，别的写尺寸和在主屏哪一边，例如“副屏 2560×1440（左）”。尺寸是显示器自己的像素（笔记本屏 2880×1800、缩放 200%，不是 1440×900）。选了某块显示器，就给星际2传 `-windowx -windowy -windowwidth -windowheight`：窗口模式用它的工作区（屏幕去掉任务栏），全屏和无边框窗口用整块屏幕。无边框窗口时星际2不认这几个参数（还是在主屏上打开），所以它的窗口一出来，陪练就把它挪到选的那块屏上（原来是最大化的，挪过去再最大化）；输出里有一行说做了什么，例如 `[copilot] screen: moved SC2 from DISPLAY1 to DISPLAY2 (borderless: the screen -2560,0,2560x1440); now window -2560,0,2560x1440`，或者 `SC2 already on DISPLAY2 ..., not moved`。真全屏能不能这样挪还没验证。`game.screen_move: false` 关掉挪窗口。和别的选择一样会记住；下次那块显示器没接上，这一项回到“跟随星际2设置”。命令行是 `--screen 值`，凡是收 `--display` 的命令都收；`uv run copilot screens` 列出这些值，例如 `primary`、`DISPLAY2@-2560,0,2560x1440`（Windows 给显示器的名字，加上选它时的位置：Windows 给它换了编号，按位置找回；它挪了位置，按名字找回）。显示器不在了就退回 `sc2`，这局的输出里那一行会说。无人值守的局，还有不带 `--screen` 的 `scenario sandbox --waves N`，一律用 `sc2`。
 
 窗口不会比屏幕（去掉任务栏）高：放不下的页在页里滚动（鼠标滚轮也行），**开始游戏** 和下面的按钮一直看得到。2v4（人最多的阵容）在 1920×1080、缩放 125% 的屏幕上整页放得下，不用滚。
@@ -81,7 +81,7 @@ uv run copilot play --display borderless --screen primary            # 在主显
 
 `--race random` 时 SC2 在开局那一刻给出种族，陪练这时才装上那个种族的设置和 build，终端会打印 `[copilot] random race: SC2 gave you zerg; build: pool`。
 
-在运行陪练命令的控制台窗口里点一下，陪练不会再卡住。Windows 的“快速编辑模式”（QuickEdit）下，在窗口里点一下就开始选字，选着字的时候 Windows 挡住陪练打印的每一行，陪练也就停在那里（2026-12-18 有一局就这样卡在星际2启动之前）。所以陪练的任何命令运行期间，它的窗口里快速编辑是关着的：鼠标选不了字（要复制就用窗口菜单的“编辑 → 标记”），命令结束后恢复。命令还在启动时（最开始约四分之一秒，或者 `uv` 启动的时候）点出来的选择还是会卡住：在窗口里按 Esc。`--config` 文件里写 `game.quick_edit_off: false` 就不关。开局窗口开的对局没有控制台窗口，和这个无关。
+在运行陪练命令的控制台窗口里点一下，陪练不会卡住。Windows 的“快速编辑模式”（QuickEdit）下，在窗口里点一下就开始选字，选着字的时候 Windows 挡住陪练打印的每一行，陪练也就停在那里（一局可能就这样卡在星际2启动之前）。所以陪练的任何命令运行期间，它的窗口里快速编辑是关着的：鼠标选不了字（要复制就用窗口菜单的“编辑 → 标记”），命令结束后恢复。命令还在启动时（最开始约四分之一秒，或者 `uv` 启动的时候）点出来的选择还是会卡住：在窗口里按 Esc。`--config` 文件里写 `game.quick_edit_off: false` 就不关。开局窗口开的对局没有控制台窗口，和这个无关。
 
 ## 2v2
 
@@ -103,7 +103,6 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
 - 陪练怎么对待盟友：见 [features.zh.md](features.zh.md#2v2-的盟友)。
 - **队友**（`--teammate`；还很早）：陪练自己替你打盟友，一个在自己基地的神族，不用 SC2 的电脑 AI。要用地图的队友版 `Maps\Teams\Pinned\<图>_2v2_teammate`，由 `uv run copilot maps make-team Flat64 2v2 --teammate` 生成；`--map Flat64_2v2` 会选上它。那张图上你选不上、也指挥不了队友的兵。它在屏幕左边显示 `MATE: ...`。它还不会配合你、引导你，也不说话。
   - 钱：各花各的。你的矿或气不够时，游戏直接拒你的命令，不会用队友的钱。陪练要靠这个权限才能替队友花它自己的钱，所以地图只在队友下命令前开大约 4 个游戏循环（0.2 秒）；这一下里你的命令还是可能用到它的钱。队友看得到自己准确的钱。反过来，只有你的矿超过 400 时它才能花你的钱：地图每个游戏循环看一次，不到 400 时游戏直接拒它的命令，不会用你的钱。能花时它用你超过 `teammate.borrow_above` 的部分（默认 400，矿和气分开算；比 400 小也按 400；`0` 是从来不花）：你有 650 矿时它最多用 250。事件 `teammate_borrowed` 和 `teammate_end` 里的 `borrowed_minerals` 记着它用了多少。
-  - 2026-12-14 以前生成的队友图没有这些（2 号自己的 AI 还会往每个气矿多放 3 个探机）：用 `copilot maps make-team` 重新生成。
 
   ```powershell
   uv run copilot play --teammate --vs zerg --difficulty Easy
@@ -135,7 +134,7 @@ uv run copilot simtest --mode 2v4 --race protoss --vs random --difficulty Medium
 uv run copilot play --mode 2v3 --race terran --ally protoss            # 反过来
 ```
 
-- **地图**：`Maps\Teams\Pinned\*_2v3` 或 `*_2v4`，由 `uv run copilot maps make-team Slowdive 2v3`（或 `2v4`）生成，六个、八个出生点的图都能做（2v4 要八个：对面四个）。总是队友图（没有 `_teammate` 后缀）。每局把你和队友定在一边、电脑都定在另一边，同 [2v2](#2v2)；谁都不挪，电脑在自己出生的地方发展。2026-12-17 以前生成的 2v3、2v4 图开局后会挪你和队友（对面才有出生点），2026-12-16 21:30 以前的还会让 2 号自带的 AI 把队友闲着的 SCV 派到地图对面。陪练两种都不用，会告诉你怎么重新生成。
+- **地图**：`Maps\Teams\Pinned\*_2v3` 或 `*_2v4`，由 `uv run copilot maps make-team Slowdive 2v3`（或 `2v4`）生成，六个、八个出生点的图都能做（2v4 要八个：对面四个）。总是队友图（没有 `_teammate` 后缀）。每局把你和队友定在一边、电脑都定在另一边，同 [2v2](#2v2)；谁都不挪，电脑在自己出生的地方发展。旧版本生成的图（开局后会挪你和队友、对面才有出生点，或者会让 2 号自带的 AI 把队友闲着的 SCV 派到地图对面）陪练不用，会告诉你怎么重新生成。
 - **队友**（同 [2v2](#2v2)：你选不上它的兵；屏幕上显示 `MATE: ...`）：人族，补给站、兵营、气矿，19 人口开分矿，重工厂加科技挂件，最新基地门口一个地堡，攻城坦克在那里排成几排架起来，陆战队进地堡，其余跟着它；再多造重工厂和基地，看到敌人空军后造工程站、每个基地一个导弹塔（`teammate.terran`）。它守自己的基地，也守你的。你的部队出门、在敌人基地或在打仗、价值是那里敌人的 1.2 倍时（`teammate.army.join_above`），它跟你进攻；你的部队回家它也回家。人口到 190（`teammate.army.push_supply`）它自己进攻，出去的部队低于 60 人口（`teammate.army.push_until`）就回家再攒。两种进攻都是全军出动，坦克也去，只在门口留 4 辆（`teammate.terran.home_tanks`）。坦克收着走，地面上的敌人进了 13 格就地架起来，16 格内（`teammate.terran.unsiege_at`）没有敌人了再收起来接着走。它的基地或你的基地被打时，还是先回来守。屏幕上它那一行写 `attack (join)` 或 `attack (push)`。`--ally protoss` 是 2v2 的神族队友，它会自己进攻（`teammate.role`：`auto`、`attack`、`defend`）。
 - **build**：神族在这里默认 `teamcarrier`，比 `masscarrier` 贪：队友守路口，所以早开三矿、三个星门，六个航母加空中攻击一级就出门。你打人族（队友神族）时用第一个对手的对局 build。
 - **对手**：同 1v2、1v3（默认 `Macro`）。
@@ -152,7 +151,7 @@ uv run copilot play --mode 3v3 --teammate --ally protoss,zerg           # 队友
 ```
 
 - **地图**：`Maps\Teams\Pinned\<图>_3v3`（两个电脑盟友）和 `<图>_3v3_teammate`（2 号是我们的队友），用 `uv run copilot maps make-team Slowdive 3v3` 和 `... 3v3 --teammate` 生成，六个、八个出生点的图都能做。
-- **谁出生在哪**：每局把你和盟友定在一边、三个敌人定在另一边，同 [2v2](#2v2)，电脑选什么种族都一样（2026-12-17 以前靠一张查过的 SC2 种子表，随机和指定种族混着选时没有表）。
+- **谁出生在哪**：每局把你和盟友定在一边、三个敌人定在另一边，同 [2v2](#2v2)，电脑选什么种族都一样。
 - **队友**：跟 [2v3、2v4](#2v32v4) 一样。它只指挥自己的单位，不碰电脑盟友的。
 - **陪练**：SC2 告诉它别的每一家的出生点，盟友的也在里面；它只留敌人的（`keep_enemy_starts`），所以敌人主基地是最近的敌人出生点，在地图对面，你们这边空着的出生点不会当成敌人的。
 - **开局窗口**：我方的 + 能凑出 3v3（两行盟友，见开局窗口一节）。
@@ -207,7 +206,7 @@ uv run copilot play --mode 3v3 --teammate --ally protoss,zerg           # 队友
 
 每局的证据写在 `runs\<时间>\`（`runs\` 不进 git）：
 
-- `summary.json`：赛后摘要（每个行为接管了几次、被你抢回的比例（整组命令抢回的也算）、卡人口的时间、build 走到哪一步、你玩的种族），结束时也打印在终端里。卡人口只算真有东西在等人口的时候：闲着的生产建筑或幼虫，或者农民不够时闲着的基地；人口到顶但兵还在造，不算。不管等不等、到顶的时间是 `supply_capped_s`（2026-12-07 以前的对局把它算作卡人口）。
+- `summary.json`：赛后摘要（每个行为接管了几次、被你抢回的比例（整组命令抢回的也算）、卡人口的时间、build 走到哪一步、你玩的种族），结束时也打印在终端里。卡人口只算真有东西在等人口的时候：闲着的生产建筑或幼虫，或者农民不够时闲着的基地；人口到顶但兵还在造，不算。不管等不等、到顶的时间是 `supply_capped_s`。
 - `replay.SC2Replay`：录像，可以用 StarCraft II 打开（游戏版本要和录的时候相同）。出错或按 Ctrl+C 中断时没有。
 - `events.jsonl`：逐条事件（接管、交还、你抢回兵的命令（整组的命令是 `group_order_taken`）、语音、指令回声，每 5 秒一次的经济和接管情况 `state`，`!bug` 的标记 `mark`）。
 - `copilot.log`：这局终端里显示过的每一行（陪练的、burnysc2 的），加上每一个出错的 traceback，每行前面是时间和游戏时间（`20:28:31.002  3:14 out | ...`），UTF-8。报问题时把这个文件和 `summary.json` 一起附上（见[问题报告模板](../.github/ISSUE_TEMPLATE/bug_report.md)）。赛后摘要最后一行是它的路径。

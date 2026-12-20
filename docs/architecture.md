@@ -214,4 +214,4 @@ A YAML file in `builds/<race>/`, no Python: see [Adding a build](../CONTRIBUTING
 
 ## History
 
-The development log, the spike results and the original specification (all in Chinese) were removed before v0.1.0. They are in git: `git show dev-history:docs/progress.md`, `git show dev-history:docs/spike-results.md`, `git show dev-history:docs/design.md`. Code comments that cite "deviation N" or "spike Sn" refer to them.
+The development log, the spike results and the original specification (all in Chinese) were removed before v0.1.0. They are in git: `git show dev-history:docs/progress.md`, `git show dev-history:docs/spike-results.md`, `git show dev-history:docs/design.md`. Commit messages from before v0.1.0 that cite "deviation N" refer to the log. Spikes S1–S9 are in `spikes/`; the spike results cover those and the team-game spikes S10 and S11, whose scripts are only in that tag.
