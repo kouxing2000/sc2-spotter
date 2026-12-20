@@ -1,0 +1,7 @@
+# The issue form's chooser: the two templates in this folder, a blank issue, and a link for security
+# problems, which should not be reported in a public issue (SECURITY.md).
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem privately
+    url: https://github.com/kouxing2000/sc2_assist/security/advisories/new
+    about: Please do not open a public issue for a security problem; report it here instead (SECURITY.md).

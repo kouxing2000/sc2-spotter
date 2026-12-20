@@ -1,0 +1,82 @@
+# Changelog
+
+All notable changes to SC2 Spotter are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). The command stays `copilot` (`uv run copilot play`, `uv run copilot gui`).
+
+## [0.1.0] - unreleased
+
+The first public release: a practice partner for StarCraft II games against the computer. It plays your side with you, takes a unit for a moment when it needs help, takes care of routine macro, and coaches you through a build order by voice, in Chinese or English. Tested with StarCraft II 5.0.17 (Base98745) on Windows 10.
+
+### Added
+
+#### How it works with you
+
+- The spotter takes a single unit only for a moment, and the moment you give that unit an order it is yours again; it then leaves the unit alone for 3 seconds, longer if you keep taking it back (3, 6, 12 s).
+- Every unit it holds has a colored circle and an ASCII label on the game screen (`AI-dodge`, `AI-split`, ...), and a line at the top left shows its state.
+- `!on` / `!off` or the mouse's front side button turns the whole spotter on and off; the back side button mutes the voice.
+- Every assist has a switch: set it before the game (the start window's Assists tab, or `--assist`) or in the game with its chat command (`!kite off`, `!gas remind`).
+
+#### Micro
+
+- 12 micro assists, each on or off: dodge spells (Psionic Storm, Corrosive Bile, Lurker spines, nukes; flyers too), split against Banelings, retreat badly hurt ranged units, blink hurt Stalkers back, join fights you can win, kite, air shoots anti-air first, armed enemies first, dodge fire from units you cannot see, keep formation on a long attack-move, keep support units safe, and one-key scouting (Ctrl+E by default) with a choice of what the scout does afterwards.
+- When two assists want the same unit: dodge spells, then split, then blink back, then retreat.
+
+#### Macro automation
+
+- 23 macro assists, each `off`, `remind` (the coach tells you) or `auto` (the spotter does it):
+  - all races: idle workers, supply, workers, gas, cancel a dying building for the refund, set up Siege Tanks, Widow Mines and Lurkers when they stop, and make the build's current step when you fall behind (off by default);
+  - Terran: repair, Stimpack, Yamato Cannon, scans, MULEs;
+  - Protoss: safe Adept shades, Feedback, Prismatic Alignment, Guardian Shield, Oracle beam off, Chrono Boost;
+  - Zerg: Transfuse, Corrosive Bile, inject, enough Queens, creep tumors.
+- Auto grouping: new army units join a control group (2 by default), your own group (1) is never touched, and production buildings can get a group too.
+
+#### Coach and builds
+
+- A voice coach (Windows' built-in text-to-speech) that says each next build step with its hotkeys, what to make in an idle building, when money is ready, when you fall behind, what to build first, when to scout and what was seen, and the build's battle plan (defend, harass, attack). Build steps and the plan's calls also go to the game chat.
+- 49 build orders: 20 Protoss, 15 Terran, 14 Zerg, with a default build for each matchup. 37 are adapted from public build guides (mostly Spawning Tool) and name their source in the file; the rest are simple examples and builds of our own for small-map team games. Switch in the game with `!build KEY`, change the army mix with `!army NAME`.
+- A build is one YAML file in `builds/<race>/`, no Python needed, with a commented template (`builds/TEMPLATE.yaml`).
+- `copilot builds --check` checks a build file without a game: tech order, race, supply and time order, the words in both languages. `--game` then plays one unattended game with a simulated player following the build and gives a PASS or FAIL verdict, in under 4 minutes.
+- Reinforcements for the Computer: after a fight you won, `!reinforce` gives the Computer another army (70% of yours by default, 50-150% to choose), so a won fight is not the end of the practice. Only in games you play.
+- After each game, a summary: how often each assist stepped in and how often you took units back, supply-blocked time, how far the build got. `!bug` in the chat marks a moment to find later in the replay and the log; `copilot runs` lists your last games with totals.
+
+#### Team games
+
+- 1v1, 2v2, 2v3, 2v4 and 3v3, and you alone against two or three computers (1v2, 1v3).
+- Allies can be StarCraft II's computer or the spotter's own teammate, which plays a second army beside you. In 2v3 and 2v4 the teammate is Terran by default: it holds the way in with sieged tanks, joins your attacks and pushes on its own near max supply.
+- Each team game draws its start locations: your side together, every enemy across the map.
+- `copilot maps make-team MAP MODE` makes the team versions of a map (the original map is not touched).
+
+#### Start window and tools
+
+- A start window (`uv run copilot gui`, or a desktop shortcut from `uv run copilot gui --shortcut`): your race and allies, each computer's race, difficulty (VeryEasy to CheatInsane) and style, the map, the build, every assist switch, display mode and monitor, in Chinese or English. It shows the same game as a `copilot play` command.
+- `!restart` plays the game again from the start in a few seconds, on the same StarCraft II.
+- When a game ends the replay is saved at once and StarCraft II stays on its Victory or Defeat screen for 60 seconds; clicking "Score Screen" closes it instead of leaving a black window.
+- Old replays and test runs are cleaned up as each game starts (your 5 newest games keep their replays); `copilot runs prune` does it at once.
+- `copilot preflight` checks the setup; `copilot keytest` shows what a key or mouse button is read as; `copilot screens` lists the monitors.
+
+#### For contributors
+
+- CI on Windows: ruff, ruff format, mypy and about 3,100 unit tests, none of which start StarCraft II.
+- About 95 game scenarios (`copilot scenario`), most of them small scenes set up with debug commands, a simulated player (`copilot simtest`), named test suites (`copilot suite lean`, `--changed` for only what a change can affect), and a 4-minute wall-clock limit on every test.
+- Every command to the game goes through one place, `CommandLedger`, and a test checks the source for any other.
+- English code, configuration, comments and user guides; the specification and development notes are in Chinese.
+
+#### Safety and offline play
+
+- Runs only in local, offline games against StarCraft II's built-in AI, started by the spotter itself through Blizzard's official bot API (burnysc2).
+- No reading of game memory, no simulated keyboard or mouse input, no Battle.net, no ladder. Nothing in the StarCraft II folder is changed, except maps placed in `Maps\`.
+- Opens no network service; everything it records stays in the repository's `runs\` folder.
+
+### Known limits
+
+- Windows only. The Mac version of StarCraft II has no bot API, so the spotter cannot run on a Mac.
+- Runs from source: Git, [uv](https://docs.astral.sh/uv/) and a few commands (README, Quick start); there is no installer yet.
+- Only games against the computer that the spotter starts itself. It cannot load a saved game, join a Battle.net game or be used on the ladder.
+- Team games need team maps, made once with `copilot maps make-team` (for example `copilot maps make-team Flat64 2v2`). The Melee map pack's maps have at most four start locations: enough for 2v2 and 1v2 (a 1v3 there puts one computer on your side). 2v3, 2v4 and 3v3 need a map with six or eight start locations, which the Melee pack does not have. 4v4 is not supported yet.
+- The spotter's 2v2 teammate is early: it plays its own army but does not plan with you or talk yet.
+- Text drawn on the game screen is English only (StarCraft II does not draw Chinese there); the voice, the chat lines and the start window are Chinese or English. The Chinese voice needs Windows' Chinese text-to-speech installed.
+- StarCraft II's own menu Restart cuts the spotter off: use `!restart`. A game the spotter starts has no score screen.
+- One game you play at a time on a machine.
+- After a StarCraft II patch the first start may download game data before the API opens; run `copilot preflight` again.
+- Most games played by a person so far were Protoss and Terran; Zerg has had the least real play (the automated tests cover all three races).
+
+[0.1.0]: https://github.com/kouxing2000/sc2_assist/releases/tag/v0.1.0
