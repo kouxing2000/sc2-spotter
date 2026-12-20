@@ -1,5 +1,5 @@
-"""S8 teams: our Terran bot and three Computers on a four-start map, fast (Steven, 2026-11-25:
-"can we support 2 V2 OR 3 V3 , OR 4V 4", then "start 2 v2 is fine").
+"""S8 teams: our Terran bot and three Computers on a four-start map, fast: can the spotter play
+team games (2v2 first, then 3v3 or 4v4)?
 
 The API has no team setting. RequestCreateGame's PlayerSetup is type, race, difficulty,
 player_name and ai_build (checked in s2clientprotocol), and burnysc2 sends just those, so who is
@@ -121,7 +121,7 @@ class S8Teams(SpikeBot):
 
     def __init__(self, order: list[str], races: list[str] | None = None) -> None:
         super().__init__()
-        compat.install()  # type 2009 on Battle.net maps: type_id must not raise (deviation 107)
+        compat.install()  # type 2009 on Battle.net maps: type_id must not raise
         self.order = order  # slot labels in player-list order: us, ally, enemy, enemy
         self.races = races or []  # the race asked for in each slot, in the same order
         self.phase = "fog"

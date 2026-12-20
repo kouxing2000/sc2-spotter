@@ -1,7 +1,6 @@
-"""3v3 (Steven, 2026-12-17, "Both 3v3s first"; deviation 357): you, the copilot's teammate and a
-Computer ally, or you and two Computer allies, against three Computers on Slowdive. Since
-deviation 359 each launch pins every player's start (copilot/start_pins.py): the team maps keep
-the source's start locations and move nobody."""
+"""3v3: you, the copilot's teammate and a Computer ally, or you and two Computer allies, against
+three Computers on Slowdive. Each launch pins every player's start (copilot/start_pins.py): the team
+maps keep the source's start locations and move nobody."""
 
 from __future__ import annotations
 
@@ -66,7 +65,7 @@ def test_the_command_line_3v3() -> None:
 
 def test_the_3v3_maps_keep_the_start_locations_and_move_nobody(tmp_path: Path) -> None:
     """Both 3v3 maps: the alliances (and the teammate's AI off, its workers left alone too), the
-    source's start locations as they are; the launch pins everyone (deviation 359)."""
+    source's start locations as they are; the launch pins everyone."""
     assert TEAMS["3v3"] == ((1, 2, 3), (4, 5, 6))
     source = tmp_path / "Ladder" / "Slowdive.SC2Map"
     mpq.write(source, eight_files())
@@ -94,9 +93,9 @@ def test_the_3v3_maps_keep_the_start_locations_and_move_nobody(tmp_path: Path) -
 
 
 def test_a_map_that_moves_players_is_made_again(tmp_path: Path) -> None:
-    """A team map made before deviation 359 moves us after MeleeInitUnits, or has its start
-    locations all on the far side: it would fight the pins, so play refuses it and names the
-    command that makes it again."""
+    """A team map made by an older version moves us after MeleeInitUnits, or has its start locations
+    all on the far side: it would fight the pins, so play refuses it and names the command that
+    makes it again."""
     alone = team_script(MELEE_SCRIPT, TEAMS["3v3"], "3v3")
     for i, old in enumerate(OLD_PLACEMENT):
         path = tmp_path / "Teams" / "Pinned" / f"Old{i}_3v3.SC2Map"

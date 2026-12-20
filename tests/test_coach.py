@@ -1,6 +1,6 @@
-"""The coach (section 8, Phase 3): each rule, cooldowns and priorities, Steven's requirements
-(supply quiet on auto, hotkeys with "next"), the build tracker and build files, the pipeline
-wiring (!coach, telemetry), and the G3 summary lines. No SC2: GameFacts are written by hand with
+"""The coach: each rule, cooldowns and priorities, the requirements (supply quiet on auto,
+hotkeys with "next"), the build tracker and build files, the pipeline wiring (!coach,
+telemetry), and the G3 summary lines. No SC2: GameFacts are written by hand with
 the real ability ids from burnysc2."""
 
 from __future__ import annotations
@@ -106,7 +106,7 @@ def fired(coach: Coach, s: Snapshot, mode: str = "remind") -> list[str]:
     return [r.rule for r in coach.step(s, mode)]
 
 
-# ---------------------------------------------------------------- supply (and Steven's "auto")
+# ---------------------------------------------------------------- supply (and "auto")
 
 
 def test_supply_soon_and_blocked_speak_unless_auto_supply_is_on_auto() -> None:
@@ -153,7 +153,7 @@ def test_priorities_come_out_highest_first() -> None:
     coach.step(snap([busy_cc(), rax], t=1.0, minerals=700, supply=(10, 15)), "remind")
     out = coach.step(snap([busy_cc(), rax], t=10.0, minerals=700, supply=(14, 15)), "remind")
     # bank_minerals is quiet while a production building is idle: idle_production says what to
-    # spend on (2026-11-27, copilot/coach/spend.py)
+    # spend on (copilot/coach/spend.py)
     assert [r.rule for r in out] == ["supply_soon", "idle_production"]
     assert [r.priority for r in out] == [70, 50]
 
@@ -232,7 +232,7 @@ def test_bank_minerals_after_five_seconds_over_600() -> None:
 
 def test_energy_ready_for_a_caster() -> None:
     """The rule, with the orbital as a caster again (the shipped Terran config has none: its
-    energy is auto_mule's and auto_scan's, 2026-11-26)."""
+    energy is auto_mule's and auto_scan's)."""
     orbital = structure(100, "ORBITALCOMMAND", orders=(OrderView(TRAIN_SCV),), energy=50.0)
     assert fired(make_coach(), snap([orbital]), "auto") == []  # casters: {}
     cfg = with_overrides(CFG, {"races": {"terran": {"casters": {"ORBITALCOMMAND": 50}}}})
@@ -329,8 +329,8 @@ def test_an_upgrade_is_done_once_research_starts() -> None:
     researched = make_coach(build=build)
     researched.step(snap(opening(), t=1.0, upgrades=["STIMPACK"]), "auto")
     assert [s.item for s in researched.drain_completed()] == ["STIMPACK"]
-    # no tech lab to research it at: not behind (Steven, 2026-11-24: counted from when it
-    # can be done); with a finished one, behind_s after that
+    # no tech lab to research it at: not behind (counted from when it can be done); with a
+    # finished one, behind_s after that
     waiting = make_coach(build=build)
     waiting.step(snap(opening(), t=1.0), "auto")
     late = waiting.step(snap(opening(), t=17.0), "auto")
@@ -672,7 +672,7 @@ def chat_game(chat_next: bool = True) -> Game:
 
 
 def test_the_next_step_also_goes_to_game_chat_in_chinese() -> None:
-    """Steven, 2026-11-23: the on-screen Next: line is English (SC2 draws no Chinese, S4)."""
+    """The on-screen Next: line is English (SC2 draws no Chinese, S4)."""
     game = chat_game()
     game.tick()
     depot = chat_line(step_line("补给站"), "B S")
@@ -717,7 +717,7 @@ def test_the_bot_sends_the_lines_to_team_chat() -> None:
 
 # ---------------------------------------------------------------- the words, exactly
 # The tests above build the lines from the message files; these pin each template once, so a
-# change of wording is one edit here (test audit, 2026-11-25).
+# change of wording is one edit here.
 
 
 @pytest.mark.parametrize(

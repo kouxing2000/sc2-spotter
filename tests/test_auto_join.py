@@ -1,4 +1,4 @@
-"""auto_join (Steven, 2026-11-22; deviation 51): idle army near a fight joins it."""
+"""auto_join: idle army near a fight joins it."""
 
 from __future__ import annotations
 
@@ -36,8 +36,8 @@ def test_idle_units_near_a_fight_join_with_an_attack_move() -> None:
 
 def test_no_fight_no_join() -> None:
     """Banelings are no reason to charge, an unarmed scout is no fight, and a zergling far
-    from all of ours is none. An enemy out of our vision is none either: kite_amove cliff
-    2026-11-25 (deviation 106): a roach shooting down from high ground we cannot see is in the
+    from all of ours is none. An enemy out of our vision is none either (scenario
+    kite_amove cliff): a roach shooting down from high ground we cannot see is in the
     observation; attack-moving at it walked the marines unseen_fire had just pulled back
     straight into its fire. Not a fight to join."""
     bane = UnitView(tag=901, type_name="BANELING", position=(60.0, 50.0), ground_range=0.25)
@@ -73,7 +73,7 @@ def replace_order():  # type: ignore[no-untyped-def]
 
 
 def test_units_you_moved_away_stay_out_for_moved_hold_s() -> None:
-    """Protoss 2v2 simtests 2026-11-25 (deviation 109): the player's group retreat sets no
+    """Protoss 2v2 simtests: the player's group retreat sets no
     rule-4 quiet time, so the units idle at home with the enemy following were attack-moved
     straight back in. A move (a group one too) or a right-click on the ground keeps them out
     for moved_hold_s; an attack-move does not."""
@@ -109,9 +109,9 @@ def roach(tag: int, pos: tuple[float, float]) -> UnitView:
 
 
 def test_an_even_fight_is_joined_sooner_and_from_farther() -> None:
-    """Steven 2026-11-25: "if this is an even or winning trend then can join battle soon".
-    Terran: three marines against two zerglings: even, so a marine 14 away (beyond join_radius 12)
-    joins too, and a unit you ordered 3 s ago is held only even_quiet_ms."""
+    """An even or winning fight is joined sooner. Terran: three marines against two zerglings:
+    even, so a marine 14 away (beyond join_radius 12) joins too, and a unit you ordered 3 s ago
+    is held only even_quiet_ms."""
     c = CFG.behaviors.auto_join
     join = weighing()
     lings = [ling(900, (60.0, 50.0)), ling(901, (60.0, 51.0))]
@@ -125,8 +125,8 @@ def test_an_even_fight_is_joined_sooner_and_from_farther() -> None:
 
 
 def test_a_losing_fight_is_not_joined_and_the_coach_says_so_once() -> None:
-    """Steven 2026-11-25: "if there are too many enemies, then avoid battle". Two marines
-    (one in it, one idle nearby) against six roaches: nobody joins, one coach line."""
+    """Against too many enemies, no join. Two marines (one in it, one idle nearby) against six
+    roaches: nobody joins, one coach line."""
     join = weighing()
     roaches = [roach(900 + i, (60.0, 48.0 + i)) for i in range(6)]
     own = [marine(90, (57.0, 50.0), orders=()), marine(1, (50.0, 50.0))]
@@ -185,7 +185,7 @@ def test_a_retreat_is_left_alone_even_when_winning_and_a_move_in_is_not() -> Non
 
 
 def test_a_retreat_counts_when_the_enemy_shows_up_a_step_later() -> None:
-    """join scenario 2026-11-25: the step your order was seen had no enemy in it yet; the move
+    """Scenario join: the step your order was seen had no enemy in it yet; the move
     is judged from where the unit stood, once an enemy is in reach."""
     join = weighing()
     join.note_human_command(1, observed(100, AbilityId.MOVE_MOVE.value, [1], (49.0, 50.0)), 100)
@@ -223,8 +223,8 @@ def stalker(tag: int, pos: tuple[float, float], shield: float = 80.0, **kw: Any)
 
 
 def test_zerg_a_hopeless_fight_is_not_joined() -> None:
-    """Steven 2026-11-25: "this can be a common practice for all races". Zerg: three roaches
-    (one burrowed: no weapon, it does not count) against six marines and a sieged tank."""
+    """The same weighing for every race. Zerg: three roaches (one burrowed: no weapon, it does
+    not count) against six marines and a sieged tank."""
     join = every_race()
     own = [
         unit(1, "ROACH", pos=(57.0, 50.0), ground_range=4.0),
@@ -299,9 +299,9 @@ def _lease(tag: int):  # type: ignore[no-untyped-def]
     return Lease(tag, "auto_join", 40, 100, 11, OrderSnapshot(None), "keep")
 
 
-# ---------------------------------------------------------------- at home (deviations 220-223)
-# Steven 2026-12-08: "我的虫族女王离得很近都不主动参加战斗", "附近兵自动加入附近战斗……女王应该
-# 也属于其中一种兵种啊". Zerg: a hatchery at (50, 50); queens are not army (Z5) but join there.
+# ---------------------------------------------------------------- at home
+# Queens close to a fight at home join it too. Zerg: a hatchery at (50, 50); queens are not
+# army but join there.
 
 ZERG_NON_ARMY = non_army_types("zerg")
 HOME_VALUES = {
@@ -380,8 +380,8 @@ def test_a_queen_stays_away_from_home_and_off_her_base() -> None:
 
 
 def test_a_queen_joins_on_creep_and_never_chases_off_it() -> None:
-    """Steven 2026-12-08/09 ("她和敌人都在菌毯上"; deviation 231): the game's creep, not a
-    distance. The hatchery's creep reaches 11 here, a tumor's east of it to 21.
+    """The queen and the enemy both on creep: the game's creep, not a distance. The
+    hatchery's creep reaches 11 here, a tumor's east of it to 21.
       - a zergling 14 from the hatchery, off creep: she (8 from it) does not go; the roach
         of ours in that fight does; counted (off_creep)
       - the same zergling on the tumor's creep: she goes
@@ -435,9 +435,9 @@ def test_a_losing_fight_at_home_is_defended_and_not_announced() -> None:
 
 
 def test_a_queen_does_not_go_alone_into_a_losing_fight_at_home() -> None:
-    """Steven 2026-12-08 ("落单就别去"; deviation 224): a queen alone against five roaches at
-    her hatchery stays out (and is counted); with a roach of ours there, a second queen
-    going, or a spine that can shoot them, she goes; home_types_alone on: alone too."""
+    """A queen alone against five roaches at her hatchery stays out (and is counted); with a
+    roach of ours there, a second queen going, or a spine that can shoot them, she goes;
+    home_types_alone on: alone too."""
     roaches = [roach(900 + i, (58.0, 46.0 + 2 * i)) for i in range(5)]
     alone = at_home()
     snap = zsnap([hatch(), zqueen(30, (53.0, 50.0))], roaches)
@@ -541,7 +541,7 @@ def test_a_queen_walks_back_to_where_she_stood_once_the_fight_is_over() -> None:
 def test_a_queen_walks_back_on_creep() -> None:
     """She stood on a tumor's creep (15 east of the hatchery) and fought further out; the
     tumor is gone with its creep: she walks to beside the hatchery (its edge + 1.5, on her
-    side), not to the spot now off creep (deviation 231)."""
+    side), not to the spot now off creep."""
     start = zsnap([hatch(), zqueen(30, (65.0, 50.0))], [ling(900, (69.0, 50.0))], TUMOR_CREEP)
     join = at_home()
     join.find_triggers(start)

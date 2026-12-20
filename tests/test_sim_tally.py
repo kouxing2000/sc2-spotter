@@ -1,5 +1,5 @@
-"""scenarios/sim_tally.py's counting, pure: no SC2 and no bot (code audit, 2026-11-26; the game
-reading half is tested through SimPlayer in tests/test_simtest.py)."""
+"""scenarios/sim_tally.py's counting, pure: no SC2 and no bot (the game reading half is tested
+through SimPlayer in tests/test_simtest.py)."""
 
 from __future__ import annotations
 

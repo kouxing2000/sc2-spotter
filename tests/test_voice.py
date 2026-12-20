@@ -171,9 +171,8 @@ def test_popen_error_loses_only_that_line() -> None:
 
 
 def test_a_waiting_line_no_longer_true_is_dropped_when_it_could_start() -> None:
-    """simtest 2026-11-24 (deviation 166): the lair's next line waited behind another line and
-    was said 0.4 s after you started the lair. A line with `still` is asked again just before
-    it starts from the queue."""
+    """In a simtest the lair's next line waited behind another line and was said 0.4 s after you
+    started the lair. A line with `still` is asked again just before it starts from the queue."""
     voice, procs, clock = make_voice(min_gap_s=1.0)
     true = {"lair": True, "pool": True}
     voice.say("long line", priority=95)

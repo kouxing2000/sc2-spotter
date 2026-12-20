@@ -1,7 +1,7 @@
-"""Safe building spots (copilot/macro/danger.py, copilot/macro/placement.py; Steven, 2026-12-14:
-"如果我们的建筑能被敌人轻易打到, 我们的农民却一直孜孜不倦地在同一个位置修房子", then "三个都改";
-deviation 295). His game (runs/20261214-204641): depots went to the same few spots again and
-again, each shot while being built and cancelled by auto_cancel."""
+"""Safe building spots (copilot/macro/danger.py, copilot/macro/placement.py): buildings went
+where the enemy could easily shoot them, and the workers kept building at the same spot. In one
+game depots went to the same few spots again and again, each shot while being built and
+cancelled by auto_cancel."""
 
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ def test_the_casts_and_the_section_are_real() -> None:
 
 
 def test_a_depot_shot_and_cancelled_is_remembered_for_avoid_lost_s() -> None:
-    """Steven's game: a depot losing life, then gone (auto_cancel's cancel, or destroyed)."""
+    """That game: a depot losing life, then gone (auto_cancel's cancel, or destroyed)."""
     danger = Danger(PLACE)
     assert danger.watch(at(10.0, [depot(hp=0.5)])) == []
     assert danger.watch(at(10.1, [depot(hp=0.3)])) == []  # shot
@@ -204,7 +204,7 @@ def first_ring(bot: SafeBot) -> list[Point]:
 
 
 def test_the_next_depot_keeps_away_from_the_lost_one_and_from_an_enemy_in_reach() -> None:
-    """The loop of Steven's game: the depot at the nearest spot was lost; the next one goes
+    """The loop of that game: the depot at the nearest spot was lost; the next one goes
     at least avoid_radius from it, and out of reach of the enemy standing there."""
     supply = AutoSupply(CFG.macro.auto_supply, TERRAN)
     nearest = first_ring(SafeBot(None))[0]

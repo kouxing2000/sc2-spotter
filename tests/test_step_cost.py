@@ -1,10 +1,9 @@
-"""Each step's cost (Steven, 2026-12-14: "先做每帧耗时"; deviations 280-284): the speed-ups make
-no decision differently. Each test keeps the code as it was before (the reference, copied here
-verbatim) and checks the new code gives the same answers on many seeded late-game snapshots:
-SCVs mining, building and repairing, machines hurt at home and out on the map, enemies near
-them, money from none to Steven's bank (runs/20261210-134803: 7580 minerals at 13:35).
+"""Each step's cost: the speed-ups make no decision differently. Each test keeps the code as it was
+before (the reference, copied here verbatim) and checks the new code gives the same answers on many
+seeded late-game snapshots: SCVs mining, building and repairing, machines hurt at home and out on
+the map, enemies near them, money from none to a real game's bank (7580 minerals at 13:35).
 
-The time each one saved: scenario perf_late (docs/progress.md, 每帧耗时)."""
+The time each one saved: scenario perf_late."""
 
 from __future__ import annotations
 
@@ -49,10 +48,10 @@ SEEDS = range(300)
 
 
 def late_game(rng: random.Random, loop: int = 2000) -> Snapshot:
-    """A seeded late-game snapshot: two command centers (one hurt at times), refineries, 20-60
-    SCVs (mining, returning cargo, on gas, building, repairing, idle; some with the army),
-    hurt and whole machines at home and far out (a battlecruiser at times jumping), zerglings
-    near the army, money from none to Steven's bank."""
+    """A seeded late-game snapshot: two command centers (one hurt at times), refineries, 20-60 SCVs
+    (mining, returning cargo, on gas, building, repairing, idle; some with the army), hurt and whole
+    machines at home and far out (a battlecruiser at times jumping), zerglings near the army, money
+    from none to a real game's bank."""
     own: list[UnitView] = []
     tag = 1000
     for i, at in enumerate(HALLS):
@@ -140,11 +139,11 @@ def late_game(rng: random.Random, loop: int = 2000) -> Snapshot:
     )
 
 
-# ------------------------------------------------------------ auto_repair (deviation 280)
+# ------------------------------------------------------------ auto_repair
 
 
 class AutoRepairBefore(AutoRepair):
-    """repair_requests as it was (deviation 250), `u not in mining` over a list."""
+    """repair_requests as it was, `u not in mining` over a list."""
 
     def repair_requests(self, snap: Snapshot) -> list[LeaseRequest]:
         self._planned = {}
@@ -246,7 +245,7 @@ def test_late_game_snapshots_are_varied() -> None:
     assert hurt_far > 20 and jumping > 2 and escorts > 20
 
 
-# ------------------------------------------------------------ Near (deviation 281)
+# ------------------------------------------------------------ Near
 
 
 def test_near_answers_as_a_scan_of_every_point() -> None:
@@ -346,7 +345,7 @@ def test_the_plan_forgets_the_same_enemies_as_before() -> None:
 
 class CoachBefore(Coach):
     """suggest and army_count as they were: worked out again for each idle building. suggest's
-    choice is deviation 344's (the mix's unit whatever the money), without the memo."""
+    choice is the current one (the mix's unit whatever the money), without the memo."""
 
     def suggest(self, building: UnitView, snap: Snapshot) -> str | None:
         table = self.trains.get(building.type_name, {})
@@ -484,7 +483,7 @@ def test_the_coach_suggests_the_same_units_as_before() -> None:
     assert said > 50  # the snapshots did make it suggest, many times
 
 
-# ------------------------------------------------------------ the snapshot (deviation 282)
+# ------------------------------------------------------------ the snapshot
 
 
 def test_make_view_makes_the_dataclass_view() -> None:

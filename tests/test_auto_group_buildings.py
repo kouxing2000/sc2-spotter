@@ -1,4 +1,4 @@
-"""auto_group's production buildings into group 4 (Steven, 2026-11-29; spike S9), and the
+"""auto_group's production buildings into group 4 (spike S9), and the
 ledger sink's SelectionWrap: with raw_affects_selection on, every step's raw commands,
 autocast toggles and selecting UI actions go in one request between a save and a give-back of
 the human's selection (no SC2)."""
@@ -51,7 +51,7 @@ def test_off_by_default_and_on_only_with_auto_group_and_a_group() -> None:
 
 
 def test_another_group_and_its_label() -> None:
-    """The start window's buildings_group (2026-11-29): they go there, labelled with it. (That
+    """The start window's buildings_group: they go there, labelled with it. (That
     it must differ from the other groups: test_auto_group's test_the_settings_are_checked.)"""
     cfg = config({"auto_group": {"buildings": True, "buildings_group": 6}}).auto_group
     assert cfg.building_label == "G6"
@@ -100,7 +100,7 @@ def test_each_type_of_the_three_races_selected_and_appended_once() -> None:
         "group_before": 0,
         "selected": 1,
         "selected_types": {"MARINE": 1},
-        "moment": "first",  # no action of his seen yet
+        "moment": "first",  # no action of the player's seen yet
         "waited_s": 0.0,
         "waited_for": [],
     }
@@ -134,23 +134,23 @@ def test_the_pipeline_sends_them_and_skips_the_select_toggles_echo() -> None:
     game.add(building(2, "FACTORY"))
     game.tick()
     assert game.sink.ui == [[select(1), APPEND4]]
-    # the select toggle's echo is not one of his autocast toggles (auto_repair listens)
+    # the select toggle's echo is not one of the player's autocast toggles (auto_repair listens)
     toggle = ObservedToggle(game.loop, SELECT_TOGGLE, (1,))
     copilot = game.copilot
     copilot.step(snapshot([building(1, "FACTORY")], loop=game.loop, toggles=[toggle]), [])
     assert game.telemetry.of("human_toggle") == []
 
 
-# ------------------------------------------------- when (2026-12-09, deviation 235)
+# ---------------------------------------------------------------- when
 # The wrap's Recall 9 puts the command card back to its root, as the army update's give-back
-# does (deviation 204): the buildings' update waits by the same rules (AutoGroup._busy).
+# does: the buildings' update waits by the same rules (AutoGroup._busy).
 
 SCV, CC, MARAUDER = 60, 70, 80
 
 
 def frame(group: AutoGroup, time: float, selected: tuple[int, ...]) -> tuple[list[Any], Any]:
     """One step as the pipeline runs it (the army update first, then the buildings'): an SCV,
-    a command center, a marine (7), a marauder and finished barracks 1; `selected`: his."""
+    a command center, a marine (7), a marauder and finished barracks 1; `selected`: the player's."""
     own = [
         building(1, "BARRACKS"),
         building(CC, "COMMANDCENTER"),
@@ -172,15 +172,15 @@ def frame(group: AutoGroup, time: float, selected: tuple[int, ...]) -> tuple[lis
 def test_the_buildings_wait_while_a_worker_or_two_unit_types_are_selected_then_for_a_pause() -> (
     None
 ):
-    """A worker selected, then his Tab subgroup (deviation 236: a marine and a marauder), then
+    """A worker selected, then a Tab subgroup (a marine and a marauder), then
     the pause rule: the same `_busy` as the army update's (its own tests: test_auto_group)."""
     group = AutoGroup(ON.auto_group)
-    for t in (10.0, 15.0):  # he keeps an SCV selected (its build menu may be open)
+    for t in (10.0, 15.0):  # an SCV stays selected (its build menu may be open)
         assert frame(group, t, (SCV,)) == ([], None)
-    assert frame(group, 20.0, (7, MARAUDER)) == ([], None)  # two types: his Tab subgroup
-    assert frame(group, 21.0, (CC,)) == ([], None)  # he just selected the CC: a hotkey may come
+    assert frame(group, 20.0, (7, MARAUDER)) == ([], None)  # two types: a Tab subgroup
+    assert frame(group, 21.0, (CC,)) == ([], None)  # the CC just selected: a hotkey may come
     assert frame(group, 23.9, (CC,)) == ([], None)
-    actions, record = frame(group, 24.1, (CC,))  # 3 s with nothing more of his
+    actions, record = frame(group, 24.1, (CC,))  # 3 s with nothing more of the player's
     assert actions == [select(1), APPEND4]
     assert record["waited_for"] == [TAB, PAUSE, WORKER] and record["waited_s"] == 14.1
     assert record["moment"] == "quiet" and record["selected_types"] == {"COMMANDCENTER": 1}
@@ -190,9 +190,9 @@ def test_the_buildings_wait_while_a_worker_or_two_unit_types_are_selected_then_f
 
 def test_the_buildings_go_right_after_his_command() -> None:
     group = AutoGroup(ON.auto_group)
-    assert frame(group, 10.0, (7,))[0]  # barracks 1, at the first step (nothing of his yet)
-    assert frame(group, 11.0, (CC,)) == ([], None)  # he selects the CC
-    group.note_human(round(11.4 * LOOPS_PER_SECOND))  # and his command (a lift, a rally) lands
+    assert frame(group, 10.0, (7,))[0]  # barracks 1, at the first step (no action yet)
+    assert frame(group, 11.0, (CC,)) == ([], None)  # the CC selected
+    group.note_human(round(11.4 * LOOPS_PER_SECOND))  # the player's command (a lift, a rally) lands
     own = [building(1, "BARRACKS"), building(2, "FACTORY"), building(CC, "COMMANDCENTER")]
     s = snapshot(
         own, time=11.5, loop=round(11.5 * LOOPS_PER_SECOND), selection=(1,), selected=(CC,)

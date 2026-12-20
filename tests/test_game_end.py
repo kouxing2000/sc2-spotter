@@ -1,9 +1,9 @@
-"""The end of a realtime game (deviation 216): Steven's game 20261208-204719 ended at 4:44, then
-burnysc2's realtime loop asked SC2 for game loop 2**32 and stopped with "ValueError: Value out
-of range: 4294967296", no result recorded. SC2 had answered the ended game's observation with
-game_loop 2**32 - 1, and the loop asks again for that + 1 when the answer is past the step it
-asked for. copilot.compat's Client.observation asks for no such game loop: the observation as
-it is now, whose player_result burnysc2 reads as usual."""
+"""The end of a realtime game: a game ended at 4:44, then burnysc2's realtime loop asked SC2 for
+game loop 2**32 and stopped with "ValueError: Value out of range: 4294967296", no result
+recorded. SC2 had answered the ended game's observation with game_loop 2**32 - 1, and the loop
+asks again for that + 1 when the answer is past the step it asked for. copilot.compat's
+Client.observation asks for no such game loop: the observation as it is now, whose player_result
+burnysc2 reads as usual."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ ENDED_LOOP = 0xFFFFFFFF  # what SC2 answered once the game had ended
 
 class FakeClient:
     """burnysc2's Client as Client.observation uses it: `_execute` answers each request with
-    the observation SC2 sent in Steven's game (game_loop 2**32 - 1, player 1 defeated), and
+    the observation SC2 sent in that game (game_loop 2**32 - 1, player 1 defeated), and
     the requests are kept; the game has ended (not in_game)."""
 
     def __init__(self) -> None:
@@ -80,7 +80,7 @@ def test_install_wraps_client_observation_once() -> None:
 
 def test_burnysc2_still_asks_where_the_wrapper_expects() -> None:
     """compat.observation_in_range relies on these lines of burnysc2 7.3: a burnysc2 update
-    that changes them fails here, not silently at the end of Steven's game."""
+    that changes them fails here, not silently at the end of a game you play."""
     import sc2.main
 
     loop = inspect.getsource(sc2.main._play_game_ai)
@@ -98,7 +98,7 @@ def test_burnysc2_still_asks_where_the_wrapper_expects() -> None:
 
 
 def test_burnysc2_alone_fails_as_in_stevens_game() -> None:
-    """Without the wrapper: the ValueError of 20261208-204719 (so the tests above test it)."""
+    """Without the wrapper: the ValueError a real game hit (so the tests above test it)."""
     client = FakeClient()
     real = inspect.unwrap(Client.observation)
     with pytest.raises(ValueError, match="4294967296"):

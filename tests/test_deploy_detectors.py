@@ -1,7 +1,6 @@
 """auto_deploy's detector rows: the observer's surveillance and the overseer's oversight on once
 stopped, off for your order, on again where it gets to; never on the way; not while in danger,
-where support_safety takes it away first and turns it mobile again (2026-11-26, the coordinator:
-"停下来就开，你移动它就关，到了再开", "挨打时先躲，部署等它安全"). No SC2."""  # noqa: RUF002
+where support_safety takes it away first and turns it mobile again. No SC2."""
 
 from __future__ import annotations
 
@@ -135,7 +134,7 @@ def test_support_safety_turns_a_fixed_one_mobile_first_then_moves_it() -> None:
 
 def test_a_lone_observer_is_outside_the_army_share() -> None:
     """Observers are not army (Protoss's non_army): alone, the army count is 0, and rule 5
-    refused support_safety's lease every time (deploy_observer, 2026-11-26)."""
+    refused support_safety's lease every time (deploy_observer)."""
     from fakes import FakeSwitches
 
     from copilot.lease.manager import LeaseManager

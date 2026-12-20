@@ -1,6 +1,5 @@
-"""march's front line (Steven, 2026-12-04: "让 Copilot 每次自动把那些重甲的放在前面"), without
-SC2: front-liners walk in front of the other ground fighters (copilot/micro/behaviors/march.py,
-the docstring's Front)."""
+"""march's front line, without SC2: front-liners walk in front of the other ground fighters
+(copilot/micro/behaviors/march.py, the docstring's Front)."""
 
 from __future__ import annotations
 
@@ -69,7 +68,7 @@ def test_the_defaults_and_the_names() -> None:
         "ULTRALISK",
     ]
     assert all(hasattr(UnitTypeId, name) for name in c.front_types)  # rule 3
-    # armored, but behind (Steven): tanks, stalkers, colossi
+    # armored, but behind: tanks, stalkers, colossi
     assert not {"SIEGETANK", "STALKER", "COLOSSUS"} & set(c.front_types)
     # the gap fits in the lead: else the others wait for a front line held at front + lead
     assert c.front_gap <= c.lead

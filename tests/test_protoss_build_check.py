@@ -1,5 +1,5 @@
-"""protoss_build's probe check (2026-11-27): a nexus idle while the build's due step keeps its
-minerals (Z39, auto_worker's step_hold) is not late; asking does not change the copilot. No SC2."""
+"""protoss_build's probe check: a nexus idle while the build's due step keeps its minerals
+(auto_worker's step_hold) is not late; asking does not change the copilot. No SC2."""
 
 from __future__ import annotations
 

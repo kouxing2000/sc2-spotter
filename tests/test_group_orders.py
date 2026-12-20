@@ -1,12 +1,11 @@
-"""Group orders: only an a-move on the ground keeps the help (Steven, 2026-11-22: "No, keep
-helping"; 2026-12-17: "Right-click gives back", deviation 355).
+"""Group orders: only an a-move on the ground keeps the help; a right-click gives the units back.
 
 A human command to >= lease.group_order_min_units units (default 3) is a group order. A group
 a-move on the ground (lease.group_order_keeps, on a point) keeps the leases of the leased units
 in it: no HUMAN_COOLDOWN, the lease re-sends its own command, and the restore at the end is the
 a-move. Every other group order (a right-click, a move, an attack on a unit, stop, hold...) takes
 the units back as an order to one unit does: HUMAN_OVERRIDE, no restore, HUMAN_COOLDOWN, and it
-counts as his command. Fewer units: an instant take-back with the 3 s cooldown, as before.
+counts as the player's command. Fewer units: an instant take-back with the 3 s cooldown, as before.
 """
 
 from __future__ import annotations
@@ -94,10 +93,10 @@ def test_group_amove_keeps_leased_units_and_ignores_the_rest() -> None:
 @pytest.mark.parametrize(
     ("ability", "point", "target"),
     [
-        (SMART, GROUP_TARGET, None),  # a right-click on the ground (Steven's void rays)
+        (SMART, GROUP_TARGET, None),  # a right-click on the ground (the void rays below)
         (SMART, None, 900),  # a right-click on a unit
         (MOVE_MOVE, GROUP_TARGET, None),
-        (ATTACK_ATTACK, None, 900),  # an attack on a unit he picked
+        (ATTACK_ATTACK, None, 900),  # an attack on a unit the player picked
         (STOP_STOP, None, None),
         (HOLDPOSITION_HOLD, None, None),
         (PATROL, GROUP_TARGET, None),
@@ -107,8 +106,8 @@ def test_group_amove_keeps_leased_units_and_ignores_the_rest() -> None:
 def test_any_other_group_order_takes_back_like_an_order_to_one_unit(
     ability: int, point: tuple[float, float] | None, target: int | None
 ) -> None:
-    """Deviation 355 (Steven, 2026-12-17, "Right-click gives back"): every unit of it is his,
-    signal A; the leased one is reported as taken back by a group order."""
+    """Every unit of it is the player's, signal A; the leased one is reported as taken back by a
+    group order."""
     d, _ = detector()
     group = observed(150, ability, [1, 2, 3], point, target)
     result = d.detect(snapshot(three(), step=20, commands=[group]), {1: lease(1)})
@@ -141,8 +140,8 @@ def test_threshold_zero_turns_group_orders_off() -> None:
 
 
 def test_dead_units_in_the_command_do_not_make_it_a_group() -> None:
-    """G1 drill rerun (runs/drill-banelings-20261122-124823, loop 534): two of three selected
-    marines had just died, the command still carried their tags. One living unit: take back."""
+    """A G1 drill (loop 534): two of three selected marines had just died, the command still
+    carried their tags. One living unit: take back."""
     d, _ = detector()
     click = observed(532, ATTACK_ATTACK, [1, 2, 3], GROUP_TARGET)
     gone = snapshot([unit(1)], step=20, commands=[click], dead=[2, 3])
@@ -161,7 +160,7 @@ def test_an_order_that_takes_back_in_the_same_step_wins() -> None:
     single = observed(151, ATTACK_ATTACK, [1], (9.0, 9.0))
     result = d.detect(snapshot(three(), step=20, commands=[amove, single]), {1: lease(1)})
     assert result.tags == {1} and result.group_kept == {} and result.group_taken == {}
-    click = observed(151, SMART, [1, 2, 3], GROUP_TARGET)  # a group right-click: his too
+    click = observed(151, SMART, [1, 2, 3], GROUP_TARGET)  # a group right-click: the player's too
     result = d.detect(snapshot(three(), step=20, commands=[amove, click]), {1: lease(1)})
     assert result.tags == {1, 2, 3} and result.group_kept == {} and result.group_taken == {1: click}
 
@@ -233,7 +232,7 @@ def test_a_group_take_back_ends_the_lease_with_the_cooldown_and_says_so() -> Non
     ended = m.human_override([1, 2, 3], after, dict.fromkeys((1, 2, 3), "A"), {}, {1: click})
     assert [e.lease.tag for e in ended] == [1] and ended[0].restore is None
     assert m.state(1, 152 + HUMAN_COOLDOWN - 1) is TagState.HUMAN_COOLDOWN
-    assert m.last_human_loop == dict.fromkeys((1, 2, 3), 152)  # his command, rule 4
+    assert m.last_human_loop == dict.fromkeys((1, 2, 3), 152)  # the player's command, rule 4
     kinds = [k for k, _ in events]
     assert kinds[-2:] == ["lease", "group_order_taken"]
     taken = events[-1][1]
@@ -254,8 +253,7 @@ class _On:
 def test_group_amove_keeps_helping_and_restores_the_amove() -> None:
     """Re-asserted exactly once: in the group order's own step, then the lease is no longer
     "following": with `<=` it re-asserted again on the next step (an identical command
-    burnysc2 drops, so never echoed; Protoss session, 2026-11-23). The summary counts group
-    orders apart from take-backs."""
+    burnysc2 drops, so never echoed). The summary counts group orders apart from take-backs."""
     held = Lease(1, "baneling_split", 90, 100, 27, OrderSnapshot(None), "prior")
     held.group_order_step = 10
     assert held.following_group_order()  # nothing sent since
@@ -305,14 +303,14 @@ def test_group_amove_keeps_helping_and_restores_the_amove() -> None:
     [
         (SMART, GROUP_TARGET, None),  # right-click on the ground
         (MOVE_MOVE, GROUP_TARGET, None),
-        (ATTACK_ATTACK, None, 900),  # A on the baneling: he picked the target
+        (ATTACK_ATTACK, None, 900),  # A on the baneling: the player picked the target
         (STOP_STOP, None, None),
     ],
 )
 def test_a_group_order_takes_back_at_once_with_the_cooldown(
     ability: int, point: Point | None, target: int | None
 ) -> None:
-    """Deviation 355: as an order to one unit. Nothing is re-sent, nothing restored, each unit
+    """As an order to one unit. Nothing is re-sent, nothing restored, each unit
     is in HUMAN_COOLDOWN, and the summary says so (take-backs, signal A, by group order)."""
     game = fight()
     game.tick()
@@ -337,7 +335,7 @@ def test_a_group_order_takes_back_at_once_with_the_cooldown(
     assert {e["tag"] for e in game.telemetry.of("group_order_taken")} == leased
     command = game.telemetry.of("human_command")[-1]
     assert command["group"] is True and command["keeps"] is False
-    # every unit in it is his: rule 4 holds off the ones that were not leased too
+    # every unit in it is the player's: rule 4 holds off the ones that were not leased too
     manager = game.copilot.manager
     assert all(manager.last_human_loop[t] == override_loop for t in range(1, 8))
     game.move_enemy(900, (52.3, 50.0))
@@ -383,7 +381,7 @@ def test_two_unit_order_still_takes_back_with_the_cooldown() -> None:
         )
 
 
-# ---------------------------------------------------------------- Steven's void rays, 13:05
+# ------------------------------------------------------------------------- void rays, 13:05
 
 
 def voidray(tag: int, pos: Point) -> UnitView:
@@ -409,11 +407,11 @@ def air_game() -> Game:
 
 
 def test_repeated_group_right_clicks_take_the_void_rays_and_none_is_taken_again() -> None:
-    """runs/20261217-083840, 13:05-13:16: Steven right-clicked his 13 void rays about 26 times;
-    air_focus kept its leases (group_order_kept) and re-sent its attack each time until its
-    8 s ran out ("有时候怎么硬拉我的兵都拉不动"). Now the first right-click takes them all back,
-    nothing is sent to them while he keeps clicking, through the cooldown and after it (his
-    last order was no a-move); his next group a-move gets the help again."""
+    """A game, 13:05-13:16: the player right-clicked 13 void rays about 26 times; air_focus kept
+    its leases (group_order_kept) and re-sent its attack each time until its 8 s ran out, so the
+    void rays would not follow. Now the first right-click takes them all back, nothing is sent
+    to them while the player keeps clicking, through the cooldown and after it (the player's
+    last order was no a-move); the player's next group a-move gets the help again."""
     game = air_game()
     game.tick()
     manager = game.copilot.manager
@@ -428,7 +426,7 @@ def test_repeated_group_right_clicks_take_the_void_rays_and_none_is_taken_again(
         assert rays.isdisjoint(t for t, _ in sent), click
         if click == 0:
             assert all(manager.state(t, game.loop) is TagState.HUMAN_COOLDOWN for t in rays)
-    assert game.loop - first > HUMAN_COOLDOWN  # past the cooldown: still his
+    assert game.loop - first > HUMAN_COOLDOWN  # past the cooldown: still the player's
     for _ in range(int(HUMAN_COOLDOWN / game.step_loops) + 2):
         _, sent = game.tick()
         assert rays.isdisjoint(manager.leases) and rays.isdisjoint(t for t, _ in sent)
@@ -437,7 +435,7 @@ def test_repeated_group_right_clicks_take_the_void_rays_and_none_is_taken_again(
     assert stats.group_order_takebacks == 4  # the first right-click; the rest found no lease
     assert stats.group_orders_kept == 0 and stats.group_order_reasserts == 0
     assert stats.acquires["air_focus"] == 4  # never leased again
-    # His group a-move: air_focus helps again, and a second a-move keeps it
+    # The player's group a-move: air_focus helps again, and a second a-move keeps it
     game.human_command(ATTACK_ATTACK, sorted(rays), (80.0, 50.0))
     _, sent = game.tick()
     assert {t for t, lease in manager.leases.items() if lease.behavior == "air_focus"} == rays
@@ -488,7 +486,7 @@ def test_drill_waves_go_watch_single_group() -> None:
 
 
 def test_scenario_air_focus_plays_the_group_kind_and_names_a_failed_check() -> None:
-    """The in-game check of deviation 355: void rays a-moved twice (kept), then right-clicked
+    """The in-game check of the above: void rays a-moved twice (kept), then right-clicked
     away (taken back). A failed check is named in the verdict."""
     from scenarios.air_focus import FocusTrial, spec
     from scenarios.trials import TrialRig
@@ -498,7 +496,7 @@ def test_scenario_air_focus_plays_the_group_kind_and_names_a_failed_check() -> N
         (False, "carriers"),
         (True, "mixed"),
         (True, "group"),
-        (True, "topup"),  # deviation 362
+        (True, "topup"),
     ]
     played = spec(CFG, matchup="group")
     assert played.plan == [(True, "group")]

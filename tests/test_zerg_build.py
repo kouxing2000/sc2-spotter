@@ -61,9 +61,9 @@ def test_an_idle_queen_with_the_energy_in_reach_is_judged() -> None:
 
 
 def test_a_queen_auto_join_took_into_a_fight_at_home_at_once_is_not_judged() -> None:
-    """Lean 2026-12-08 (deviation 220): the queen made at the third was ready one step, then
-    auto_join (asked before auto_inject) sent her at the marines there and she died. Ready for
-    longer than JOIN_GRACE_S before auto_join took her: judged, as before."""
+    """In a lean run the queen made at the third was ready one step, then auto_join (asked before
+    auto_inject) sent her at the marines there and she died. Ready for longer than JOIN_GRACE_S
+    before auto_join took her: judged, as before."""
     s = scenario()
     main, third = Fake(1, (0.0, 0.0), buffs=(zb.INJECTED,)), Fake(2, (60.0, 0.0))
     home = Fake(10, (3.0, 0.0), energy=30.0)
@@ -90,15 +90,15 @@ def test_short_of_energy_or_at_the_very_end_is_not_judged() -> None:
 
 
 def test_a_drone_waiting_for_the_queens_hold_is_not_late() -> None:
-    """2026-11-27: with the third hatchery built (the human used to give it up), auto_queens
-    saved 175 for its inject queen and the drones waited (Z3, Z22's turn); auto_worker only
-    spends what the Budget leaves, so those seconds are drone_queen_wait_s, not late."""
+    """With the third hatchery built (the human used to give it up), auto_queens saved 175 for its
+    inject queen and the drones waited their turn; auto_worker only spends what the Budget
+    leaves, so those seconds are drone_queen_wait_s, not late."""
     money = zb.ZergBuildScenario.drone_money
     assert money(200, None, 0) == "could"
     assert money(200, None, 175) == "queens"  # 25 left
     assert money(400, None, 175) == "could"  # 225 left: a drone and an overlord
     assert money(140, None, 175) == "no"  # short anyway
-    assert money(200, (0, 100), 175) == "no"  # the build's step keeps it (Z39) first
+    assert money(200, (0, 100), 175) == "no"  # the build's step keeps it first
     s = scenario()
     for t in (1.0, 2.0, 3.0):  # 3 s the queens hold it: not late
         s.count_drones("queens", 1.0, t)
@@ -114,8 +114,8 @@ def test_a_drone_waiting_for_the_queens_hold_is_not_late() -> None:
 
 
 def test_the_coach_must_skip_the_third_the_human_takes_anyway() -> None:
-    """Simple64 gives us two bases: the coach marks the build's third hatchery off the map
-    (deviation 313), and only that; the synthetic human still takes it, on purpose."""
+    """Simple64 gives us two bases: the coach marks the build's third hatchery off the map and only
+    that; the synthetic human still takes it, on purpose."""
     from copilot.coach.build_tracker import BuildStep
 
     def step(index: int, item: str) -> BuildStep:

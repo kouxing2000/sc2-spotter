@@ -122,9 +122,9 @@ def test_the_report_puts_the_copilots_jobs_on_next_to_off(
 
 
 def test_value_rows_are_the_one_format(tmp_path: Path) -> None:
-    """scenario.json's `value_rows` is read for any scenario, ahead of its old fields; a row
-    without `what` is left out, an unknown `better` not judged; an m- item whose rows have no
-    on / off pair is missing (code audit, 2026-11-26)."""
+    """scenario.json's `value_rows` is read for any scenario, ahead of its old fields; a row without
+    `what` is left out, an unknown `better` not judged; an m- item whose rows have no on / off pair
+    is missing."""
     rows = [
         value.value_row("own lost", 0.0, 1.5, "lower"),
         value.value_row("foes lost", 8.0, 1.0, "higher", scenario="lurker vs marines"),
@@ -231,8 +231,7 @@ def terran(name: str) -> dict[str, Any]:
 
 
 def shared(name: str) -> dict[str, Any]:
-    """The shared micro scenarios (specs of scenarios/trials.py since the code audit's second
-    batch) and what each measures."""
+    """The shared micro scenarios (specs of scenarios/trials.py) and what each measures."""
     from scenarios import kite, lowhp, march, storm, support_safety
 
     if name == "march":
@@ -262,7 +261,7 @@ def shared(name: str) -> dict[str, Any]:
 
 
 def prismatic() -> dict[str, Any]:
-    """protoss_prismatic (a spec of scenarios/trials.py, 2026-11-29): roaches killed sooner."""
+    """protoss_prismatic (a spec of scenarios/trials.py): roaches killed sooner."""
     from scenarios.protoss_prismatic import ARMORED, LIGHT, PrismaticSpec
     from scenarios.trials import alternating
 
@@ -344,16 +343,15 @@ OLD_RUNS: dict[str, Any] = {
         }
         for name in ("lowhp", "blink")
     },
-    # march and support_safety: the Protoss casts' shape (value.CASTS), until refactor batch 2
+    # march and support_safety: the Protoss casts' shape (value.CASTS) in their old runs
     **{name: casts(name) for name in ("march", "support_safety")},
 }
 
 
 @pytest.mark.parametrize("name", sorted(OLD_RUNS))
 def test_a_shared_micro_scenarios_rows_read_as_its_old_runs(name: str) -> None:
-    """Moved onto scenarios/trials.py (the code audit's second batch), each writes the rows the
-    report read from its old fields: the same labels, what and better, so the value report's
-    lines go on; and an old run still reads."""
+    """Moved onto scenarios/trials.py, each writes the rows the report read from its old fields: the
+    same labels, what and better, so the value report's lines go on; and an old run still reads."""
 
     def labels(data: dict[str, Any]) -> list[tuple[str, str, str]]:
         return [(r.scenario, r.what, r.better) for r in value.micro_rows(data)]
@@ -394,9 +392,9 @@ def test_zerg_deploy_compares_where_the_lurkers_end() -> None:
 
 @pytest.mark.parametrize(("item", "scenario"), value_items())
 def test_every_micro_item_of_the_value_suite_gives_an_on_off_row(item: str, scenario: str) -> None:
-    """The first value runs read 8 of the micro items' results not at all and said nothing (code
-    audit, 2026-11-26): every m- item's scenario gives at least one row with both sides, from
-    its value_rows or, for LEGACY's, its old fields."""
+    """The first value runs read 8 of the micro items' results not at all and said nothing: every m-
+    item's scenario gives at least one row with both sides, from its value_rows or, for LEGACY's,
+    its old fields."""
     assert scenario in PRODUCERS, f"{item}: no producer here for {scenario}'s scenario.json"
     data = PRODUCERS[scenario]()
     if "value_rows" not in data:
@@ -513,7 +511,7 @@ def test_assist_all_off_turns_every_assist_off() -> None:
     assists = catalog(config())
     values = assists.resolve(parse(["all=off"]))
     assert values and set(values.values()) == {"off"}
-    # every switch; auto_group's group numbers (2026-11-29) are no switch: as they are
+    # every switch; auto_group's group numbers are no switch: as they are
     assert {a.id for a in assists.assists if a.kind not in (NUMBER, CHOICE)} == set(values)
     back = assists.resolve(parse(["all=off,coach=on"]))  # a later one still changes one
     assert back["coach"] == "on" and back["auto_supply"] == "off"
@@ -522,9 +520,8 @@ def test_assist_all_off_turns_every_assist_off() -> None:
 
 
 def test_blink_plays_its_own_game_in_the_value_suite() -> None:
-    """Last in the mp-arena group its third trial's blink was refused (CantFindPlacementLocation)
-    in 4 runs of 4, alone in none of 4 (2026-11-27; config/suites.yaml): its own game until
-    that is understood."""
+    """Last in the mp-arena group its third trial's blink was refused (CantFindPlacementLocation) in
+    4 runs of 4, alone in none of 4 (config/suites.yaml): its own game until that is understood."""
     from scenarios import suite as su
 
     items = [i for st in su.load_suites()["value"].streams for i in st]

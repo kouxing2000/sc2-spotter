@@ -178,11 +178,10 @@ def test_a_real_command_past_its_deadline_is_killed(
 
 
 def test_every_scenario_is_in_a_suite_or_set_aside() -> None:
-    """A scenario in no suite is never run (opening_supply, xelnaga and zerg_lurker were not,
-    zerg_casts was in no investigate item; code audit, 2026-11-26). Each is a regression (lean
-    or nightly), an investigation (INVESTIGATE, and in the investigate suite) or a person's
-    game (YOU). The group runner (GROUPS: together) plays the suites' groups, whose parts are
-    items of their own."""
+    """A scenario in no suite is never run (opening_supply, xelnaga and zerg_lurker once were not,
+    and zerg_casts was in no investigate item). Each is a regression (lean or nightly), an
+    investigation (INVESTIGATE, and in the investigate suite) or a person's game (YOU). The group
+    runner (GROUPS: together) plays the suites' groups, whose parts are items of their own."""
     suites = su.load_suites()
 
     def scenarios_in(name: str) -> set[str]:
@@ -263,14 +262,14 @@ def test_a_measurement_suite_is_not_strict(tmp_path: Path) -> None:
     assert not value.strict and sum(n.startswith("v-") for n in names) == 24
     offs = [i for s in value.streams for i in s if "-off-" in i.name]
     assert offs and all("all=off" in i.args for i in offs)
-    # the micro A/B items (2026-11-25): each scenario with its control
+    # the micro A/B items: each scenario with its control
     micro = {i.name: i.args for s in value.streams for i in s if i.name.startswith("m-")}
     shared = {f"m-{n}" for n in ("kite", "banelings", "storm", "lowhp", "blink", "kite_amove")}
-    shared |= {"m-march", "m-support_safety"}  # the shared micro of 2026-11-26
-    casts = {f"m-protoss_{n}" for n in ("shield", "feedback", "beam", "shade")}  # 2026-11-26
-    casts |= {"m-protoss_prismatic"}  # the void rays' alignment (2026-11-29)
+    shared |= {"m-march", "m-support_safety"}  # the shared micro
+    casts = {f"m-protoss_{n}" for n in ("shield", "feedback", "beam", "shade")}
+    casts |= {"m-protoss_prismatic"}  # the void rays' alignment
     casts |= {f"m-{n}" for n in ("mule", "scan", "stim", "siege", "deploy")}  # Terran's skills
-    casts |= {"m-transfuse", "m-bile"}  # the Zerg casts (2026-11-26; zerg_fight.py)
+    casts |= {"m-transfuse", "m-bile"}  # the Zerg casts (zerg_fight.py)
     casts |= {"m-lurker"}  # auto_deploy's lurker row (zerg_fight.py)
     assert set(micro) == shared | casts
     assert all("--compare" in a for n, a in micro.items() if n != "m-kite_amove")
@@ -445,8 +444,8 @@ def test_scenario_listing_puts_every_scenario_in_a_group() -> None:
 
 
 def test_no_suite_item_is_a_long_game() -> None:
-    """`simtest --long` (8 minutes, limits.long_wall_s) is for a one-off full game only: the
-    suites' items stay within limits.max_wall_s (Steven, 2026-12-14)."""
+    """`simtest --long` (8 minutes, limits.long_wall_s) is for a one-off full game only: the suites'
+    items stay within limits.max_wall_s."""
     from copilot.config import REPO_ROOT
 
     text = (REPO_ROOT / "config" / "suites.yaml").read_text(encoding="utf-8")

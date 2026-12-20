@@ -1,5 +1,5 @@
 """Protoss pylon placement (copilot/races/protoss_placement.py): pylons spread out with room for
-gateways (Steven, 2026-11-23), the bot's placement hook, and ProtossSupply.find_spot."""
+gateways, the bot's placement hook, and ProtossSupply.find_spot."""
 
 from __future__ import annotations
 
@@ -341,7 +341,7 @@ def test_a_full_main_steps_the_spacing_down_to_the_floor() -> None:
 
 
 def test_the_first_pylon_goes_where_the_shared_rule_puts_it() -> None:
-    """Nothing to spread from, and the opening (P10) was tuned with that spot."""
+    """Nothing to spread from, and the opening was tuned with that spot."""
     s = supply()
     bot = FakePlacementBot()
     bot.structures = [bot.nexus]  # no pylon standing

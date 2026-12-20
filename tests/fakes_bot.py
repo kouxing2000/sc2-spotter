@@ -1,6 +1,6 @@
 """Stand-ins for burnysc2's BotAI and client, for tests that hand copilot code a bot (fakes.py has
 the units, snapshots and the fake game). One definition each: they were in the test files that
-first needed them, and other test files imported them from there (test audit 11, 2026-11-27)."""
+first needed them, and other test files imported them from there."""
 
 from __future__ import annotations
 

@@ -1,8 +1,8 @@
-"""The summary's supply blocks count only real waits (deviation 213; telemetry only). Steven's
-3rax game (runs/20261206-210858) had two "blocks", 0:30-0:36 at 15/15 and 2:07-2:08 at 23/23,
-both while an SCV was in production and the depot was done before it came out: nothing waited.
-A block now is something that could start a unit but for the supply: an idle production
-building (copilot/coach/economy.py `supply_waiting`), larva, a townhall short of workers."""
+"""The summary's supply blocks count only real waits (telemetry only). A 3rax game had two "blocks",
+0:30-0:36 at 15/15 and 2:07-2:08 at 23/23, both while an SCV was in production and the depot was
+done before it came out: nothing waited. A block now is something that could start a unit but for
+the supply: an idle production building (copilot/coach/economy.py `supply_waiting`), larva, a
+townhall short of workers."""
 
 from __future__ import annotations
 
@@ -73,8 +73,8 @@ def building(tag: int, kind: str, **kw: Any) -> UnitView:
 
 
 def test_a_unit_in_production_at_the_cap_is_no_block(tmp_path: Path) -> None:
-    """Steven's two: 15/15 with the SCV in production (no barracks yet), and 23/23 with the
-    SCV and the barracks' marine in production. Supply used counts them: nothing waits."""
+    """That game's two: 15/15 with the SCV in production (no barracks yet), and 23/23 with the SCV
+    and the barracks' marine in production. Supply used counts them: nothing waits."""
     c = coach(tmp_path)
     training = cc(orders=(order(TRAIN_SCV),))
     assert c.supply_waiting(at([training, *scvs(14)], 15, 15)) is None
@@ -119,8 +119,8 @@ def test_idle_production_waits_when_its_least_unit_does_not_fit(tmp_path: Path) 
 
 
 def test_a_tech_building_outside_the_army_mix_does_not_wait(tmp_path: Path) -> None:
-    """With an army mix (coach.idle_production.mix_only), a production building that makes
-    none of it is tech (deviation 205: the 3rax factory, idle for the starport): not a wait."""
+    """With an army mix (coach.idle_production.mix_only), a production building that makes none of
+    it is tech (the 3rax factory, idle for the starport): not a wait."""
     c = coach(tmp_path)
     c.army = {"MARINE": 12, "MARAUDER": 3, "MEDIVAC": 2}
     home = [cc(orders=(order(TRAIN_SCV),)), *scvs(14)]

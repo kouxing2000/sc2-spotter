@@ -1,8 +1,7 @@
-"""voice.chat (Steven, 2026-11-29: "有些时候我听不清楚"): the lines the voice says also go to the
-game chat as they start, in the voice's language; a line the queue dropped does not; a build step
-(coach.chat_next) is in the chat once, not twice. Since deviation 344 (Steven, 2026-12-16: "也精简")
-by default only those of voice.chat_rules (the build's steps, the plan's calls); `all` sends every
-line, as before. Every race (docs/agents.md)."""
+"""voice.chat (for when the voice is hard to hear): the lines the voice says also go to the game
+chat as they start, in the voice's language; a line the queue dropped does not; a build step
+(coach.chat_next) is in the chat once, not twice. To keep the chat short, by default only those of
+voice.chat_rules (the build's steps, the plan's calls); `all` sends every line. Every race."""
 
 from __future__ import annotations
 
@@ -168,8 +167,7 @@ def test_a_build_step_the_voice_says_later_is_not_sent_again(race: str) -> None:
 
 # ---------------------------------------------------------------- only the build and the plan
 
-# (words, rule, keys): lines of the build, the plan and others, as in the 2v3 game of deviation
-# 344 (runs/20261216-105245)
+# (words, rule, keys): lines of the build, the plan and others, as in a 2v3 game
 SAID = (
     ("落后了：兵营", "build_behind", "B B"),
     ("星门空闲：造航母", "idle_production", "C"),
@@ -198,8 +196,8 @@ def say_each(game: Game) -> list[str]:
 
 @pytest.mark.parametrize("race", RACES)
 def test_by_default_only_the_builds_steps_and_the_plans_calls_go_to_the_chat(race: str) -> None:
-    """voice.chat steps (deviation 344; Steven, 2026-12-16: "也精简"): the lines of chat_rules'
-    rules go to the chat; idle_production, scout, a behavior's line: voice only."""
+    """voice.chat steps: the lines of chat_rules' rules go to the chat; idle_production, scout, a
+    behavior's line: voice only."""
     game = Game(config({"game": {"race": race}}))
     assert game.cfg.voice.chat == "steps"
     assert say_each(game) == ["落后了：兵营 [B B]", "六个航母好了，进攻", "先跳过锻炉"]
@@ -211,7 +209,7 @@ def test_by_default_only_the_builds_steps_and_the_plans_calls_go_to_the_chat(rac
     ("voice", "sent"),
     [
         ({"chat": "all"}, EVERY),
-        ({"chat": True}, EVERY),  # a config from before deviation 344
+        ({"chat": True}, EVERY),  # an older config's true
         ({"chat": "off"}, []),
         ({"chat": False}, []),
         ({"chat_rules": ["scout", "idle_production"]}, [EVERY[1], EVERY[3]]),

@@ -1,4 +1,4 @@
-"""Terran's own files (deviation 71): copilot/races/terran.py, config/races/terran.yaml and
+"""Terran's own files: copilot/races/terran.py, config/races/terran.yaml and
 terran.zh.yaml, builds/terran/. The values are the ones that were in the shared config before
 the move; the behaviors' own tests (test_macro.py, test_coach.py) run as Terran."""
 
@@ -44,8 +44,8 @@ def test_the_facts_moved_from_the_config() -> None:
         "mule": "auto_mule",
         "scan": "auto_scan",
         "stim": "auto_stim",
-        "yamato": "auto_yamato",  # 2026-12-10
-        "siege": "auto_deploy",  # the shared auto_deploy took over auto_siege (183)
+        "yamato": "auto_yamato",
+        "siege": "auto_deploy",  # the shared auto_deploy took over auto_siege
         "tank": "auto_deploy",
     }
 
@@ -88,10 +88,9 @@ def test_terran_settings() -> None:
 
 
 def test_every_terran_build_has_a_plan() -> None:
-    """Steven, 2026-11-26: "我发现我们的 Copilot 不会根据我们的战术告诉我们什么时候该去进攻" and
-    "是龟缩防守还是主动骚扰?": every Terran build says, phase by phase, defend, harass or attack
-    (the format: builds/protoss/README.md). A deploying unit is not counted in `when`: the plan
-    counts one unit type, and auto_deploy keeps tanks, mines and liberators in their other form
+    """Every Terran build says, phase by phase, defend, harass or attack (the format:
+    builds/protoss/README.md). A deploying unit is not counted in `when`: the plan counts one unit
+    type, and auto_deploy keeps tanks, mines and liberators in their other form
     (SIEGETANKSIEGED...), so such a phase would never come."""
     from copilot.coach.library import load_library
 
@@ -112,9 +111,9 @@ def test_every_terran_build_has_a_plan() -> None:
 
 
 def test_every_terran_build_says_when_to_scout() -> None:
-    """Steven, 2026-11-26: "我觉得我们的Copilot也可以提醒一下去做侦查之类的" (deviation 186; the
-    format: builds/protoss/README.md). Every Terran build has scouting steps (an SCV, the reaper,
-    a scan or a unit), each naming where its timing comes from: the build's source or ours."""
+    """The coach reminds you to scout (the format: builds/protoss/README.md). Every Terran build has
+    scouting steps (an SCV, the reaper, a scan or a unit), each naming where its timing comes from:
+    the build's source or ours."""
     from copilot.coach.library import load_library
 
     for build in load_library().for_race("terran"):

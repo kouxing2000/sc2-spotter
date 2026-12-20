@@ -1,7 +1,7 @@
-"""burnysc2's ids against the game's stableid.json (copilot/ids.py, deviation 168): the diff, the
-scan of what the copilot uses, the preflight line; and every id the copilot uses has the same
-name and id in the game's list for 5.0.17, the repo's copy (data/stableid-98745.json: the
-game's own file depends on the last game's data)."""
+"""burnysc2's ids against the game's stableid.json (copilot/ids.py): the diff, the scan of what
+the copilot uses, the preflight line; and every id the copilot uses has the same name and id in
+the game's list for 5.0.17, the repo's copy (data/stableid-98745.json: the game's own file
+depends on the last game's data)."""
 
 from __future__ import annotations
 
@@ -99,7 +99,7 @@ LOTV = {"Abilities": 4137, "Units": 2010, "Upgrades": 306, "Buffs": 308, "Effect
 
 @pytest.fixture(scope="module")
 def game() -> StableIds:
-    """The game's list for 5.0.17, from a Legacy of the Void game (2026-11-25). The game's own
+    """The game's list for 5.0.17, from a Legacy of the Void game. The game's own
     file is not used: SC2 rewrites it from the last game's data (S8 on the 2010 maps left
     Wings of Liberty's), and while the game starts it can be locked or half-written."""
     return ids.load(ids.reference_path(BUILD))
@@ -121,13 +121,13 @@ def test_every_id_the_copilot_uses_has_its_name_and_id_in_the_game(game: StableI
 
 
 def test_the_baneling_morph_by_its_name_in_the_game(game: StableIds) -> None:
-    """Deviation 167: the coach finds the morph by its game-data name (made_by), not by
+    """The coach finds the morph by its game-data name (made_by), not by
     burnysc2's enum, whose MORPHTOBANELING_BANELING is 4124 in the game, not its 4121."""
     named = {
         a["name"]: a["id"] for a in game.raw["Abilities"] if a.get("index") == 0 and "name" in a
     }
     assert named[MORPH_PREFIX + "Baneling"] == 4124
-    assert named["MorphZerglingToBaneling"] == 80  # listed, not carried out (Z26)
+    assert named["MorphZerglingToBaneling"] == 80  # listed, not carried out
     assert game.names["Abilities"]["MORPHTOBANELING_BANELING"] == 4124
     assert "MORPHTOBANELING_BANELING" not in ids.used_names()["Abilities"]
 

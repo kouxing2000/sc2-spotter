@@ -49,7 +49,7 @@ def built(cfg: Any, race: str) -> dict[str, Any]:
 
 def test_every_built_behavior_has_its_switch() -> None:
     """The window shows what each race's game builds, nothing missing and nothing extra: a new
-    behavior (Phase 1's kite, Zerg's next one) appears once it has its config. When this fails,
+    behavior appears once it has its config. When this fails,
     the new behavior's on/off or mode is not where copilot/assists.py looks (its docstring)."""
     for race in RACE_NAMES:
         mine = {
@@ -58,11 +58,11 @@ def test_every_built_behavior_has_its_switch() -> None:
             if a.kind not in (GENERAL, NUMBER, CHOICE) and a.id not in MODED_GENERAL_IDS
         }
         assert mine == set(built(CFG, race)), race
-    # off / remind / auto, but no behavior: the Computer's reinforcements (deviation 264)
+    # off / remind / auto, but no behavior: the Computer's reinforcements
     assert set(MODED_GENERAL_IDS) == {"reinforce"}
     assert all(CATALOG.by_id()[i].kind == MACRO for i in MODED_GENERAL_IDS)
     general = {a.id for a in CATALOG.assists if a.kind == GENERAL}
-    # with the coach's rules (190), and the buildings into group 4 (2026-11-29)
+    # with the coach's rules, and the buildings into group 4
     assert general == {"coach", "auto_group", "auto_group_buildings", *COACH_SWITCHES}
     assert {a.id for a in CATALOG.for_race(RANDOM)} == {a.id for a in CATALOG.assists}
 
@@ -78,12 +78,12 @@ def test_kinds_values_order_and_words() -> None:
     assert ids[: len(BEHAVIOR_IDS)] == list(BEHAVIOR_IDS)  # the usual order (!status)
     general = ["coach", *COACH_SWITCHES, "auto_group", "auto_group_buildings"]
     assert ids[-len(general) - 8 : -8] == general
-    # the Computer's reinforcements and how much, in the coach's block (2026-12-14), and what
-    # goes to the chat (deviation 346)
+    # the Computer's reinforcements and how much, in the coach's block, and what goes to the
+    # chat
     assert ids[-8:-5] == ["reinforce", "reinforce_percent", "chat"]
     assert by_id["reinforce"].values == ("off", "remind", "auto")
     assert ids[-5:-2] == ["army_group", "exclude_group", "buildings_group"]  # then the numbers
-    assert ids[-2:] == ["scout_after", "scout_key"]  # the choices last (2026-12-07)
+    assert ids[-2:] == ["scout_after", "scout_key"]  # the choices last
     # no chat word: set at the start only (raw_affects_selection)
     assert by_id["auto_group_buildings"].word is None and by_id["auto_group_buildings"].chat() == ""
     words = {
@@ -189,7 +189,7 @@ def test_what_assist_refuses(texts: list[str], words: str) -> None:
 
 
 def test_the_group_numbers_come_from_the_config() -> None:
-    """Steven, 2026-11-29: which group the new army goes to, chosen before a game. 0-9 but
+    """Which group the new army goes to, chosen before a game. 0-9 but
     temp_group (9, the copilot's); none only for exclude_group (or where the config has it)."""
     by_id = CATALOG.by_id()
     numbers = {a.id: a for a in CATALOG.numbers()}
@@ -265,8 +265,8 @@ def test_no_two_numbers_share_a_group() -> None:
 
 
 def test_the_chat_choice() -> None:
-    """Which of the coach's lines go to the team chat (voice.chat, deviation 344) from the
-    start window (deviation 346): VoiceConfig's own three, no chat word, its off a value (the
+    """Which of the coach's lines go to the team chat (voice.chat) from the
+    start window: VoiceConfig's own three, no chat word, its off a value (the
     scout key's is the config's null)."""
     chat = CATALOG.by_id()["chat"]
     assert chat.kind == CHOICE and chat.word is None and chat.path == ("voice", "chat")
@@ -278,16 +278,16 @@ def test_the_chat_choice() -> None:
 
 
 def test_the_scout_choices() -> None:
-    """One-key scouting's choices (Steven, 2026-12-07: "make this configurable in option
-    page"): what a scout does after its route and its key, set before the game (no chat word);
-    the key's off is the config's null; all=off leaves them."""
+    """One-key scouting's choices, in the start window: what a scout does after its route and
+    its key, set before the game (no chat word); the key's off is the config's null; all=off
+    leaves them."""
     by_id = CATALOG.by_id()
     after, key = by_id["scout_after"], by_id["scout_key"]
     assert after.kind == key.kind == CHOICE and after.word is None and key.chat() == ""
     assert after.values == ("home", "watch", "loop") and after.takes() == "home|watch|loop"
     assert key.values == ("ctrl+e", "f13", "f14", "f15", "f16", "off")
     assert after.default("zerg") == "home" and key.default("terran") == "ctrl+e" and key.shared
-    # reinforce_percent's and chat's are the coach's (2026-12-14, deviation 346)
+    # reinforce_percent's and chat's are the coach's
     assert [a.id for a in CATALOG.choices()] == [
         "reinforce_percent",
         "chat",
@@ -334,7 +334,7 @@ def test_random_takes_every_races_own() -> None:
         behaviors = build_behaviors(game, get_race(race))
         macro = {i: b.macro_cfg.mode for i, b in behaviors.items() if isinstance(b, ModedBehavior)}
         assert {i: macro[i] for i in modes} == modes, race
-        assert macro["auto_step"] == "off", race  # off by default (2026-11-27)
+        assert macro["auto_step"] == "off", race  # off by default
         others = {i: mode for i, mode in macro.items() if i not in modes and i != "auto_step"}
         assert all(mode == "auto" for mode in others.values()), race
     assert set(MACRO_IDS) <= set(CATALOG.by_id())
@@ -354,7 +354,7 @@ def test_copilot_play_takes_assist(monkeypatch: pytest.MonkeyPatch, capsys: Any)
     assert cfg.macro.auto_gas.mode == "off" and cfg.races["protoss"].auto_chrono.mode == "remind"
     assert "[copilot] assists: auto_gas off, auto_chrono remind" in capsys.readouterr().out
     # a bad value stops before SC2: tests/test_cli.py
-    seen.clear()  # the group numbers (2026-11-29): the game's auto_group fills group 3
+    seen.clear()  # the group numbers: the game's auto_group fills group 3
     assert cli.main(["play", "--assist", "army_group=3", "--assist", "exclude_group=none"]) == 0
     (cfg,) = seen
     assert (cfg.auto_group.group, cfg.auto_group.exclude_group) == (3, None)

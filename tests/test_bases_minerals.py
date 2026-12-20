@@ -1,5 +1,5 @@
-"""Bases running dry (Steven, 2026-11-24: "主矿矿快干了, 就把农民拖到副矿, 不用补过多的农民" and
-"考虑到每个矿的资源情况, 需要一些农民调度"; deviations 98 and 99): what each base has left, the
+"""Bases running dry (a main nearly mined out sends its workers to the natural, without
+training too many; workers moved by what each base has left): what each base has left, the
 expand line, a drying base's extra moving on, workers sent ahead to a townhall being built, no
 workers trained for a base running dry, and the post-game numbers. No SC2: snapshots and the
 fake game."""
@@ -45,7 +45,7 @@ TERRAN = get_race("terran")
 GATHER = AbilityId.HARVEST_GATHER_SCV.value
 MOVE = AbilityId.MOVE_MOVE.value
 CC_LOOPS = 1590  # a command center's build time in loops (71 s at faster)
-# the walk x pre_transfer_path, without asking the game each worker's path (deviation 363)
+# the walk x pre_transfer_path, without asking the game each worker's path
 ASK_OFF = CFG.macro.idle_worker.model_copy(update={"pre_transfer_ask_path": False})
 
 
@@ -143,7 +143,7 @@ def test_auto_worker_trains_none_for_a_base_running_dry() -> None:
 def test_mined_out_bases_count_no_workers_and_never_fall_back_to_16() -> None:
     """The per_base fallback (16 a townhall) is for a game that reports nothing (tests).
     A mined-out base counts 0 whether SC2 still says 16 (fields with nothing left) or 0
-    (fields gone): no workers trained for it (Zerg session, its deviation 131)."""
+    (fields gone): no workers trained for it."""
     worker = AutoWorker(CFG.macro.auto_worker, TERRAN)
     shared(worker)
     own = [hall(MAIN, (30.0, 30.0), 12), *miners(MAIN_FIELDS, 1, 12, 28.0)]
@@ -283,13 +283,12 @@ def answer(worker: IdleWorker, ratio: float) -> Paths:
 
 
 def test_each_worker_s_path_from_the_game_times_its_walk() -> None:
-    """Deviation 363 (zerg_build since 2026-12-15: 8 drones from the natural to the third
-    came 2-3 s early on a near-straight route and stood with no order, about 18
-    drone-seconds a game). The first time a worker could go (17.7 s left), the game is asked
-    how long its path is; then its walk is that path (here the straight line: 43.7 map units
-    to 1.5 short of the field, 11.1 s), not the straight line x 1.2 (13.7 s). With 12.8 s
-    left none go yet (x 1.2 sent all 4, to stand about 1.4 s idle); with 10.6 s left they
-    go."""
+    """In zerg_build, 8 drones from the natural to the third came 2-3 s early on a near-straight
+    route and stood with no order, about 18 drone-seconds a game. The first time a worker could go
+    (17.7 s left), the game is asked how long its path is; then its walk is that path (here the
+    straight line: 43.7 map units to 1.5 short of the field, 11.1 s), not the straight line x 1.2
+    (13.7 s). With 12.8 s left none go yet (x 1.2 sent all 4, to stand about 1.4 s idle); with
+    10.6 s left they go."""
     worker = IdleWorker(CFG.macro.idle_worker, TERRAN)
     shared(worker)
     assert look(worker, 0.75, 400) == []  # 17.7 s left: each worker's path is asked
@@ -494,7 +493,7 @@ def test_the_summary_has_the_minerals_left_and_the_workers_moved() -> None:
     assert summary["bases"]["bases"][0]["minerals_left"] == 12000
 
 
-# ---------------------------------------------------------------- the look-ahead (deviation 162)
+# ---------------------------------------------------------------- the look-ahead
 
 THIRD = 300
 THIRD_FIELDS = {980 + i: (105.0, 26.0 + i) for i in range(8)}

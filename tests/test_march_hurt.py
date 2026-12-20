@@ -1,7 +1,6 @@
-"""march's hurt rule (Steven, 2026-12-17: "如果有血少的单位和血多的单位在A过去的时候，永远倾向于把
-血少的放后面"; deviation 356), without SC2: on an attack-move a hurt unit keeps behind the healthy
-ones (copilot/micro/behaviors/march.py, the docstring's Hurt); carriers and void rays are of a
-march at all (the docstring's Units)."""  # noqa: RUF002 (his words)
+"""march's hurt rule, without SC2: on an attack-move a hurt unit keeps behind the healthy ones
+(copilot/micro/behaviors/march.py, the docstring's Hurt); carriers and void rays are of a march
+at all (the docstring's Units)."""
 
 from __future__ import annotations
 
@@ -218,7 +217,7 @@ def test_a_hurt_front_liner_is_no_front_line() -> None:
 
 def test_hurt_flyers_keep_behind_the_healthy_flyers() -> None:
     """Carriers and void rays have no weapon in the game data: of a march by weapon_ranges (they
-    were not before: Steven's game of 2026-12-17). 8 carriers, 3 hurt: the hurt behind."""
+    were not before). 8 carriers, 3 hurt: the hurt behind."""
     carriers = [flyer(i, "CARRIER", (30.0, 26.0 + i * 1.5), CARRIER) for i in range(5)]
     hurt = [flyer(5 + i, "CARRIER", (34.0, 27.0 + i * 2.5), CARRIER, hurt=True) for i in range(3)]
     units = [*carriers, *hurt]

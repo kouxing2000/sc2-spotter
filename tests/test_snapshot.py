@@ -81,7 +81,7 @@ def test_enemy_previous_positions_come_from_the_last_snapshot() -> None:
 
 
 def test_control_groups_and_the_selection_owner_come_from_ui_data() -> None:
-    """auto_group reads these (feature-layer interface; spike 2026-11-22)."""
+    """auto_group reads these (feature-layer interface)."""
     ui = ui_pb2.ObservationUI()
     group = ui.groups.add()
     group.control_group_index, group.leader_unit_type, group.count = 1, 48, 6
@@ -127,7 +127,7 @@ def test_own_buffs_by_name() -> None:
         movement_speed = 0.0
         energy = 50.0
         has_add_on = False
-        # the snapshot reads orders and buffs from the raw proto (deviation 77)
+        # the snapshot reads orders and buffs from the raw proto
         _proto = raw_pb2.Unit(buff_ids=[BuffId.CHRONOBOOSTENERGYCOST.value])
 
     assert _unit_view(Nexus(), own=True).buffs == {"CHRONOBOOSTENERGYCOST"}  # type: ignore[arg-type]
@@ -177,7 +177,7 @@ def test_the_builder_counts_army_with_the_races_non_army_types() -> None:
     assert snap.enemy_non_army == {"QUEEN"}
 
 
-# ---------------------------------------------------------------- the fast view (deviation 85)
+# ---------------------------------------------------------------- the fast view
 
 
 def test_the_fast_view_is_the_reference_view() -> None:
@@ -239,7 +239,7 @@ def test_the_fast_view_is_the_reference_view() -> None:
         ],
         buff_ids=[BuffId.CARRYMINERALFIELDMINERALS.value],
     )
-    trapped = _real_unit(  # an enemy marine in a stasis ward: invulnerable (kite, 2026-11-25)
+    trapped = _real_unit(  # an enemy marine in a stasis ward: invulnerable (kite)
         bot,
         tag=4,
         unit_type=48,

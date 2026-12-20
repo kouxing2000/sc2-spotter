@@ -1,8 +1,7 @@
-"""The Computer's reinforcements in team games (Steven, 2026-12-18: "为什么我们的 reinforce 不能在
-多人对战的时候使用？能不能把它改成也能使用？", the size "Your whole side"; deviation 368): your
-side's army (yours plus your allies'), every enemy's army seen, an equal part to each enemy
-still in, each its own types and spot; never an ally. No SC2 (`copilot scenario reinforce
---matchup team` plays it)."""  # noqa: RUF002 (his words, full-width)
+"""The Computer's reinforcements in team games (the size "Your whole side"): your side's army
+(yours plus your allies'), every enemy's army seen, an equal part to each enemy still in, each
+its own types and spot; never an ally. No SC2 (`copilot scenario reinforce --matchup team`
+plays it)."""
 
 from __future__ import annotations
 
@@ -278,7 +277,7 @@ def test_limits_count_requests_not_spawns() -> None:
 
 
 def test_the_won_fight_asks_in_a_team_game() -> None:
-    """Remind asks in a team game too (1v1 only until deviation 368): your kills against your
+    """Remind asks in a team game too (it was 1v1 only): your kills against your
     army; what the enemies have left against your side's."""
     r = team()
     r.step(tsnap(70))
@@ -348,8 +347,8 @@ def test_not_here_says_nothing_of_1v1() -> None:
     assert math.isclose(team().ours(tsnap(1, friends=allies(20))), 3500)
 
 
-# ---------------------------------------------------------------- Steven's 2v4 (deviation 369)
-# runs/20261218-200948: every Computer counted out two minutes before the end (one still had
+# ---------------------------------------------------------------- a 2v4
+# A 2v4 game: every Computer counted out two minutes before the end (one still had
 # buildings we never saw), two !reinforce refused as "enough", nothing in the run folder why.
 
 H3 = hall(9001, 3, START3)

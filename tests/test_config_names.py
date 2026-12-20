@@ -1,7 +1,6 @@
-"""Names in the config are checked as they load (rule 3), now by type (code audit, 2026-11-26:
-UnitName, AbilityName, UpgradeName, EffectName, ItemName, RaceName, AsciiText in
-copilot/config.py instead of a field validator each). Every field that was checked still
-refuses a bad name, and names it."""
+"""Names in the config are checked as they load (rule 3), now by type (UnitName, AbilityName,
+UpgradeName, EffectName, ItemName, RaceName, AsciiText in copilot/config.py instead of a field
+validator each). Every field that was checked still refuses a bad name, and names it."""
 
 from __future__ import annotations
 
@@ -41,7 +40,7 @@ BAD = [
     ("behaviors:\n  support_safety: { hidden_types: [BANSHEEE] }\n", "BANSHEEE"),
     ("threats:\n  effects: { STORMM: 1.5 }\n", "not an EffectId name"),
     ("threats:\n  banelings: [BANE]\n", "BANE"),
-    # the warp-gate cooldowns moved to the Protoss settings (Protoss session, refactor batch 2)
+    # the warp-gate cooldowns moved to the Protoss settings
     ("races:\n  protoss: { warpgate_cooldowns: { ZEALOTT: 20.0 } }\n", "ZEALOTT"),
     ("coach:\n  scout: { rush_weights: { BARRAX: 1 } }\n", "BARRAX"),
     ("coach:\n  scout: { lookers: { terran: [ { unit: ORBITAL } ] } }\n", "ORBITAL"),

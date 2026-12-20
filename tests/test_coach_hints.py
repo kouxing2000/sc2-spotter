@@ -1,8 +1,7 @@
-"""Two coach hints, every race (the main session, 2026-11-26; Steven: "我觉得你要确保, 如果适用的话,
-我们很多逻辑不是只在同一个种族上起作用"; deviation 187): every production building busy with money
-banked ("兵营都在忙, 钱也攒着: 再造一个兵营"; Zerg's form is its larva_short), and gas short with
-every gas building full ("气不够, 气矿都满了: 再造一个气矿"). Neither on top of bank_minerals,
-idle_production or auto_gas's lines. No SC2."""
+"""Two coach hints, every race (shared where it applies, CONTRIBUTING.md): every production
+building busy with money banked ("兵营都在忙, 钱也攒着: 再造一个兵营"; Zerg's form is its
+larva_short), and gas short with every gas building full ("气不够, 气矿都满了: 再造一个气矿").
+Neither on top of bank_minerals, idle_production or auto_gas's lines. No SC2."""
 
 from __future__ import annotations
 
@@ -83,7 +82,7 @@ def test_one_idle_building_is_the_idle_line_and_little_money_nothing(tmp_path: P
 
 def test_protoss_warp_gates_on_their_cooldown_count_as_busy(tmp_path: Path) -> None:
     """The Protoss coach's WarpTracker says which gates cool down (it counts the warping units;
-    the shared coach counted warp-in commands by its own table before, 2026-11-27)."""
+    the shared coach counted warp-in commands by its own table before)."""
     coach = coach_for("protoss", write_build(tmp_path, "protoss", LATE_TOSS), cls=ProtossCoach)
     assert isinstance(coach, ProtossCoach)
     gates = [

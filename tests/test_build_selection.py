@@ -1,4 +1,4 @@
-"""Choosing builds (Steven, 2026-11-22: "how to select different 战术"): the library by key, the
+"""Choosing builds: the library by key, the
 matchup default, `copilot builds`, `play --build`, and !build / !army in game."""
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ def said(line: str, **fields: str) -> str:
 def test_the_example_builds_load_with_their_keys() -> None:
     library = load_library()
     assert library.problems == []
-    # the examples stay; researched builds sit beside them (2026-11-23)
+    # the examples stay; researched builds sit beside them
     assert {"111", "211", "3rax"} <= set(library.keys("terran"))
     assert library.find("3RAX", "terran") is not None  # case does not matter
     tvz_only = Library(builds=[b for b in library.builds if b.key == "3rax"])
@@ -58,7 +58,7 @@ def test_a_broken_or_duplicate_file_is_reported_not_fatal(tmp_path: Path) -> Non
         ({"key": "兵营"}, "ASCII"),
         ({"key": "two words"}, "one word"),
         ({"vs": ["orc"]}, "vs must list"),
-        ({"tactic": 1}, "unknown keys"),  # (plan is a key now: deviation 178)
+        ({"tactic": 1}, "unknown keys"),  # (plan is a key now)
         ({"plan": 1}, "plan must be a non-empty list"),
         ({"armies": {"bio": {"MARINEE": 1}}}, "not a UnitTypeId"),
         ({"description": "生化"}, "ASCII"),
@@ -97,9 +97,8 @@ def test_choose_by_key_path_none_and_the_matchup_default() -> None:
 
 
 def test_a_team_mode_default_comes_first_and_1v1_is_unchanged() -> None:
-    """Steven 2026-11-25: "when 2 v 2, and small map, should avoid create new base".
-    default_builds may name a build for a team mode beside the opponent races; that mode looks
-    there first, every other game as before."""
+    """A 2v2 on a small map should not expand early. default_builds may name a build for a team mode
+    beside the opponent races; that mode looks there first, every other game as before."""
     defaults = {
         "protoss": {"zerg": "chargearchon", "random": "robo", "2v2": "onebase"},
         "terran": {"zerg": "3rax", "random": "211"},  # no 2v2 entry

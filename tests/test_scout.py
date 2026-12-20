@@ -1,6 +1,6 @@
-"""Scouting reminders (copilot/coach/scout.py; Steven, 2026-11-26: "我觉得我们的Copilot也可以
-提醒一下去做侦查之类的"; deviation 186): the build's `scout:` format, its timings, the reminder
-when the enemy was not seen, the reads (proxy, natural, rush), the report, every race. No SC2."""
+"""Scouting reminders (copilot/coach/scout.py): the build's `scout:` format, its timings, the
+reminder when the enemy was not seen, the reads (proxy, natural, rush), the report, every race. No
+SC2."""
 
 from __future__ import annotations
 
@@ -269,9 +269,9 @@ def test_the_screen_before_anything_is_seen() -> None:
     assert s.screen == "SCOUT: not seen yet"
 
 
-# ------------------------------------------------------------ only what is new (deviation 294)
-# Steven, 2026-12-14: "前面那个发现敌方建筑的播报太烦人了" (runs/20261214-204641: the whole list
-# every 60 s, 5:07 to 18:40)
+# ------------------------------------------------------------ only what is new
+# The report of enemy buildings was too much: in one game it said the whole list every 60 s,
+# 5:07 to 18:40
 
 
 def reports(s: Any, times: dict[float, list[UnitView]], end: float) -> list[tuple[float, str]]:
@@ -286,9 +286,9 @@ def reports(s: Any, times: dict[float, list[UnitView]], end: float) -> list[tupl
 
 
 def test_stevens_game_says_each_new_building_type_once_and_nothing_else() -> None:
-    """The zerg buildings of runs/20261214-204641, first seen when its reports grew (5:07 their
-    natural and pool, then the roach warren, gas, evolution chamber and hydralisk den...; later
-    only more of the same, gas and crawlers): seven short lines, the last at 13:03."""
+    """The zerg buildings of that game, first seen when its reports grew (5:07 their natural and
+    pool, then the roach warren, gas, evolution chamber and hydralisk den...; later only more of the
+    same, gas and crawlers): seven short lines, the last at 13:03."""
     s = scout("terran", raw=[])
     n = iter(range(100, 200))
 

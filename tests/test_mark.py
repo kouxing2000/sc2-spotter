@@ -1,6 +1,6 @@
-"""`!bug <note>` / `!mark <note>` (Steven, 2026-11-24: mark the moment the copilot does
-something wrong) and the `state` sample every telemetry.state_every_s: what goes in the event,
-copilot.log's lines, the screen (ASCII only, S4), the voice and the post-game summary. No SC2."""
+"""`!bug <note>` / `!mark <note>` (mark the moment the copilot does something wrong) and the `state`
+sample every telemetry.state_every_s: what goes in the event, copilot.log's lines, the screen (ASCII
+only, S4), the voice and the post-game summary. No SC2."""
 
 from __future__ import annotations
 

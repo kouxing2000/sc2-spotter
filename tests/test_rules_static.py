@@ -54,14 +54,14 @@ def code_lines(path: Path) -> list[tuple[int, str]]:
     (docstrings) dropped. Parsed: ast finds the string statements, tokenize the comments.
     Counting quotes at line starts, as before, missed a docstring closed at the end of a line
     of text and then skipped the code after it: 5897 of copilot/'s lines went unchecked
-    (2026-11-25; a new docstring in bot.py flipped the count and showed it)."""
+    (a new docstring in bot.py flipped the count and showed it)."""
     return list(_code_lines(path))
 
 
 @functools.cache
 def _code_lines(path: Path) -> tuple[tuple[int, str], ...]:
-    """Each file is parsed once a session: four rules read all of copilot/ (2026-11-27: about
-    4 s of pytest's time)."""
+    """Each file is parsed once a session: four rules read all of copilot/ (about 4 s
+    of pytest's time)."""
     text = path.read_text(encoding="utf-8")
     strings: set[int] = set()
     for node in ast.walk(ast.parse(text)):
@@ -219,13 +219,13 @@ def test_rule5_on_step_path_writes_no_files() -> None:
 
 
 def test_raw_affects_selection_is_set_on_the_class() -> None:
-    """Deviation 2: burnysc2 reads it once before join_game."""
+    """burnysc2 reads it once before join_game."""
     assert CopilotBot.raw_affects_selection is False
 
 
 def test_rule4_the_synthetic_human_is_the_one_test_only_exception() -> None:
     """scenarios/synthetic_human.py orders own units outside the ledger on purpose (it plays
-    the human; deviation 72). The copilot itself never imports it, and it refuses to run
+    the human). The copilot itself never imports it, and it refuses to run
     outside an unattended scenario."""
     from types import SimpleNamespace
 
@@ -253,7 +253,7 @@ REPO = PACKAGE.parent
 
 TEXT_IO = frozenset({"open", "fdopen", "read_text", "write_text"})
 # a call by one of these names has the name in its source text: a file without one needs no
-# parse (2026-12-16: 55 of 274 files have one; parsing them all took about 3 s)
+# parse (55 of 274 files have one; parsing them all took about 3 s)
 TEXT_IO_NAMES = re.compile(r"\b(?:" + "|".join(sorted(TEXT_IO)) + r")\b")
 MODULES_TAKING_A_PATH = frozenset({"io", "codecs"})  # io.open(file, mode): mode is second
 
@@ -334,7 +334,7 @@ def test_utf8_check_catches_what_it_should() -> None:
     assert without_encoding(SAMPLE) == [1, 2, 6, 7, 8, 9]
 
 
-UTF8_FOLDERS = ("copilot", "scenarios", "spikes")  # the rig writes summaries too (code audit)
+UTF8_FOLDERS = ("copilot", "scenarios", "spikes")  # the rig writes summaries too
 
 
 def test_utf8_every_text_file_call_names_its_encoding() -> None:
@@ -350,8 +350,8 @@ def test_utf8_every_text_file_call_names_its_encoding() -> None:
 
 # ---------------------------------------------------------------- rule 7
 
-# The fallbacks BehaviorConfig had until the code audit (2026-11-26; now label and color are
-# required, from the yaml): a behavior with these would still have no label or color of its own
+# The fallbacks BehaviorConfig once had (now label and color are required, from the yaml): a
+# behavior with these would still have no label or color of its own
 FALLBACK_LABEL = "AI"
 FALLBACK_COLOR = (255, 255, 255)
 assert BehaviorConfig.model_fields["label"].is_required()
@@ -362,8 +362,8 @@ def _word(behavior_id: str) -> re.Pattern[str]:
 
 
 def _lean_scenarios() -> dict[str, list[str]]:
-    """id -> the lean items that run a scenario and name it in their `covers` (code audit,
-    2026-11-26: before, the id anywhere in a scenario's source passed, run or not)."""
+    """id -> the lean items that run a scenario and name it in their `covers` (before, the id
+    anywhere in a scenario's source passed, run or not)."""
     from scenarios.suite import load_suites
 
     out: dict[str, list[str]] = {}

@@ -1,6 +1,6 @@
-"""One source for the config (code audit, 2026-11-26). config/default.yaml and each race's
-config/races/<race>.yaml hold the values; where a field also has a Python default, the two are
-the same, so a value changed in one place cannot quietly differ from the other.
+"""One source for the config. config/default.yaml and each race's config/races/<race>.yaml
+hold the values; where a field also has a Python default, the two are the same, so a value
+changed in one place cannot quietly differ from the other.
 
 Not compared (each is its own on purpose):
 - the fields every behavior has, where the default is that generic one (declared on

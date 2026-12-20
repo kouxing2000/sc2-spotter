@@ -1,8 +1,7 @@
-"""The money for a build step came after its line (Steven, 2026-11-26: "比如系统提醒你该造兵营了,
-但当时还没有足够的钱. 等有了足够的钱的时候, 我们能不能再次提醒用户?"): said once when it is
-affordable, after what the copilot holds; build_behind counts from then. Every race ("钱够了再
-提醒 这个是所有种族通用的"): who makes it must be there (a worker, a larva), a Protoss building
-needs power, a warp-gate unit a warp gate off its cooldown and a power field. No SC2."""
+"""The money for a build step came after its line: said once when it is affordable, after what
+the copilot holds; build_behind counts from then. Every race: who makes it must be there (a
+worker, a larva), a Protoss building needs power, a warp-gate unit a warp gate off its cooldown
+and a power field. No SC2."""
 
 from __future__ import annotations
 
@@ -64,7 +63,7 @@ def test_short_at_the_line_then_said_once_when_affordable(tmp_path: Path) -> Non
 
 
 def test_affordable_from_the_start_is_said_twice_at_most_as_before(tmp_path: Path) -> None:
-    """Steven 2026-11-23 ("两次就够了"): next and behind; no afford line for a step whose money
+    """Twice is enough: next and behind; no afford line for a step whose money
     was there when it was said."""
     coach = coach_for("terran", write_build(tmp_path, "terran", BAY), facts=FACTS)
     lines = run(coach, 1.0, 40.0, 400)
@@ -194,7 +193,7 @@ def gates_at(coach: ProtossCoach, t: float, gates: list[int], warping: tuple = (
 
 def test_protoss_a_warp_gate_must_be_off_its_cooldown(tmp_path: Path) -> None:
     """The cooldown is the WarpTracker's, from protoss.yaml's warpgate_cooldowns (the one
-    table; the shared coach counted warp-in commands by its own before, 2026-11-27)."""
+    table; the shared coach counted warp-in commands by its own before)."""
     coach = toss(tmp_path, STALKER, STALKER_FACTS)
     gates_at(coach, 1.0, [4])
     said(coach, replace(money(snap(WARPED, 1.0), 50), **ROOM))

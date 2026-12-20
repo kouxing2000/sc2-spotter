@@ -1,8 +1,7 @@
 """The choices of a game (copilot/launcher.py) that the start window (copilot/gui.py) offers:
-the installed maps (by base map, deviation 352), the builds offered, the remembered choices,
-team lineups (what the side cards' + and x do) and the `copilot play` command they make. The
-console menu (`copilot start`) is gone (Steven, 2026-11-30: "we don't need command start
-option"); the window's own tests: tests/test_gui.py. No SC2."""
+the installed maps (by base map), the builds offered, the remembered choices, team lineups
+(what the side cards' + and x do) and the `copilot play` command they make. The console menu
+(`copilot start`) is gone; the window's own tests: tests/test_gui.py. No SC2."""
 
 from __future__ import annotations
 
@@ -145,8 +144,8 @@ def test_random_race_offers_only_the_matchups_build_or_none() -> None:
 
 
 def test_a_team_modes_own_default_is_named_in_the_list() -> None:
-    """In 2v2 the "default" entry names the build a 2v2 game will follow (Steven, 2026-11-25:
-    "when 2 v 2, and small map, should avoid create new base")."""
+    """In 2v2 the "default" entry names the build a 2v2 game will follow (a 2v2 on a small map
+    should not take new bases)."""
     defaults = {"protoss": {"zerg": "chargearchon", "2v2": "onebase"}, "terran": {"zerg": "3rax"}}
     team = build_options("protoss", "zerg", LIBRARY, defaults, mode="2v2")[0]
     assert team.value == DEFAULT_BUILD and team.note.startswith("the 2v2 default: onebase,")
@@ -162,8 +161,8 @@ def test_build_options_put_the_matchups_first() -> None:
     values = [o.value for o in options]
     assert values[0] == DEFAULT_BUILD and defaults["terran"]["zerg"] in options[0].note
     assert values[-1] == NO_BUILD
-    # a 1v1: only the builds meant for zerg (vs zerg, or vs any like 211; Steven, 2026-11-27);
-    # read from the library, so adding builds (2026-11-23: 18 researched ones) keeps this true
+    # a 1v1: only the builds meant for zerg (vs zerg, or vs any like 211);
+    # read from the library, so adding builds keeps this true
     terran = LIBRARY.for_race("terran")
     meant = {b.key for b in terran if "zerg" in b.vs}
     assert {"3rax", "211"} <= meant and "111" not in meant  # 111 is vs protoss
@@ -177,7 +176,7 @@ def test_build_options_put_the_matchups_first() -> None:
 @pytest.mark.parametrize("race", ["terran", "protoss", "zerg"])
 @pytest.mark.parametrize("vs", ["terran", "protoss", "zerg", "random"])
 def test_a_1v1_lists_only_the_builds_meant_for_the_opponent(race: str, vs: str) -> None:
-    """Steven, 2026-11-27: each build's `vs:` says which opponents it is for; a 1v1 lists
+    """Each build's `vs:` says which opponents it is for; a 1v1 lists
     those (a random opponent: the builds marked for random), after the matchup's build and
     before none. Every race the same way, from the files."""
     values = [o.value for o in build_options(race, vs, LIBRARY, CFG.default_builds())]
@@ -204,7 +203,7 @@ def test_some_builds_per_matchup() -> None:
 
 
 def test_a_team_game_lists_every_build() -> None:
-    """2v2 is not filtered (Steven asked for 1v1): the builds meant for the first opponent
+    """2v2 is not filtered (only 1v1 is): the builds meant for the first opponent
     first, then the others with whom they are for."""
     options = build_options("terran", "zerg", LIBRARY, CFG.default_builds(), mode="2v2")
     values = [o.value for o in options]
@@ -266,9 +265,8 @@ def test_the_system_language_is_unknown_when_windows_cannot_say() -> None:
 def test_a_first_start_opens_in_windows_language(
     maps_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Nothing remembered and no --lang: Windows' display language (2026-12-03, before the
-    open-source release: a first start opened in Chinese for everyone). A remembered language
-    and --lang still win."""
+    """Nothing remembered and no --lang: Windows' display language (not Chinese for everyone).
+    A remembered language and --lang still win."""
     maps = installed_maps(maps_dir)
     monkeypatch.setattr(launcher, "system_language", lambda: "en")
     assert initial_choices(CFG, maps, LIBRARY, {}).language == "en"
@@ -325,7 +323,7 @@ def test_the_configs_choices_and_what_is_remembered(maps_dir: Path, tmp_path: Pa
         "language": "en",  # the coach's and the window's (the config's here)
         "display": "sc2",  # how SC2 opens (the config's here)
         "screen": "sc2",  # on which monitor (the config's here)
-        "teammate": False,  # a 2v2's ally is the Computer (deviation 346)
+        "teammate": False,  # a 2v2's ally is the Computer
     }
     assert initial_choices(CFG, installed_maps(maps_dir), LIBRARY, load_last(last)) == first
 
@@ -398,8 +396,8 @@ def test_remembered_group_numbers_that_clash_are_dropped(tmp_path: Path) -> None
 
 
 def test_a_remembered_f9_scout_key_is_dropped() -> None:
-    """F9 alone is no scout key any more (deviation 214), nor Ctrl+F9 (SC2 opens its panel for
-    it too; deviation 217): a remembered scout_key=f9 or ctrl+f9 is left out, so the game
+    """F9 alone is no scout key any more, nor Ctrl+F9 (SC2 opens its panel for it too): a
+    remembered scout_key=f9 or ctrl+f9 is left out, so the game
     starts on the default, ctrl+e; f13 and off are still kept."""
     from copilot.assists import catalog
 
@@ -412,7 +410,7 @@ def test_a_remembered_f9_scout_key_is_dropped() -> None:
         assert launcher.remembered_assists(last, assists) == (("scout_key", kept),)
 
 
-# ---------------------------------------------------------------- team games (2026-11-25)
+# ---------------------------------------------------------------- team games
 
 
 def team_maps(maps_dir: Path, monkeypatch: pytest.MonkeyPatch, starts: int = 4) -> None:
@@ -431,13 +429,13 @@ def test_each_mode_has_its_maps(maps_dir: Path, monkeypatch: pytest.MonkeyPatch)
     assert one == ["Simple64", "Loose", "Empty128", "Flat32"]  # no team map in a 1v1
     assert [m.name for m in maps_for_mode(maps, "2v2")] == ["Flat64_2v2"]
     assert maps_for_mode(maps, "3v3") == []  # 4 start locations: 3v3 needs 6
-    assert [m.name for m in maps_for_mode(maps, "1v3")] == ["Flat64_1v3"]  # deviation 302
+    assert [m.name for m in maps_for_mode(maps, "1v3")] == ["Flat64_1v3"]
     assert available_modes(maps) == {
         "1v1": True,
         "1v2": False,  # a 1v3 map is not a 1v2 one: its script makes players 2-4 allies
         "1v3": True,
         "2v2": True,
-        "2v3": False,  # deviation 330: an eight-start map (no _2v3 map here)
+        "2v3": False,  # an eight-start map (no _2v3 map here)
         "2v4": False,
         "3v3": False,
         "4v4": False,
@@ -495,7 +493,7 @@ def test_the_command_in_every_mode() -> None:
     argv = three.play_argv()
     assert argv[argv.index("--ally") + 1] == ",".join([DEFAULT_ALLY.spec()] * 2)
     assert argv[argv.index("--vs") + 1].count(",") == 2  # three opponents
-    alone = Choices(  # deviation 302: you alone, the allies remembered but not used
+    alone = Choices(  # you alone, the allies remembered but not used
         "protoss",
         "zerg",
         "Harder",
@@ -574,10 +572,10 @@ def test_without_a_team_map_a_remembered_2v2_is_a_1v1(maps_dir: Path, tmp_path: 
     assert first.mode == "1v1" and first.map == "Simple64"
 
 
-# ---------------------------------------------------------------- the side cards' lineups (352)
+# ---------------------------------------------------------------- the side cards' lineups
 
-# Steven's installed maps (2026-12-16), by name: each base map's plain version (a 1v1) and its
-# team versions in Maps/Teams
+# A player's installed maps, by name: each base map's plain version (a 1v1) and its team
+# versions in Maps/Teams
 INSTALLED = [
     MapEntry("Simple64", "Melee"),
     MapEntry("Flat64", "Melee"),
@@ -600,9 +598,8 @@ def atlas_of(maps: list[MapEntry] = INSTALLED) -> launcher.Atlas:
 
 
 def test_the_lineups_the_window_makes() -> None:
-    """Our side three at most (Steven, 2026-12-16: two; 2026-12-17, deviation 357: 3v3, no
-    4v4 yet), the enemies as many as TEAM_SIDES has with that side: three alone, four with a
-    teammate."""
+    """Our side three at most (3v3, no 4v4 yet), the enemies as many as TEAM_SIDES has with
+    that side: three alone, four with a teammate."""
     assert MAX_OURS == 3
     assert LINEUPS == ("1v1", "1v2", "1v3", "2v2", "2v3", "2v4", "3v3")
     assert DEFAULTS["1v1"] == "Simple64" and DEFAULTS["2v4"] == "Slowdive_2v4"
@@ -616,7 +613,7 @@ def test_a_file_is_a_version_of_its_base_map() -> None:
     assert is_teammate_version(MapEntry("Flat64_2v2_teammate", "Teams/Pinned"))
     assert not is_teammate_version(MapEntry("Flat64_2v2", "Teams/Pinned"))
     assert not is_teammate_version(MapEntry("my_teammate", "Melee"))
-    # a teammate version is no 1v1 map (before deviation 352 the window listed them)
+    # a teammate version is no 1v1 map (the window once listed them)
     ones = [m.name for m in maps_for_mode(INSTALLED, "1v1")]
     assert ones == ["Simple64", "Flat64", "FearandFaithLE", "Slowdive"]
 
@@ -632,7 +629,7 @@ def test_the_maps_by_base_map() -> None:
     assert fear.file("2v2", teammate=True).name == "FearandFaithLE_2v2_teammate"  # type: ignore[union-attr]
     assert fear.file("2v3") is None
     assert atlas.groups["Slowdive"].lineups() == ("1v1", "2v3", "2v4")
-    assert "Flat96" not in atlas.groups  # open ground, not one you can hold alone (deviation 315)
+    assert "Flat96" not in atlas.groups  # open ground, not one you can hold alone
     assert [g.base for g in atlas.for_lineup("2v4")] == ["Slowdive"]
     assert [g.base for g in atlas.for_lineup("2v2", True)] == ["FearandFaithLE", "Flat64"]
     without = [m for m in INSTALLED if m.name != "Flat64_2v2_teammate"]
@@ -665,7 +662,7 @@ def test_plus_and_x_follow_the_maps() -> None:
     assert step("1v3", "FearandFaithLE", 1, 0) == Step("2v3", switch_to="Slowdive", kind=TEAMMATE)
     assert step("2v2", "Flat64", 1, 0) == Step("3v3", NO_MAP)  # none installed here
     assert step("2v2", "Flat64", 0, -1) == Step("2v1", NO_MAP)
-    # Flat64 is open ground: not a 1v2 map (deviation 315), so the ally's x moves the map
+    # Flat64 is open ground: not a 1v2 map, so the ally's x moves the map
     assert step("2v2", "Flat64", -1, 0) == Step("1v2", switch_to="FearandFaithLE")
     assert step("2v2", "FearandFaithLE", -1, 0) == Step("1v2")
     assert step("2v4", "Slowdive", 0, 1) == Step("2v5", NO_MAP)
@@ -684,11 +681,11 @@ def test_plus_and_x_follow_the_maps() -> None:
 
 
 def test_who_the_ally_is_by_lineup() -> None:
-    """Deviation 353: the kinds of ally each lineup takes are one table (config.LINEUP_ALLIES);
+    """The kinds of ally each lineup takes are one table (config.LINEUP_ALLIES);
     TEAMMATE_MODES and WITH_TEAMMATE, which the game and its config check read, are made of it
     and say what they said before. A 2v2's ally is the one chosen, a 2v3's and 2v4's always
-    the teammate, a 3v3's first either (deviation 357: the teammate and a Computer, or two
-    Computers), a 4v4's a Computer; none in 1v1, 1v2, 1v3."""
+    the teammate, a 3v3's first either (the teammate and a Computer, or two Computers), a
+    4v4's a Computer; none in 1v1, 1v2, 1v3."""
     assert TEAMMATE_MODES == ("2v3", "2v4") and WITH_TEAMMATE == ("2v2", "2v3", "2v4", "3v3")
     assert MAX_TEAMMATES == 1
     assert set(LINEUP_ALLIES) == {m for m, (ours, _) in TEAM_SIDES.items() if ours > 1}
@@ -709,11 +706,10 @@ def test_who_the_ally_is_by_lineup() -> None:
 
 
 def test_our_sides_plus_adds_a_kind_of_ally() -> None:
-    """Steven, 2026-12-17 (deviation 353): our side's + adds our teammate (the copilot's, one at
-    most) or a Computer ally. Each kind makes the lineup it makes with that ally, on a map that
-    has it (a 2v2 with our teammate: a map with a teammate version), or says why it cannot:
-    our side full, no map, or a lineup that does not take it (2v3, 2v4: a Computer ally would
-    start among the enemies)."""
+    """Our side's + adds our teammate (the copilot's, one at most) or a Computer ally. Each kind
+    makes the lineup it makes with that ally, on a map that has it (a 2v2 with our teammate: a map
+    with a teammate version), or says why it cannot: our side full, no map, or a lineup that does
+    not take it (2v3, 2v4: a Computer ally would start among the enemies)."""
     atlas = atlas_of()
 
     def add(
@@ -777,7 +773,7 @@ THREE = [
 
 
 def test_a_3v3_from_our_sides_plus_and_x() -> None:
-    """Deviation 357: a 3v3 is you, our teammate or a Computer, and a Computer. Our side's +
+    """A 3v3 is you, our teammate or a Computer, and a Computer. Our side's +
     into it keeps our teammate the first ally and adds the Computer; our teammate added beside
     a Computer ally comes first; a second teammate never. An x of one of the two leaves the
     other as it is: our teammate left makes a 2v3, a Computer left a 2v2 (a 2v3 takes only our
@@ -817,7 +813,7 @@ def test_a_3v3_from_our_sides_plus_and_x() -> None:
 
 
 def test_a_3v3_command() -> None:
-    """The window's 3v3 (deviation 357): with our teammate --teammate and --ally naming its
+    """The window's 3v3: with our teammate --teammate and --ally naming its
     race, then the Computer's; with two Computers both."""
     hard = Slot("zerg", "Hard", "Rush")
     mate = Choices(
@@ -837,7 +833,7 @@ def test_a_3v3_command() -> None:
 
 
 def test_a_saved_choice_opens_on_the_new_rows(tmp_path: Path) -> None:
-    """runs/start-last.json keeps its keys (mode is the lineup): Steven's 2v4 opens as it
+    """runs/start-last.json keeps its keys (mode is the lineup): a saved 2v4 opens as it
     was; a file without a mode is a 1v1; a 3v3 (no rows for it) a 1v1; a 2v2 with the teammate
     plays its map's teammate version, and one saved with that file plays the plain one with
     the Computer."""
@@ -906,7 +902,7 @@ def test_the_command_for_each_lineup() -> None:
     assert teammate_map("Flat64_2v2_teammate") == teammate_map("Flat64_2v2")
 
 
-# ---------------------------------------------------------------- how SC2 opens (2026-12-04)
+# ---------------------------------------------------------------- how SC2 opens
 
 
 def test_the_display_is_the_last_ones_else_the_configs(maps_dir: Path, tmp_path: Path) -> None:
@@ -934,7 +930,7 @@ def test_the_display_is_the_last_ones_else_the_configs(maps_dir: Path, tmp_path:
     assert "--display" not in plain.play_argv()  # the game takes the config's
 
 
-# ---------------------------------------------------------------- which screen (2026-12-06)
+# ---------------------------------------------------------------- which screen
 
 
 def test_the_screen_is_the_last_ones_else_the_configs(maps_dir: Path, tmp_path: Path) -> None:

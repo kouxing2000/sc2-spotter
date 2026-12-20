@@ -1,5 +1,5 @@
-"""The names a build's plan says for its units and upgrades (copilot/coach/rules.py plan_names;
-2026-12-04): the language's unit_names / upgrade_names, not the say of the item's first build
+"""The names a build's plan says for its units and upgrades (copilot/coach/rules.py
+plan_names): the language's unit_names / upgrade_names, not the say of the item's first build
 step. phoenix.yaml's first phoenix step said "凤凰, 之后星门一直出凤凰" and the plan said "一个
 凤凰, 之后星门一直出凤凰骚扰对面矿区". A step's say is the fallback for an item the files do not
 name; every unit and upgrade the shipped builds' plans and armies name has words in both

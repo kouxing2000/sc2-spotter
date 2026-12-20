@@ -1,7 +1,7 @@
-"""StarCraft II's window moved onto the chosen screen once it shows (copilot/sc2_window.py;
-Steven, 2026-12-07: borderless on DISPLAY2 opened on the primary screen; deviation 215). The
-mover's loop against a fake Windows with a fake clock: no window of this machine is looked at
-or moved, except the read-only checks of Windows' own answers at the end."""
+"""StarCraft II's window moved onto the chosen screen once it shows (copilot/sc2_window.py; a
+borderless game on DISPLAY2 opened on the primary screen). The mover's loop against a fake Windows
+with a fake clock: no window of this machine is looked at or moved, except the read-only checks of
+Windows' own answers at the end."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from copilot.display import BORDERLESS, FULLSCREEN, WINDOWED, Screen
 from copilot.sc2_window import Timing, Window, WindowMover, main_window, place_window
 from copilot.screens import Monitor, Rect
 
-# Steven's two (the screens' own pixels): the laptop's, primary, and one to its left
+# Two screens (their own pixels): a laptop's, primary, and one to its left
 LAPTOP = Monitor("DISPLAY1", Rect(0, 0, 2880, 1800), Rect(0, 0, 2880, 1720), primary=True)
 LEFT = Monitor("DISPLAY2", Rect(-2560, 0, 2560, 1440), Rect(-2560, 0, 2560, 1400), primary=False)
 # SC2's window as the autotest's: maximized on the laptop's screen
@@ -122,7 +122,7 @@ def shown_after(seconds: float, window: Window = ON_LAPTOP) -> Callable[[float],
 
 
 def test_borderless_on_the_primary_is_moved_to_the_whole_chosen_screen() -> None:
-    """Steven's game (runs/20261207-214448): borderless, DISPLAY2 chosen, SC2 on DISPLAY1."""
+    """A game: borderless, DISPLAY2 chosen, SC2 on DISPLAY1."""
     borderless = Window(7, Rect(0, 0, 2880, 1800), kind="StarCraft II")
     line, api, clock = run(shown_after(2.0, borderless))
     assert [rect for _, rect in api.moved] == [LEFT.bounds]
@@ -358,7 +358,7 @@ def test_on_launch_hands_over_the_process_while_the_game_starts(
 
 def test_burnysc2_still_launches_where_the_wrapper_expects() -> None:
     """compat.on_launch relies on these lines of burnysc2 7.3: a burnysc2 update that changes
-    them fails here, not silently in Steven's game."""
+    them fails here, not silently in a player's game."""
     import sc2.sc2process
 
     source = inspect.getsource(sc2.sc2process.SC2Process)

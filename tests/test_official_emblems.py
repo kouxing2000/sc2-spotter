@@ -1,5 +1,5 @@
-"""The official race emblems from Blizzard's site (copilot/official_emblems.py; Steven,
-2026-12-04: "one button to let user agree to download and use it, we don't hardcode") and
+"""The official race emblems from Blizzard's site (copilot/official_emblems.py: one button lets the
+user agree to download and use them; nothing of them is in the repository) and
 `copilot images download`. No network: every test brings its own fetch, and the real one fails
 the test (`no_network`). The page here is made up (no real asset ids or pictures)."""
 

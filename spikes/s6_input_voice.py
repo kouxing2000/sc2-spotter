@@ -25,7 +25,7 @@ hide its input from our hooks. So the spike also samples the foreground process 
 elevation.
 
 Other systems stop at the S6 preflight, before SC2 starts. Printable keys are counted, never
-logged by content. Steps: docs/manual-test.md.
+logged by content. Steps: docs/manual-testing.md, After an SC2 patch or on a new machine.
 """
 
 from __future__ import annotations

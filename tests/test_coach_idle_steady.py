@@ -1,5 +1,5 @@
-"""idle_production keeps to one suggestion (deviation 344; runs/20261216-105245, Steven's 2v3
-teamcarrier game): the mix's unit whatever the money, said once affordable ("星门空闲: 造虚空辉光舰"
+"""idle_production keeps to one suggestion (seen in a 2v3 game with the teamcarrier build): the
+mix's unit whatever the money, said once affordable ("星门空闲: 造虚空辉光舰"
 10 times, "造航母" 7 and "造先知" once in turns, as the minerals went above or below a carrier's);
 "补到N个" keeps its number until there are N ("补到五个" and "补到六个星门" in turns); the same
 words again only after same_line_s, even when the line stopped in between ("补到五个星门" 11

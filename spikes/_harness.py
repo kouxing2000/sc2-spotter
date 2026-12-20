@@ -1,4 +1,4 @@
-"""Shared plumbing for the Phase 0 spikes: preflight, run folder, JSONL events, run_game."""
+"""Shared plumbing for the spikes: preflight, run folder, JSONL events, run_game."""
 
 from __future__ import annotations
 
@@ -224,7 +224,7 @@ def run_spike(
 
     `players`: the whole list, our Bot among them (S8: four players). `game_slot`: take one of
     the machine's game slots for the game (copilot/game_lock.py), as an unattended scenario
-    does, for a spike that runs while other sessions test.
+    does, for a spike that runs while other tests play.
 
     0: ran and the verdict is not FAIL; 1: the game errored or the verdict is FAIL;
     3: the environment is missing something (nothing was launched); 4: no game slot free.
@@ -268,7 +268,7 @@ def run_spike(
     try:
         with _slot(game_slot, bot.spike_id):
             run_game(
-                # preflight's file: Maps/Teams/Pinned too (deviation 359), which maps.get misses
+                # preflight's file: Maps/Teams/Pinned too, which maps.get misses
                 maps.Map(report.map_path) if report.map_path else maps.get(map_name),
                 lineup,
                 realtime=realtime,

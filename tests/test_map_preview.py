@@ -118,7 +118,7 @@ def test_the_installed_simple64() -> None:
     assert len(preview.rgb) == 64 * 64 * 3 and len(set(preview.rgb)) > 10  # a real picture
 
 
-# ---------------------------------------------------------------- blank minimaps (2026-11-25)
+# ---------------------------------------------------------------- blank minimaps
 
 
 def solid(width: int, height: int, *colors: bytes) -> Preview:

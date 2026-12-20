@@ -1,6 +1,6 @@
-"""Team games without SC2 (copilot/teams.py; Steven 2026-11-25: "start 2 v2 is fine"): the
-lineup in the config and on the command line, the player list, the map a mode needs, where the
-enemies start, allies kept apart in the snapshot, and micro that ignores them."""
+"""Team games without SC2 (copilot/teams.py): the lineup in the config and on the command line, the
+player list, the map a mode needs, where the enemies start, allies kept apart in the snapshot, and
+micro that ignores them."""
 
 from __future__ import annotations
 
@@ -62,15 +62,14 @@ def test_the_config_lineup() -> None:
     assert config({"game": {"opponents": [{"race": "protoss"}]}}).game.opponent.race == "protoss"
     assert config({"game": {"mode": "3v3"}}).game.lineup()[1][2].race == "zerg"  # accepted
     alone = config({"game": {"mode": "1v3", "opponent": {"difficulty": "Harder"}}}).game
-    assert alone.lineup()[0] == []  # deviation 302: you alone, no ally
+    assert alone.lineup()[0] == []  # you alone, no ally
     assert [(o.race, o.difficulty) for o in alone.lineup()[1]] == [("zerg", "Harder")] * 3
     assert len(config({"game": {"mode": "1v2"}}).game.lineup()[1]) == 2
 
 
 def test_alone_the_computers_build_up_first_unless_told() -> None:
-    """Steven, 2026-12-15, "默认 Macro": on the command line, 1v2, 1v3 computers with no
-    style of their own play Macro (game.team_ai_builds); a style given wins; 1v1 and 2v2 as
-    before."""
+    """On the command line, 1v2, 1v3 computers with no style of their own play Macro
+    (game.team_ai_builds); a style given wins; 1v1 and 2v2 as before."""
     assert config().game.team_ai_builds == {
         "1v2": "Macro",
         "1v3": "Macro",
@@ -196,7 +195,7 @@ def test_the_player_list_is_us_the_ally_then_the_opponents() -> None:
     assert players[2].difficulty == Difficulty.Hard
     assert len(teams.player_list(config().game, None)) == 2  # 1v1
     alone = config({"game": {"mode": "1v3", "opponents": [{"race": "terran"}] * 3}}).game
-    three = teams.player_list(alone, None)  # deviation 302: us, then the three
+    three = teams.player_list(alone, None)  # us, then the three
     assert isinstance(three[0], Bot) and [p.race for p in three[1:]] == [Race.Terran] * 3
 
 
@@ -243,7 +242,7 @@ def test_the_map_a_mode_needs(tmp_path: Path) -> None:
     assert "a melee map" in str(teams.map_problem("2v2", "Flat64", plain))
     assert "makes player 2, the opponent, our ally" in str(teams.map_problem("1v1", "x", two))
     assert "is a 2v2 team map" in str(teams.map_problem("3v3", "Flat64_2v2", two))
-    assert "not played yet" in str(teams.map_problem("4v4", "x", None))  # deviation 357
+    assert "not played yet" in str(teams.map_problem("4v4", "x", None))
 
 
 def test_a_team_map_without_slots_for_everyone_is_refused_before_sc2(tmp_path: Path) -> None:

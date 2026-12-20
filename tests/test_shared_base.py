@@ -1,6 +1,6 @@
-"""The shared base of refactor batch 2 (code audit, 2026-11-26): ModedBehavior, CastBehavior
-(copilot/micro/cast.py), DamageWatch (damage.py), FireExplainer (fire.py) and the small tools
-(geometry.edge / gap / centroid, UnitView.life / hit_points, WORKERS, LOOPS_PER_SECOND)."""
+"""The behaviors' shared base: ModedBehavior, CastBehavior (copilot/micro/cast.py), DamageWatch
+(damage.py), FireExplainer (fire.py) and the small tools (geometry.edge / gap / centroid,
+UnitView.life / hit_points, WORKERS, LOOPS_PER_SECOND)."""
 
 from __future__ import annotations
 

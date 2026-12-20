@@ -1,8 +1,7 @@
-"""low_hp_retreat's fire_back (Steven, 2026-12-14: "让残血撤退的机枪兵边退边打"; deviation 290):
-a hurt ground unit under the retreat fires one shot when its weapon is ready and an enemy is
-already in its range, never a step toward it, then goes on back; below run_below it only runs.
-Units by hand with the game data's numbers (marine range 5, radius 0.375; roach range 4, radius
-0.625)."""
+"""low_hp_retreat's fire_back: a hurt ground unit under the retreat fires one shot when its
+weapon is ready and an enemy is already in its range, never a step toward it, then goes on back;
+below run_below it only runs. Units by hand with the game data's numbers (marine range 5, radius
+0.375; roach range 4, radius 0.625)."""
 
 from __future__ import annotations
 
@@ -56,7 +55,7 @@ def step(r: LowHpRetreat, me: UnitView, *enemies: UnitView) -> Command | None:
 
 def test_the_defaults_and_the_switch_in_the_config() -> None:
     c = CFG.behaviors.low_hp_retreat
-    assert c.fire_back and c.run_below == 0.0  # deviation 293
+    assert c.fire_back and c.run_below == 0.0
     assert c.run_below < c.hp_threshold
     with pytest.raises(ValidationError):
         with_overrides(CFG, {"behaviors": {"low_hp_retreat": {"run_below": 0.4}}})
@@ -102,7 +101,7 @@ def test_it_never_walks_toward_an_enemy_to_shoot() -> None:
 
 
 def test_below_run_below_it_only_runs() -> None:
-    run_below = 0.15  # the tier as it was (deviation 291); the default is 0 (293)
+    run_below = 0.15  # the tier as it was; the default is 0
     r = retreat(run_below=run_below)
     assert step(r, hurt(hp=run_below), roach(900, 4.0)) == Command(ATTACK_ATTACK, target_tag=900)
     command = step(r, hurt(hp=run_below - 0.01), roach(900, 4.0))
@@ -180,6 +179,6 @@ def test_in_the_pipeline_one_shot_then_the_move_back_then_no_rejoin() -> None:
 
 
 def test_by_default_it_fires_at_any_life() -> None:
-    """Steven, 2026-12-14 ("drop it, try the small change"; deviation 293): nearly dead: fires."""
+    """Nearly dead: fires."""
     command = step(retreat(), hurt(hp=0.05), roach(900, 4.0))
     assert command == Command(ATTACK_ATTACK, target_tag=900)

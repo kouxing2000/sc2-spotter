@@ -1,8 +1,6 @@
-"""auto_gas's plan: how many workers on gas from how the gas is used (Steven,
-2026-11-24: "根据现在剩余气的情况, 你来决定安排多少个农民. 哪怕我把他拖走了,
-但是你发现气不够了, 你就把他拖进去", then "如果发现气矿总是不够用的, 就多拖;
-如果发现气满了用不了了, 就少拖"; deviation 163). No SC2: the fake game, a hand-made
-build and game data."""
+"""auto_gas's plan: how many workers on gas from how the gas is used: fewer while gas piles up
+unused, more while something waits on gas, and back on gas when gas runs short even after you
+took them off. No SC2: the fake game, a hand-made build and game data."""
 
 from __future__ import annotations
 
@@ -168,13 +166,13 @@ def test_the_army_mix_counts_its_production_buildings() -> None:
 
 
 def test_gas_piling_up_takes_one_off_at_a_time_and_waiting_puts_one_back_at_a_time() -> None:
-    """Steven: "如果发现气满了用不了了, 就少拖": the bank stays at bank_high or more, unspent,
+    """Gas piling up unused means fewer on gas: the bank stays at bank_high or more, unspent,
     nothing waits, minerals are short: one worker less each min_change_s, down to 0, and
     auto_worker no longer counts those places.
 
-    Then Steven: "如果发现气矿总是不够用的, 就多拖": after a pile-up took them all off, something
-    waits on gas: one more each min_change_up_s (5 s; round 2, 2026-11-25: a Lair waited with
-    an extractor empty at one a 15 s), back to 3; the first not within min_change_s of the
+    Then gas always short means more on gas: after a pile-up took them all off, something
+    waits on gas: one more each min_change_up_s (5 s; a Lair once waited with an extractor
+    empty at one a 15 s), back to 3; the first not within min_change_s of the
     last one taken off."""
     game = filled()
     auto = auto_gas(game)
@@ -227,7 +225,7 @@ def test_a_worker_you_take_off_stays_off_while_gas_is_enough() -> None:
 
 
 def test_gas_short_puts_your_worker_back_after_short_hold_s() -> None:
-    """Steven: "哪怕我把他拖走了, 但是你发现气不够了, 你就把他拖进去"."""
+    """Gas short brings back a worker you took off."""
     game = filled("Stalker")
     run(game, 12.0)  # watched long enough: short
     assert auto_gas(game).gas_short
@@ -241,10 +239,9 @@ def test_gas_short_puts_your_worker_back_after_short_hold_s() -> None:
 
 
 def test_gas_short_long_after_you_took_them_off_puts_them_all_back_at_once() -> None:
-    """simtest 2026-11-24 (deviation 166): you took two off while gas was enough, the 60 s
-    hold ran out, and much later a Siege Tank waited on gas with the refinery at 1/3. Steven:
-    "哪怕我把他拖走了, 但是你发现气不够了, 你就把他拖进去": both back at once, not one a
-    min_change_s."""
+    """From a simtest: you took two off while gas was enough, the 60 s hold ran out, and much
+    later a Siege Tank waited on gas with the refinery at 1/3. Gas short brings back workers you
+    took off: both back at once, not one a min_change_s."""
     game = filled()
     auto = auto_gas(game)
     for pulled in gas_orders(game)[:2]:
@@ -313,7 +310,7 @@ def test_auto_worker_counts_the_gas_places_the_plan_wants() -> None:
 
 
 def test_a_gas_building_being_built_counts_at_what_the_plan_will_give_it() -> None:
-    """Deviation 212: SC2 says 0 for a gas building being built; auto_worker counts it at what
+    """SC2 says 0 for a gas building being built; auto_worker counts it at what
     the plan gives a new one once done (workers_per_gas, here 2) while auto_gas acts, else the
     game's ideal then (3)."""
     two = config(deep_merge(COARSE, {"macro": {"auto_gas": {"workers_per_gas": 2}}}))
@@ -354,7 +351,7 @@ def test_remind_says_it_both_ways_with_the_numbers_on_screen() -> None:
     assert "气太多了，可以拉几个去采矿" in said  # gas_plenty
 
 
-# ---------------------------------------------------------------- spending (deviation 176)
+# -------------------------------------------------------------------------------- spending
 
 PER_WORKER = 160.0 / 3  # gas a minute one worker brings in (a saturated geyser: ~160)
 
@@ -380,7 +377,7 @@ def spend(game: Any, seconds: float, per_s: float) -> list[tuple[float, int]]:
 
 
 def test_gas_that_is_being_spent_is_not_taken_off() -> None:
-    """Protoss 1v1 and Zerg 2v2 value runs 2026-11-25: the copilot waited on gas longer than
+    """Protoss 1v1 and Zerg 2v2 value runs: the copilot waited on gas longer than
     the player alone (35 s against 20 a 10 minutes; Zerg 73 against 0). The bank sat at
     ~300, unspent for 30 s and minerals short, so workers came off; then the build and the
     army spent it and everything waited. Now the spending is measured (the game's income
@@ -395,10 +392,10 @@ def test_gas_that_is_being_spent_is_not_taken_off() -> None:
 
 
 def test_unused_gas_still_comes_off_and_a_burst_of_spending_brings_them_back() -> None:
-    """Not back to hoarding (Steven: "如果发现气满了用不了了, 就少拖"): nothing spent, the
+    """Not back to hoarding (gas full and unused still means fewer on gas): nothing spent, the
     bank grows, minerals short: all three come off, one a min_change_s.
 
-    Then Zerg 2v2 2026-11-25: a roach wave spent 300 gas in 25 s with the extractor at 0/3,
+    Then a Zerg 2v2: a roach wave spent 300 gas in 25 s with the extractor at 0/3,
     and the plan waited for 30 % of 30 s of waiting. The bank would not last window_s at
     the recent pace (the last 30 s): one more, before it is empty and nothing waits yet."""
     game = filled()

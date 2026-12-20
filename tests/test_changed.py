@@ -1,7 +1,6 @@
-"""`copilot suite lean --changed` (scenarios/changed.py, config/changed.yaml; Steven,
-2026-12-14: "做吧"): every file and config key is mapped, so a new one cannot slip through, and
-the pick follows the rules: docs only runs nothing, one feature its items and the smoke set, the
-core or an unmapped file the full lean."""
+"""`copilot suite lean --changed` (scenarios/changed.py, config/changed.yaml): every file and config
+key is mapped, so a new one cannot slip through, and the pick follows the rules: docs only runs
+nothing, one feature its items and the smoke set, the core or an unmapped file the full lean."""
 
 from __future__ import annotations
 
@@ -228,7 +227,7 @@ def test_a_core_importer_makes_a_helper_core(ctx: ch.Context) -> None:
         "kite",
         "low_hp_retreat",
         "effect_dodge",
-        "march",  # its void rays and carriers: armed by weapon_ranges (deviation 356)
+        "march",  # its void rays and carriers: armed by weapon_ranges
     }
     graph_paths, importers = ch.import_graph()
     assert "copilot.bot" in importers["copilot.macro.placement"]  # why placement is mapped

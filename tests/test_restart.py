@@ -1,6 +1,6 @@
-"""!restart (Steven, 2026-12-16: "做 !restart"; deviation 347; spike R1): the chat word, the bot
-ending its game for it, the runner's own hosting loop playing the next games on the same SC2
-(state reset, run folders, the fallback), and the closed connection of SC2's own menu Restart.
+"""!restart: the chat word, the bot ending its game for it, the runner's own hosting loop
+playing the next games on the same SC2 (state reset, run folders, the fallback), and the closed
+connection of SC2's own menu Restart.
 No SC2: SC2Process, the game's creation and burnysc2's game loop are faked."""
 
 from __future__ import annotations
@@ -106,7 +106,7 @@ def test_the_next_step_ends_the_game_and_on_end_lets_the_line_finish() -> None:
     bot.client = SimpleNamespace(_game_result={1: Result.Victory})  # type: ignore[assignment]
     asyncio.run(bot.on_end(Result.Undecided))
     assert speaker.closed == 0  # "重新开始" plays on
-    assert bot.end_linger_s() == 0.0  # no end-screen wait (the runner's, deviation 364)
+    assert bot.end_linger_s() == 0.0  # no end-screen wait (the runner's)
     played = a_bot(interactive=True)
     played.copilot.speaker = (other := ClosingSpeaker())
     played.client = SimpleNamespace(_game_result={1: Result.Victory})  # type: ignore[assignment]

@@ -1,5 +1,5 @@
-"""march and support_safety (Steven, 2026-11-26), without SC2: copilot/micro/behaviors/march.py
-and support_safety.py."""
+"""march and support_safety, without SC2: copilot/micro/behaviors/march.py and
+support_safety.py."""
 
 from __future__ import annotations
 
@@ -96,8 +96,8 @@ def test_no_march_for_few_near_uniform_or_a_right_click() -> None:
 
 
 def test_sieged_and_burrowed_units_are_not_of_the_march_until_they_move_again() -> None:
-    """Deploy beats march (2026-11-26): a sieged tank or a burrowed roach far ahead is neither
-    the front nor paced; unsieged, the tank is of the march again, of its core."""
+    """Deploy beats march: a sieged tank or a burrowed roach far ahead is neither the front nor
+    paced; unsieged, the tank is of the march again, of its core."""
     m = Marcher(CFG.behaviors.march)
     sieged = fighter(30, "SIEGETANKSIEGED", (45.0, 31.0), 0.0, ground_range=13.0)
     burrowed = fighter(31, "ROACH", (44.0, 32.0), 3.15, is_burrowed=True)
@@ -117,8 +117,8 @@ def test_sieged_and_burrowed_units_are_not_of_the_march_until_they_move_again() 
 
 
 def test_a_unit_auto_deploy_has_is_left_to_it() -> None:
-    """AutoDeploy.holding (the Terran session's): a hellion it has is neither paced nor, once
-    paced, given your attack-move back when it ends (restore keep: deploy's cast rode on it)."""
+    """AutoDeploy.holding: a hellion it has is neither paced nor, once paced, given your attack-move
+    back when it ends (restore keep: deploy's cast rode on it)."""
     m = Marcher(CFG.behaviors.march)
     held: set[int] = {11}
     m.deploy_holds = lambda tag, loop: tag in held
@@ -144,7 +144,7 @@ def test_the_pipeline_wires_march_to_auto_deploy_when_it_is_there() -> None:
         def holding(self, tag: int, loop: int) -> bool:
             return tag == 7
 
-    # auto_deploy is shared now (the Terran session, 2026-11-26)
+    # auto_deploy is shared
     shipped = Copilot(CFG, FakeSink())
     march, real = shipped.behaviors["march"], shipped.behaviors["auto_deploy"]
     assert isinstance(march, Marcher) and march.deploy_holds == real.holding  # type: ignore[attr-defined]

@@ -1,10 +1,10 @@
-"""auto_step's own half-built buildings (Steven, 2026-12-15, asked whether a half-built barracks
-whose SCV died should be finished: "Only the copilot's"; deviation 303). A Terran building
+"""auto_step's own half-built buildings: a half-built building whose SCV died is finished only
+when the copilot placed it. A Terran building
 auto_step placed (known by the spot its SCV was sent to, then by its tag) that no SCV builds
 and whose progress has not risen for macro.auto_step.abandoned_after_s is abandoned. Safe: the
 nearest mining SCV right-clicks it (SMART), no new try and no "帮你造了". Not safe: left, no
 other one. A building the human placed is never touched. finish_abandoned false: as before.
-The detection, safety and resume are copilot/macro/abandoned.py's (auto_supply's depots, 299).
+The detection, safety and resume are copilot/macro/abandoned.py's (auto_supply's depots).
 No SC2: snapshots."""
 
 from __future__ import annotations

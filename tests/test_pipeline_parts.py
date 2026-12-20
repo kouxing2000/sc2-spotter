@@ -1,7 +1,6 @@
-"""The parts refactor batch 2 took out of copilot/pipeline.py and copilot/bot.py (code audit,
-2026-11-27): the step's stages in their order, ControlHandler (copilot/control/commands.py),
-StepRecorder (copilot/telemetry/recorder.py) and the shared supply placement
-(copilot/macro/placement.py)."""
+"""The parts taken out of copilot/pipeline.py and copilot/bot.py: the step's stages in their order,
+ControlHandler (copilot/control/commands.py), StepRecorder (copilot/telemetry/recorder.py) and the
+shared supply placement (copilot/macro/placement.py)."""
 
 from __future__ import annotations
 
@@ -238,9 +237,9 @@ class RingBot(PlacementBot):
 
 
 def test_a_full_first_ring_sends_the_depot_to_the_wider_ring_in_the_main() -> None:
-    """r3-terran-111, 2026-12-14 (deviation 285): 12 depots filled the grid within 12 and no
-    depot came for the rest of the game. Then the ring out to placement_distance_max, one more
-    query: the main's level only, clear of the ramp's top, the nearest placeable."""
+    """r3-terran-111: 12 depots filled the grid within 12 and no depot came for the rest of the
+    game. Then the ring out to placement_distance_max, one more query: the main's level only, clear
+    of the ramp's top, the nearest placeable."""
     near: Point = (36.0, 22.0)
     supply = AutoSupply(CFG.macro.auto_supply, TERRAN)
     reach, widest = supply.supply.placement_distance, supply.supply.placement_distance_max

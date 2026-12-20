@@ -68,7 +68,7 @@ def test_each_threshold_fails_a_game(
 
 
 def test_a_game_over_at_once_says_why() -> None:
-    """OldSunTempleLE_2v2 (2026-11-27): Victory at 0.0 s, the opponents had no slot. The reason
+    """OldSunTempleLE_2v2: Victory at 0.0 s, the opponents had no slot. The reason
     is said, not only "too few leases"."""
     won = check(values_of(summary(result="Victory", game_seconds=0.0), probe()), LIMITS, True)
     assert won == [
@@ -139,7 +139,7 @@ def test_cli_runs_a_list_of_opponents_under_one_lock(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """`--vs zerg,terran,protoss`: back to back, the machine lock taken once, each with its
-    matchup's build, results per opponent and a total (Protoss session, 2026-11-23)."""
+    matchup's build, results per opponent and a total."""
     import copilot.game_lock as game_lock
     from copilot import autotest, runner
     from copilot import main as cli
@@ -333,8 +333,8 @@ def test_spawn_names_are_checked_and_a_race_sets_its_own(tmp_path: Path) -> None
 
 def test_only_autotest_spawns_units() -> None:
     """`copilot play` never gets help: debug_create_unit is in copilot/ only in autotest.py,
-    and in bot.py for the Computer's reinforcements (deviation 264), which make units for an
-    enemy only (a team game's: each spawn's enemy, deviation 368): never ours or an ally's."""
+    and in bot.py for the Computer's reinforcements, which make units for an enemy
+    only (a team game's: each spawn's enemy): never ours or an ally's."""
     package = Path(__file__).resolve().parents[1] / "copilot"
     users = sorted(
         p.relative_to(package).as_posix()

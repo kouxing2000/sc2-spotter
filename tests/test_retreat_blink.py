@@ -45,7 +45,7 @@ def test_all_behaviors_are_built(race: str) -> None:
     emergency = [b.priority for b in built.values() if getattr(b, "emergency", False)]
     others = [b.priority for b in built.values() if not getattr(b, "emergency", False)]
     assert emergency and min(emergency) > max(others)
-    # micro_only: no macro, but the shared auto_deploy (micro with a mode, deviation 185)
+    # micro_only: no macro, but the shared auto_deploy (micro with a mode)
     assert build_behaviors(race_cfg, None).keys() == MICRO | {"auto_deploy"}
 
 
@@ -61,7 +61,7 @@ def test_retreat_triggers_on_low_hp_with_an_enemy_in_range_plus_one() -> None:
 
 
 def test_retreat_needs_low_hp_ranged_units() -> None:
-    """A flyer (deviation 241) only when anti-air presses it: zerglings shoot no air
+    """A flyer only when anti-air presses it: zerglings shoot no air
     (tests/test_air_micro.py has the rest)."""
     enemies = [ling(900, (53.0, 50.0))]
     healthy = snapshot([marine(hp=0.5)], enemies)

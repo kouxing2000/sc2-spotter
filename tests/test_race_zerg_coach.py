@@ -107,7 +107,7 @@ def test_worker_idle_counts_drones_in_eggs() -> None:
 
 
 def test_worker_idle_counts_drones_inside_extractors() -> None:
-    """Z28: 14 seen and 2 inside an extractor (SC2's worker supply 16) is the 16 of a base."""
+    """14 seen and 2 inside an extractor (SC2's worker supply 16) is the 16 of a base."""
     own = [hatchery(), *drones(14), *larva(1)]
     full = run(coach(), own, [10.0, 13.5], minerals=50, worker_mode="off", supply_workers=16)
     assert "worker_idle" not in rules(full)
@@ -159,7 +159,7 @@ def test_supply_lines_say_overlord() -> None:
     said = rules(run(c, own, [10.0], supply=(14, 14), supply_mode="remind"))
     assert said["supply_blocked"].text == MSG.reminder("supply_blocked")
     c = coach()
-    assert run(c, own, [10.0], supply=(14, 14)) == []  # auto: quiet (Steven's rule)
+    assert run(c, own, [10.0], supply=(14, 14)) == []  # auto: quiet
 
 
 def test_an_overlord_egg_is_one_on_the_way() -> None:
@@ -183,8 +183,8 @@ def supply_rules(
 
 
 def test_auto_supply_could_not_make_the_overlord_blocked() -> None:
-    """Steven, 2026-11-24: your money or larva went to your own units: 补领主 in auto too, once
-    supply has been blocked with no overlord on the way for starved_s (3 s)."""
+    """Your money or larva went to your own units: 补领主 in auto too, once supply has been blocked
+    with no overlord on the way for starved_s (3 s)."""
     own = [hatchery(), *drones(16)]
     fired = supply_rules(coach(), own, [(t, 30, 30) for t in (10.0, 11.0, 12.0, 13.0, 14.0)])
     assert fired == {"supply_blocked": [13.0]}  # 3 s after it started; then its cooldown (5 s)

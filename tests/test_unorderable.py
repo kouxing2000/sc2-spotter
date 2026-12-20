@@ -1,9 +1,8 @@
-"""Units that cannot take an order (simtest 2026-11-25, deviation 108): unseen_fire's moves to a
-sentry were refused 10 times (YouCantIssueCommandsToThatUnit: an oracle's Stasis Ward), and its
-restore of your group attack-move to a widow mine twice (NotSupported: it has no weapon). Rule 0
-keeps such units out of every behavior's leases, a lease ends without a restore when its unit
-is caught, a refusal that says so backs the unit off, and an attack restored to a unit with no
-weapon is a move."""
+"""Units that cannot take an order (seen in a simtest): unseen_fire's moves to a sentry were refused
+10 times (YouCantIssueCommandsToThatUnit: an oracle's Stasis Ward), and its restore of your group
+attack-move to a widow mine twice (NotSupported: it has no weapon). Rule 0 keeps such units out of
+every behavior's leases, a lease ends without a restore when its unit is caught, a refusal that says
+so backs the unit off, and an attack restored to a unit with no weapon is a move."""
 
 from __future__ import annotations
 
@@ -72,9 +71,9 @@ def test_rule_0_leaves_out_what_cannot_take_an_order_or_move() -> None:
     """Rule 0, every case in one table (it was four tests, two in test_lease_manager.py):
     - a unit missing, dead or a structure is no own living unit; an SCV that is constructing
       is busy;
-    - test audit (2026-11-25): the game refused low_hp_retreat's and auto_join's orders to
-      zealots and stalkers still warping in (NotSupported), and effect_dodge's move of larva;
-      a macro behavior morphs larva;
+    - the game refused low_hp_retreat's and auto_join's orders to zealots and stalkers still
+      warping in (NotSupported), and effect_dodge's move of larva; a macro behavior morphs
+      larva;
     - a sentry in stasis takes no order of any behavior; a fungaled marine cannot move, but
       it may mine;
     - a sieged tank (range 13) qualifies for kite and low_hp_retreat by range alone; their
@@ -186,7 +185,7 @@ def test_an_attack_restored_to_a_unit_with_no_weapon_is_a_move() -> None:
     assert restore_command(lease(1), snap) == Command(MOVE_MOVE, target_point=(60.0, 60.0))
     assert restore_command(lease(2), snap) == Command(ATTACK_ATTACK, target_point=(60.0, 60.0))
     # a carrier attacks all the same (threats.weapon_ranges, the pipeline's LeaseManager):
-    # its a-move stays an a-move (deviation 312; before, it flew on with a MOVE)
+    # its a-move stays an a-move (before, it flew on with a MOVE)
     armed = frozenset(CFG.threats.weapon_ranges)
     assert "CARRIER" in armed
     attack = Command(ATTACK_ATTACK, target_point=(60.0, 60.0))

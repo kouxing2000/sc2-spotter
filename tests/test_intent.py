@@ -99,10 +99,9 @@ def test_signal_b_different_ability_or_target() -> None:
 
 
 def test_signal_b_reads_a_battlecruisers_own_orders_as_the_general_ones() -> None:
-    """A BC's orders carry its own abilities (scenario terran_yamato, 2026-12-10; deviation 248):
-    the bot's move shows as MOVE_BATTLECRUISER (3776), and once its Yamato is fired the game
-    gives it ATTACK_BATTLECRUISER (3771) at the target. Neither is a take-back; a hold (3778)
-    after the bot's move still is."""
+    """A BC's orders carry its own abilities (scenario terran_yamato): the bot's move shows as
+    MOVE_BATTLECRUISER (3776), and once its Yamato is fired the game gives it ATTACK_BATTLECRUISER
+    (3771) at the target. Neither is a take-back; a hold (3778) after the bot's move still is."""
     detector, _ = make()
     cases = {
         "own move": (3776, (40.5, 30.2), None, set()),
@@ -120,7 +119,7 @@ def test_signal_b_reads_a_battlecruisers_own_orders_as_the_general_ones() -> Non
 
 
 def test_signal_b_reads_a_carrier_past_its_interceptor_build() -> None:
-    """Deviation 362: a carrier building interceptors shows BUILD_INTERCEPTORS (1042) first and
+    """A carrier building interceptors shows BUILD_INTERCEPTORS (1042) first and
     the bot's attack after it: not a take-back (214 in the kept runs, air_focus's mostly). Only
     building: the attack is over, sent again. Your move under the build still takes it back."""
     detector, _ = make()
@@ -151,9 +150,9 @@ def test_signal_b_target_unit_changed() -> None:
 
 
 def test_signal_b_the_next_target_after_the_bots_target_died_is_the_games() -> None:
-    """simtest 2026-11-24 (deviation 166): kite attacked a drone, the drone died (or went into
-    its extractor) and the reaper auto-acquired the next one; no human command was observed,
-    yet signal B took the lease back 8 times in 85 s (a tug of war)."""
+    """A simtest: kite attacked a drone, the drone died (or went into its extractor) and the reaper
+    auto-acquired the next one; no human command was observed, yet signal B took the lease back 8
+    times in 85 s (a tug of war)."""
     detector, _ = make()
     attack = Command(ATTACK_ATTACK, target_tag=700)
     reaper = unit(1, "REAPER", orders=[order(ATTACK_ATTACK, target=701)])
@@ -170,7 +169,7 @@ def test_signal_b_the_next_target_after_the_bots_target_died_is_the_games() -> N
 
 
 def test_signal_b_idle_is_not_a_take_back_but_short_of_target_is_stalled() -> None:
-    """Storm scenario 2026-11-22: bumped marines stop short; a human stop shows in signal A."""
+    """Storm scenario: bumped marines stop short; a human stop shows in signal A."""
     detector, _ = make()
     arrived = detector.detect(snapshot([unit(1, pos=(40.3, 30.2))], step=20), {1: lease(1)})
     short = detector.detect(snapshot([unit(1, pos=(38.0, 30.0))], step=20), {1: lease(1)})
@@ -197,9 +196,9 @@ def test_signal_b_auto_acquire_after_a_move_is_stalled_not_a_take_back() -> None
 
 
 def test_signal_b_a_stopped_unit_pushed_aside_is_not_a_take_back() -> None:
-    """t-micro game 2026-12-04 (deviation 201): march stops marines for the marauders to walk
-    past; SC2 gives a stopped unit it pushes aside a short move (16 after the bot's 4). Not the
-    human's, and nothing to re-send (it goes idle again). A move after a bot move is still read
+    """A t-micro game: march stops marines for the marauders to walk past; SC2 gives a stopped unit
+    it pushes aside a short move (16 after the bot's 4). Not the human's, and nothing to re-send (it
+    goes idle again). A move after a bot move is still read
     (test_signal_b_different_ability_or_target), and the human's move arrives in signal A."""
     detector, _ = make()
     stop = Command.halt()
@@ -253,9 +252,9 @@ def test_unleased_order_changes_when_enabled_skip_bot_echoes() -> None:
 
 
 def test_signal_b_skips_a_bot_command_the_game_never_carried_out() -> None:
-    """simtest 2026-11-24 (deviation 166): kite's attack was answered Success and never
-    carried out (no echo); the reaper kept attacking its old target and signal B took the
-    lease back 6 loops later. Not echoed (waited for, or gone missing): not compared."""
+    """A simtest: kite's attack was answered Success and never carried out (no echo); the reaper
+    kept attacking its old target and signal B took the lease back 6 loops later. Not echoed (waited
+    for, or gone missing): not compared."""
     detector, ledger = make()
     attack = Command(ATTACK_ATTACK, target_tag=700)
     issued = ledger.issue(1, attack, 100, 5, behavior="kite")

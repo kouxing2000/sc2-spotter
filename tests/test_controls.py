@@ -89,7 +89,7 @@ def test_listener_queues_bound_actions_only() -> None:
     assert off.drain() == []
 
 
-# ---------------------------------------------------------------- combos (deviation 214)
+# -------------------------------------------------------------------------------- combos
 
 
 @pytest.mark.parametrize(
@@ -105,7 +105,7 @@ def test_listener_queues_bound_actions_only() -> None:
     ],
 )
 def test_hotkey_names_are_kept_in_one_form(written: str, kept: str) -> None:
-    """Steven, 2026-12-07 ("加组合键 Ctrl+F9"): a combo in any case and modifier order."""
+    """Combos like Ctrl+F9: a combo in any case and modifier order."""
     assert hotkey_name(written) == kept
     assert HotkeysConfig(scout=written).scout == kept
 
@@ -213,10 +213,10 @@ def test_the_listener_hears_pynputs_keys(monkeypatch: pytest.MonkeyPatch) -> Non
     """The keyboard listener as started: pynput's own Key and KeyCode objects in its press and
     release callbacks (a fake Listener class: no hook, no OS input).
 
-    Then the default scout key, Ctrl+E (2026-12-08, deviation 217), as pynput reports it on
-    Windows: E's virtual key 0x45 with the control character chr(5). Held, Windows repeats
-    both ctrl's and E's presses: one scout. E alone, or E still held after ctrl is let go,
-    sends none (E is SC2's: the MULE, a build key)."""
+    Then the default scout key, Ctrl+E, as pynput reports it on Windows: E's virtual key 0x45
+    with the control character chr(5). Held, Windows repeats both ctrl's and E's presses: one
+    scout. E alone, or E still held after ctrl is let go, sends none (E is SC2's: the MULE, a
+    build key)."""
     from pynput import keyboard
 
     made: list[dict[str, Any]] = []

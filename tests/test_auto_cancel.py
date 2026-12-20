@@ -1,4 +1,4 @@
-"""auto_cancel (copilot/macro/auto_cancel.py, deviation 150): a building under construction or a
+"""auto_cancel (copilot/macro/auto_cancel.py): a building under construction or a
 cocoon about to be destroyed before it is done is cancelled, when that keeps min_value. What SC2
 gives back was measured first (scenario cancel_refunds): 75% of a building and a Zerg drone; a
 cocoon's unit; research, units in training and building morphs are refunded when the building
@@ -100,7 +100,7 @@ def test_a_cocoon_with_a_unit_worth_it() -> None:
 
 def test_a_burst_that_just_began_counts_at_its_own_rate() -> None:
     """Full for 3 s, then 160 off a 400 depot in two steps (0.18 s): over the whole 1.5 s window
-    that read as 107 a second (2.25 s left: not cancelled; lean 2026-11-26 lost a ravager cocoon
+    that read as 107 a second (2.25 s left: not cancelled; a lean run lost a ravager cocoon
     so); over its last third (0.5 s) it is 330 a second, 0.7 s left: cancelled."""
     game = game_with(depot())
     assert hit(game, DEPOT, 0.0, 34) == []  # 3 s untouched

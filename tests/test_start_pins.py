@@ -1,5 +1,5 @@
-"""Every team game's start locations pinned at launch, drawn at random (deviation 359; Steven,
-2026-12-17: "Fresh each launch"): copilot/start_pins.py and the runner's copy in the run folder."""
+"""Every team game's start locations pinned at launch, drawn at random, fresh each launch:
+copilot/start_pins.py and the runner's copy in the run folder."""
 
 from __future__ import annotations
 

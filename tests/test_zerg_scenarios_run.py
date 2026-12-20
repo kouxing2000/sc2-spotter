@@ -1,8 +1,7 @@
-"""zerg_group, zerg_larva, zerg_money and zerg_tell play through scenarios/trials.py's
-run_scenario (refactor batch 2): the same game as before (Zerg against a VeryEasy Zerg, not
-realtime, the same time limits, now seed 1), scenario.json with the fixed fields, the exit
-code from the verdict and the game's error. Without SC2: the game is a fake that plays no step,
-so every check fails."""
+"""zerg_group, zerg_larva, zerg_money and zerg_tell play through scenarios/trials.py's run_scenario:
+the same game as before (Zerg against a VeryEasy Zerg, not realtime, the same time limits, now seed
+1), scenario.json with the fixed fields, the exit code from the verdict and the game's error.
+Without SC2: the game is a fake that plays no step, so every check fails."""
 
 from __future__ import annotations
 

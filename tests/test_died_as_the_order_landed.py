@@ -1,11 +1,11 @@
-"""The 10 commands the game refused in Steven's 3rax game (2026-12-06, runs/20261206-210858;
-deviation 237). Read again in its replay, loop by loop: every one was for a unit, or an attack
-target, that died in the game loop between the observation the command was made from and the
-loop it landed in (real time: one loop later). A MOVE to a dead unit is NotSupported
-(baneling_split 4, low_hp_retreat 2, support_safety 1: marines, a marauder, a medivac), an
-ATTACK on a dead target Error (kite 3: a reaper on a drone and a broodling, a marine on a
-roach). Nothing was wrong with the orders: the ledger counts them as dropped (`unit_gone`,
-`target_gone`), not as the game's refusals, and backs no unit off for them."""
+"""The 10 commands the game refused in a 3rax game. Read again in its replay, loop by loop:
+every one was for a unit, or an attack target, that died in the game loop between the
+observation the command was made from and the loop it landed in (real time: one loop later). A
+MOVE to a dead unit is NotSupported (baneling_split 4, low_hp_retreat 2, support_safety 1:
+marines, a marauder, a medivac), an ATTACK on a dead target Error (kite 3: a reaper on a drone
+and a broodling, a marine on a roach). Nothing was wrong with the orders: the ledger counts
+them as dropped (`unit_gone`, `target_gone`), not as the game's refusals, and backs no unit off
+for them."""
 
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ def test_a_refusal_for_a_unit_or_target_that_died_as_it_landed_is_a_drop(
 
 
 def test_the_same_refusal_for_a_unit_that_lives_is_still_the_games() -> None:
-    """A unit in stasis, or a move SC2 does not take: refused, and backed off (deviation 108)."""
+    """A unit in stasis, or a move SC2 does not take: refused, and backed off."""
     manager, ledger, _ = make()
     snap = snapshot(army(unit(1, "MARINE")), loop=100)
     assert manager.try_acquire(LeaseRequest(1, "low_hp_retreat", 48, 67, "keep"), snap, ON).accepted

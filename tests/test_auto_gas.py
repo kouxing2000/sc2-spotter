@@ -1,5 +1,5 @@
 """auto_gas (copilot/macro/auto_gas.py): finished gas buildings get their workers, for every
-race (Steven, 2026-11-23: "the miner/worker auto build/assign seems not works for gas")."""
+race."""
 
 from __future__ import annotations
 
@@ -269,7 +269,7 @@ def test_a_gas_worker_you_send_to_build_is_replaced_at_once() -> None:
 
 def test_a_just_finished_refinery_waits_for_its_builder() -> None:
     """The SCV that built a refinery mines it by itself: without the wait the copilot sent 3
-    more in the same instant (expand scenario 2026-11-23: 4 on one refinery)."""
+    more in the same instant (expand scenario: 4 on one refinery)."""
     grace = config({**ONLY_GAS, "macro": {**ONLY_GAS["macro"], "auto_gas": {}}})
     assert grace.macro.auto_gas.finished_grace_s == 1.0
     game = base_game(grace)

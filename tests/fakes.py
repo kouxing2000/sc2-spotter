@@ -1,4 +1,4 @@
-"""Fake units, snapshots, sinks and a tiny game loop for offline tests (spec section 10)."""
+"""Fake units, snapshots, sinks and a tiny game loop for offline tests."""
 
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ def _key(value: Any) -> Hashable:
 def config(changes: dict[str, Any] | None = None) -> Config:
     """The shipped config (default.yaml and the race files) with `changes`. Each set of changes
     is read and checked once a session (a load was most of pytest's time: 800 of them, about
-    37 s, 2026-11-27); every call gets its own deep copy, so a test that changes a list or a
+    37 s); every call gets its own deep copy, so a test that changes a list or a
     dict in its config does not change the next test's."""
     key = _key(changes or {})
     cfg = _SHIPPED.get(key)
@@ -98,7 +98,7 @@ def unit(
 
 
 # ---------------------------------------------------------------- units the tests share
-# One definition each (they were copied into 4-6 test files; test audit, 2026-11-25). A test
+# One definition each (they were copied into 4-6 test files). A test
 # that needs another value passes it: marine(1, pos, health_max=55.0).
 
 
@@ -412,7 +412,7 @@ class Game:
         self.toggles: list[ObservedToggle] = []
         self._toggle_echoes: list[ObservedToggle] = []
         self.hotkeys: list[str] = []
-        self.selection: tuple[int, ...] = (1,)  # the human has one of his units selected
+        self.selection: tuple[int, ...] = (1,)  # the human has one of their units selected
         self.selected: set[int] = set()  # the raw is_selected units (the scout key's)
         self.upgrades: set[str] = set()  # UpgradeId names researched
         # other Snapshot fields as they are (expansions, enemy_starts, base, sight...)
@@ -1167,7 +1167,7 @@ def namespace(**kw: Any) -> argparse.Namespace:
 
 
 def fake_play_games(monkeypatch: Any, run_game: Callable[..., Any]) -> None:
-    """copilot/runner.py's play_games (SC2 hosted, deviation 347) faked as burnysc2's run_game
+    """copilot/runner.py's play_games (SC2 hosted) faked as burnysc2's run_game
     was: `run_game(map_settings, players, realtime=, game_time_limit=, random_seed=)` once, for
     the session's first game; players[0].ai is its CopilotBot. No SC2."""
     from sc2 import maps

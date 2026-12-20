@@ -1,8 +1,7 @@
-"""auto_worker's every-race rules (deviation 188; Zerg's Z37 and Z39 first, Steven 2026-11-26:
-"我们很多逻辑不是只在同一个种族上起作用"): a townhall being built counts in the worker target,
-and the build's next step keeps its minerals. Terran's command center and Protoss's nexus here
-(the shared copilot/macro/auto_worker.py); Zerg's larva in tests/test_race_zerg_macro.py (the
-same code: LarvaDrones subclasses it)."""
+"""auto_worker's every-race rules: a townhall being built counts in the
+worker target, and the build's next step keeps its minerals. Terran's command center and Protoss's
+nexus here (the shared copilot/macro/auto_worker.py); Zerg's larva in tests/test_race_zerg_macro.py
+(the same code: LarvaDrones subclasses it)."""
 
 from __future__ import annotations
 
@@ -70,7 +69,7 @@ def ticks(game: Game, n: int) -> list[tuple[int, Any]]:
 
 @pytest.mark.parametrize("race", sorted(RACES))
 def test_a_townhall_being_built_counts_in_the_worker_target(race: str) -> None:
-    """Z37 for every race: a full main (16 workers) and a natural being built that is done
+    """For every race: a full main (16 workers) and a natural being built that is done
     within idle_worker.lookahead_s (120 s): 2 workers a field it will have, so the main trains
     while it builds. Its build time is the game data's (`build_time`); unknown: done."""
 
@@ -120,10 +119,10 @@ def gas_game(race: str, progress: float, kind: str = "", **changes: Any) -> Game
 
 @pytest.mark.parametrize("race", sorted(RACES))
 def test_a_gas_building_being_built_counts_in_the_worker_target(race: str) -> None:
-    """Deviation 212 (Steven's 3rax game, runs/20261206-210858: no SCV from 0:55 to 1:10, the
-    refinery's 3 came only once it was done): a gas building being built counts at what
-    auto_gas will put on it once done (its plan starts a new one at workers_per_gas), done
-    within idle_worker.lookahead_s as a townhall being built; the rich one too."""
+    """A gas building being built counts at what auto_gas will put on it once done (its plan
+    starts a new one at workers_per_gas), done within idle_worker.lookahead_s as a townhall being
+    built; the rich one too. A 3rax game trained no SCV from 0:55 to 1:10 when the refinery's 3
+    counted only once it was done."""
     game = gas_game(race, 0.4)
     snap, _ = game.tick()
     assert behavior(game).target(snap) == 16 + 3
@@ -165,7 +164,7 @@ def at(
 
 @pytest.mark.parametrize("race", sorted(RACES))
 def test_the_builds_next_step_keeps_its_minerals(race: str) -> None:
-    """Z39 for every race (the shared auto_worker trained away the 150 the player saved for
+    """For every race (the shared auto_worker trained away the 150 the player saved for
     the 16 barracks / gateway): at the step's supply a worker only from the minerals above its
     cost; before it, as before; once it is due 20 s (build_yield_s), as before."""
     assert trained(race, ticks(step_game(race, None, 160), 8)) == 1  # no build: as before
@@ -184,7 +183,7 @@ def test_the_builds_next_step_keeps_its_minerals(race: str) -> None:
 
 @pytest.mark.parametrize("race", sorted(RACES))
 def test_you_have_build_react_s_once_the_money_is_there(race: str) -> None:
-    """Z39: the step's money is kept while it comes in; once it is there, build_react_s (6 s)
+    """The step's money is kept while it comes in; once it is there, build_react_s (6 s)
     to start it; then the workers go on, and the summary counts the wait."""
     game = step_game(race, at(race, 16), 150)
     assert trained(race, ticks(game, 8)) == 0  # 150 there, yours: 6 s from now
@@ -196,9 +195,9 @@ def test_you_have_build_react_s_once_the_money_is_there(race: str) -> None:
 
 @pytest.mark.parametrize("race", sorted(RACES))
 def test_a_structure_at_the_start_supply_keeps_its_minerals_past_build_yield_s(race: str) -> None:
-    """Z46 for every race (deviation 203): a 12 barracks / 12 gateway (due from the game's
-    first step: `at_start`) keeps its 150 with no build_yield_s while the game time is within
-    opening_hold_s (40 s); later, or a step due later on, Z39 as before."""
+    """For every race: a 12 barracks / 12 gateway (due from the game's first step: `at_start`)
+    keeps its 150 with no build_yield_s while the game time is within opening_hold_s (40 s); later,
+    or a step due later on, build_yield_s as before."""
     opening = NextStep(RACES[race][3], 12, None, 150, 0, 25.0, at_start=True)
 
     def at_time(step: NextStep, seconds: float, changes: dict[str, Any] | None = None) -> int:
@@ -210,7 +209,7 @@ def test_a_structure_at_the_start_supply_keeps_its_minerals_past_build_yield_s(r
         return trained(race, ticks(game, 8))
 
     assert at_time(opening, 25.0) == 0  # due 25 s, 140 of its 150: still kept
-    assert at_time(replace(opening, at_start=False), 25.0) == 1  # Z39: past build_yield_s
+    assert at_time(replace(opening, at_start=False), 25.0) == 1  # past build_yield_s
     assert at_time(replace(opening, due_for_s=41.0), 41.0) == 1  # past opening_hold_s
     off = {"macro": {"auto_worker": {"opening_hold_s": 0.0}}}
     assert at_time(opening, 25.0, off) == 1  # 0: off
@@ -218,8 +217,8 @@ def test_a_structure_at_the_start_supply_keeps_its_minerals_past_build_yield_s(r
 
 @pytest.mark.parametrize("race", sorted(RACES))
 def test_the_supply_building_waits_for_the_opening_structure(race: str) -> None:
-    """Z46: the shared auto_supply leaves the opening structure's minerals alone: at 13/15
-    (2 left: the opening's depot or pylon is wanted, P10 saves every mineral for it) with 140
+    """The shared auto_supply leaves the opening structure's minerals alone: at 13/15
+    (2 left: the opening's depot or pylon is wanted, and it saves every mineral for it) with 140
     it holds nothing, so the player can place the 12 barracks / gateway at 150; with 250 the
     100 above it are the supply building's. Without an opening step it holds as before."""
     opening = NextStep(RACES[race][3], 12, None, 150, 0, 3.0, at_start=True)
@@ -233,7 +232,7 @@ def test_the_supply_building_waits_for_the_opening_structure(race: str) -> None:
         game.tick()
         return [h.who for h in game.copilot.holds]
 
-    assert held(None, 90) == ["auto_supply"]  # P10: saving for it, as before
+    assert held(None, 90) == ["auto_supply"]  # saving for it, as before
     assert held(opening, 140) == []  # the 150 are the barracks' / gateway's
     assert "auto_supply" in held(opening, 250)  # 250 - 150: the supply building's 100
     supply = game_of(race).copilot.behaviors["auto_supply"]

@@ -1,6 +1,6 @@
-"""Build steps (Steven, 2026-11-23, before going to sleep): a missed step is said twice at most,
-several of one building are said with how many, a step whose building is missing says to build
-that first, and every build in builds/ is checked step by step. No SC2: snapshots by hand."""
+"""Build steps: a missed step is said twice at most, several of one building are said with how
+many, a step whose building is missing says to build that first, and every build in builds/ is
+checked step by step. No SC2: snapshots by hand."""
 
 from __future__ import annotations
 
@@ -332,8 +332,8 @@ COUNT_WORDS = {"两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八"
 
 @pytest.mark.parametrize("build", BUILDS, ids=[f"{b.race}-{b.key}" for b in BUILDS])
 def test_a_step_that_says_how_many_has_that_many_steps(build: BuildOrder) -> None:
-    """ "四只蟑螂" is four ROACH steps at that supply, so the coach waits for four (the audit
-    2026-11-23 found eight steps that said a count and counted one). "第三个" is not a count."""
+    """ "四只蟑螂" is four ROACH steps at that supply, so the coach waits for four (eight
+    steps once said a count and counted one). "第三个" is not a count."""
     import re
 
     messages = load_messages(race=build.race)

@@ -1,7 +1,7 @@
-"""auto_yamato (copilot/races/terran_yamato.py; Steven, 2026-12-10, deviations 245-249) in the fake
-game, played as Terran, and the lease manager's channel rule (lease.keep_channels, deviation
-247). The fake game has no game data and no get_available_abilities: each step the test says
-which BCs the game lists Yamato for (`step`), and the behavior gets the units' values.
+"""auto_yamato (copilot/races/terran_yamato.py) in the fake game, played as Terran, and the lease
+manager's channel rule (lease.keep_channels). The fake game has no game data and no
+get_available_abilities: each step the test says which BCs the game lists Yamato for (`step`), and
+the behavior gets the units' values.
 """
 
 from __future__ import annotations
@@ -121,7 +121,7 @@ def human_yamato(game: Game, tag: int, target: int) -> None:
 
 
 def test_one_yamato_at_the_thor_none_at_the_marines() -> None:
-    """Steven's case: two BCs, a Thor (400) and marines (50, not worth it). The nearer BC fires
+    """Two BCs, a Thor (400) and marines (50, not worth it). The nearer BC fires
     at the Thor; the other does not (160 left after one: less than a whole Yamato), not while
     the shot is on the way, nor after it landed (the guns finish it)."""
     game = yamato_game(bc(1), bc(2, (40.0, 52.0)), enemies=(foe(50, "THOR"), *marines()))
@@ -186,10 +186,10 @@ def die(game: Game, tag: int) -> None:
 
 
 def test_a_yamato_that_kills_is_a_hit() -> None:
-    """Steven's game 20261210-134803: 12 casts, "0 hits seen" (deviation 254). A corruptor
-    (200) the Yamato kills leaves no drop to see: it died 2.7 s after the order, its BC had
-    fired 0.4 s before (the order gone, the target alive). A hit, killed: the BC cools down
-    (not asked about), the lease is over, the report says so."""
+    """A game's report said 12 casts, "0 hits seen". A corruptor (200) the Yamato kills leaves no
+    drop to see: it died 2.7 s after the order, its BC had fired 0.4 s before (the order gone, the
+    target alive). A hit, killed: the BC cools down (not asked about), the lease is over, the report
+    says so."""
     game = yamato_game(bc(1), enemies=(foe(50, "CORRUPTOR", life=200.0),))
     assert step(game) == [(1, 50)]
     steps(game, 2.2)  # the channel
@@ -206,7 +206,7 @@ def test_a_yamato_that_kills_is_a_hit() -> None:
 
 
 def test_guns_that_kill_the_target_first_are_not_a_hit() -> None:
-    """The target dies before the Yamato could land (deviation 254): 1 s after the order (the
+    """The target dies before the Yamato could land: 1 s after the order (the
     age: under hit_after_s), or 2.2 s after it with the BC still channelling (its order went
     in the step the target died, as the game drops an order at a dead unit: it never fired).
     No hit, no cooldown: the game's list decides the BC's next Yamato."""
@@ -228,11 +228,10 @@ def test_what_is_worth_a_yamato() -> None:
     a Thor cloaked or invulnerable, or on a spot out of our vision; one beyond the reach (the
     range 10 + walk 1, edge to edge). An immortal (375, not in `prefer`) is.
 
-    Steven's game 20261210-134803 (deviation 253): Yamatos at ravagers (200) with 116-120
-    left, overseers (200), infestors with 82-90 left. A type not in `prefer` needs min_value
-    250 and min_left_other x 240 = 120 left: a ravager at full life (120) and an overseer are
-    not shot, a corruptor (250) at 200 is, at 110 it is not. An infestor (in `prefer`) keeps
-    min_left: at 90 it is shot (72 or more), at 60 not.
+    In a game, Yamatos went at ravagers (200) with 116-120 left, overseers (200), infestors with
+    82-90 left. A type not in `prefer` needs min_value 250 and min_left_other x 240 = 120 left: a
+    ravager at full life (120) and an overseer are not shot, a corruptor (250) at 200 is, at 110 it
+    is not. An infestor (in `prefer`) keeps min_left: at 90 it is shot (72 or more), at 60 not.
 
     A second of steps a case: one Yamato at a target worth it, none at the others."""
     cases: dict[str, tuple[tuple[UnitView, ...], bool]] = {
@@ -351,7 +350,7 @@ def test_a_bc_the_lease_manager_refused_leaves_the_target_to_another() -> None:
     assert step(game) == [(2, 50)]
 
 
-# ---------------------------------------------------------------- the channel (deviation 247)
+# ---------------------------------------------------------------- the channel
 
 
 def lease_manager(**lease: Any) -> LeaseManager:
@@ -393,8 +392,8 @@ def test_our_own_cast_is_not_preempted() -> None:
 
 def test_the_game_s_attack_after_the_shot_is_not_a_take_back() -> None:
     """As it fires, the game gives the BC an attack on the target (ATTACK_BATTLECRUISER, 3771:
-    scenario terran_yamato). Not your take-back (deviation 248): the lease ends as done and
-    gives the BC its own order back (restore prior)."""
+    scenario terran_yamato). Not your take-back: the lease ends as done and gives the BC its own
+    order back (restore prior)."""
     hold = AbilityId.HOLDPOSITION_HOLD.value
     game = yamato_game(bc(1, orders=(order(hold),)), enemies=(foe(50, "THOR"),))
     assert step(game) == [(1, 50)]

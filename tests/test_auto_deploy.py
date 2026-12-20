@@ -1,4 +1,4 @@
-"""auto_deploy (copilot/micro/behaviors/auto_deploy.py, deviation 185): units of its table deploy
+"""auto_deploy (copilot/micro/behaviors/auto_deploy.py): units of its table deploy
 when they stop, undeploy for your far order and carry it out, deploy on the way as enemies come,
 and deploy again where they get to, each kind at its place. No SC2: snapshots by hand, the
 pipeline through tests/fakes.Game."""
@@ -42,7 +42,7 @@ UNBURROW = AbilityId.BURROWUP_WIDOWMINE.value
 SETTLE = seconds_to_loops(DEPLOY.settle_s)
 ARRIVE = seconds_to_loops(DEPLOY.arrive_s)
 TANK_ROW, MINE_ROW = DEPLOY.units[TANK], DEPLOY.units[MINE]
-# the liberator's row switched on (it is yours by default, deviation 297): its tests as before
+# the liberator's row switched on (it is yours by default): its tests as before
 LIB_ON = DEPLOY.model_copy(
     update={
         "units": {
@@ -242,7 +242,7 @@ def test_deployed_on_the_way_it_goes_on_with_your_order_once_quiet() -> None:
 
 
 def test_the_review_cases() -> None:
-    """An independent review (2026-11-26) found these; each was a sequence that went wrong."""
+    """An independent review found these; each was a sequence that went wrong."""
     target = (80.0, 50.0)
     # your order a step after the copilot's siege (not shown yet): undeployed once it is sieged
     d = deployer()
@@ -355,7 +355,7 @@ def test_a_near_order_or_focus_fire_leaves_it_deployed() -> None:
 
 
 def test_a_deployed_unit_you_had_selected_counts_as_ordered() -> None:
-    """SC2 drops a move to a sieged tank without an echo (terran_siege, 2026-11-26): your
+    """SC2 drops a move to a sieged tank without an echo (scenario terran_siege): your
     order shows only the others' tags; the tank was in your selection."""
     units = [tank(1, sieged=True), *bio()]
     d = deployer()
@@ -416,7 +416,7 @@ def arrived(d: AutoDeploy, *, start_x: float = 50.0, at_x: float = 70.0) -> list
 
 
 def test_each_kind_deploys_at_its_place() -> None:
-    """Steven: "寡妇雷稍微靠前埋一点, 坦克可能往后架一点"."""
+    """Widow mines burrow a little ahead, tanks siege a little behind."""
     d = deployer()
     there = arrived(d)
     assert run(d, snapshot(there, loop=300)) == {}
@@ -542,8 +542,8 @@ def test_your_order_in_a_game_unsieges_and_goes() -> None:
 
 
 def test_a_mine_gets_your_attack_as_a_move_and_still_deploys_on_the_way() -> None:
-    """SC2 refuses an attack to a widow mine alone (NotSupported; scenario terran_deploy,
-    2026-11-26): the copilot gives it your A-move as a move to the same place."""
+    """SC2 refuses an attack to a widow mine alone (NotSupported; scenario terran_deploy):
+    the copilot gives it your A-move as a move to the same place."""
     d = deployer()
     hear(d, group_order((80.0, 50.0), [2, 10, 11, 12]), 100)
     units = [mine(2, burrowed=True, weapon_cooldown=-1.0), *bio()]
@@ -568,7 +568,7 @@ def liberator(tag: int = 5, pos: Point = (50.0, 50.0), ground: bool = False, **k
 
 
 def test_the_liberator_row() -> None:
-    """Steven, 2026-11-26: "人族好像也有一个飞机, 也有类似的特性" (the liberator's ground mode)."""
+    """Terran has a flyer that deploys too: the liberator's ground mode."""
     assert LIB_ROW.deployed == LIBAG and LIB_ROW.at_spot and LIB_ROW.place == "ahead"
     kind = deployer(LIB_ON).kinds[LIB]
     assert (kind.deploy, kind.undeploy) == (AG, AA) == (2558, 2560)
@@ -632,7 +632,7 @@ def test_your_own_liberator_morph_is_respected() -> None:
 
 
 def test_march_may_pace_them_only_while_they_walk_your_order() -> None:
-    """The coordinator, 2026-11-26: deploy goes first. `holding()` tells march (common logic's,
+    """Deploy goes first. `holding()` tells march (common logic's,
     not in try-all yet) which units are auto_deploy's: deployed, undeploying for your order,
     walking to their place; not the fast units, not a tank walking your order."""
     from fakes import FakeSwitches
@@ -677,12 +677,12 @@ def test_march_may_pace_them_only_while_they_walk_your_order() -> None:
 
 # ---------------------------------------------------------------- every race
 
-# A row each race could add (docs/races/terran.md, "接口"); here for the test only: the Zerg
-# and Protoss sessions add their real rows to config/default.yaml
+# A row each race could add; here for the test only (a race's real rows are in
+# config/default.yaml)
 # Terran's shipped row in a game: test_every_tank_deploys_in_one_step_in_no_lease_cap and
 # test_your_order_in_a_game_unsieges_and_goes.
 RACE_ROWS: dict[str, tuple[str, dict[str, Any]]] = {
-    "zerg": ("LURKERMP", {}),  # the shipped row (the Zerg session, Z42)
+    "zerg": ("LURKERMP", {}),  # the shipped row
     "protoss": (
         "OBSERVER",
         {
@@ -697,7 +697,7 @@ RACE_ROWS: dict[str, tuple[str, dict[str, Any]]] = {
 
 @pytest.mark.parametrize("race", ["zerg", "protoss"])
 def test_every_race_deploys_its_rows_in_a_game(race: str) -> None:
-    """agents.md (2026-11-26): a shared behavior is tested for each race. A unit of the table
+    """A shared behavior is tested for each race (CONTRIBUTING.md). A unit of the table
     deploys once stopped, and undeploys for your far order, in a game of that race."""
     mobile, row = RACE_ROWS[race]
     changes: dict[str, Any] = {"game": {"race": race}}
@@ -720,7 +720,7 @@ def test_every_race_deploys_its_rows_in_a_game(race: str) -> None:
     assert (1, Command(kind.undeploy)) in now, race
 
 
-# ---------------------------------------------------------------- Zerg's rows (Z42)
+# ---------------------------------------------------------------- Zerg's rows
 
 ZERG = get_race("zerg")
 LURKER, LURKER_DOWN = "LURKERMP", "LURKERMPBURROWED"
@@ -794,7 +794,7 @@ def test_zergs_rows_a_lurker_and_two_crawlers() -> None:
 
 
 def test_lurkers_burrow_at_the_armys_front() -> None:
-    """Steven: "潜伏者跟着部队前沿钻地". Your A-move of 4 zerglings and 2 lurkers to x=70."""
+    """Lurkers burrow at the army's front. Your A-move of 4 zerglings and 2 lurkers to x=70."""
     d = zerg_deployer()
     lings = [(0.0, -2.0), (0.0, 0.0), (0.0, 2.0), (-1.0, 0.0)]
     lurkers = [(-1.0, -1.0), (-1.0, 1.0)]
@@ -924,7 +924,8 @@ def test_a_crawler_never_roots_on_the_way() -> None:
 
 
 def test_your_far_order_uproots_crawlers_and_they_root_where_they_get_to() -> None:
-    """Steven: "你 A 或移动它们时, 拔起、走过去, 到了在菌毯上扎下"."""
+    """When you A-move or move them, they uproot, walk there and root on creep where they get
+    to."""
     d = zerg_deployer(ground())
     rooted = [crawler(1, rooted=True), crawler(2, (53.0, 50.0), rooted=True, spore=True)]
     hear(d, observed(99, MOVE_MOVE, [1, 2], (70.0, 50.0)), 100)
@@ -944,7 +945,7 @@ def test_your_far_order_uproots_crawlers_and_they_root_where_they_get_to() -> No
 
 
 def test_the_liberator_is_yours_by_default() -> None:
-    """Steven, 2026-12-14 ("拿掉解放者"; deviation 297): never deployed or lifted by the copilot."""
+    """The liberator is left out: never deployed or lifted by the copilot."""
     assert not DEPLOY.units[LIB].auto and DEPLOY.units[TANK].auto and DEPLOY.units[MINE].auto
     d = deployer()
     assert LIB not in d.kinds and LIBAG not in d.deployed_types

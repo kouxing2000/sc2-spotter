@@ -147,9 +147,9 @@ def test_unleased_names_the_race_worker(drill: TakebackDrill, kept: str) -> None
 
 
 def test_the_larva_trial_makes_room_for_drones_with_the_human_morph() -> None:
-    """2026-12-17 (deviation 355, the amove trial before it): room made before the human acted
-    was filled at once by 16 larvae, and auto_worker had nothing to resume. The room comes in
-    the step of his morph now, so it is work the copilot must hold for the pause."""
+    """Room made before the human acted was filled at once by 16 larvae, and auto_worker had nothing
+    to resume (as in the amove trial before it). The room comes in the step of the human's morph
+    now, so it is work the copilot must hold for the pause."""
     import asyncio
 
     drill = ZergCoControlScenario(1, 3.0)
@@ -172,6 +172,6 @@ def test_the_larva_trial_makes_room_for_drones_with_the_human_morph() -> None:
     )
     trial = Trial(5, "larva")
     assert asyncio.run(drill.start_trial(game, trial)) == "act"
-    assert calls == []  # no room before he acts
+    assert calls == []  # no room before the human acts
     asyncio.run(drill.act_other(game, trial))
     assert calls == ["LARVATRAIN_ZERGLING", "room"]

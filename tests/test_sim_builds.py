@@ -1,8 +1,8 @@
 """The simulated player's worker builds (scenarios/sim_races.py `Hands.build`, `check`;
-scenarios/simtest.py `_build_step`), every race: a build order is done once a new structure
-stands at its spot, not when it is sent; one not taken (the game refused it) is ordered again at
-another spot. 2026-11-27, zvtbane: the drone's Baneling Nest was refused
-(CantBuildLocationInvalid) and the player took the step as done, no nest all game."""
+scenarios/simtest.py `_build_step`), every race: a build order is done once a new structure stands
+at its spot, not when it is sent; one not taken (the game refused it) is ordered again at another
+spot. In zvtbane the drone's Baneling Nest was refused (CantBuildLocationInvalid) and the player
+took the step as done, no nest all game."""
 
 from __future__ import annotations
 
@@ -221,7 +221,7 @@ def words(item: str, say: str, say_en: str = "") -> BuildStep:
 
 
 def test_a_steps_words_put_its_building_at_the_natural_or_the_third() -> None:
-    """2026-12-15, carrierturtle: "分矿光子炮" is at the natural, as Steven reads it."""
+    """carrierturtle: "分矿光子炮" is at the natural, as a player reads it."""
     assert base_of(words("PHOTONCANNON", "分矿光子炮，放在基地前面")) == 1
     assert base_of(words("SHIELDBATTERY", "分矿第二个护盾充能器")) == 1
     assert base_of(words("SHIELDBATTERY", "三矿护盾充能器")) == 2

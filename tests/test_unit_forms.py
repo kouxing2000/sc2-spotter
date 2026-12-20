@@ -1,7 +1,7 @@
-"""A unit's other forms (copilot/unit_forms.py; the main session, 2026-11-26: scouting knew no
-observer once auto_deploy put it in surveillance mode): the tool, the deploy table agreeing with
-it, and its users (scouting's lookers, support_safety's hidden enemies, the plan's counts, the
-armies' values, power for a Protoss building). No SC2."""
+"""A unit's other forms (copilot/unit_forms.py; scouting knew no observer once auto_deploy put it in
+surveillance mode): the tool, the deploy table agreeing with it, and its users (scouting's lookers,
+support_safety's hidden enemies, the plan's counts, the armies' values, power for a Protoss
+building). No SC2."""
 
 from __future__ import annotations
 

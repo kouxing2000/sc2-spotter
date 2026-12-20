@@ -1,8 +1,8 @@
-"""auto_chrono's key path (deviation 340; Steven, 2026-12-15: "对开关分清楚是提醒还是自动帮忙加速，
-这种关键路径上的东西都可以用来加速"): copilot/coach/key_path.py (what the build and its plan wait
-for), the `chrono: true` build steps, and copilot/races/protoss_chrono.py's order, remind line
-and screen label. tests/test_race_protoss.py has the rest of auto_chrono.
-"""  # noqa: RUF002 (his words, with their full-width commas)
+"""auto_chrono's key path (its switch says clearly whether it reminds or boosts by itself, and
+whatever is on the key path can be boosted): copilot/coach/key_path.py (what the build and its
+plan wait for), the `chrono: true` build steps, and copilot/races/protoss_chrono.py's order,
+remind line and screen label. tests/test_race_protoss.py has the rest of auto_chrono.
+"""
 
 from __future__ import annotations
 

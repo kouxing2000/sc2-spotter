@@ -74,7 +74,7 @@ def test_spawn_spot_is_exactly_gap_away_with_a_straight_open_line() -> None:
 
 
 def test_setup_and_player() -> None:
-    assert Setup().gap == DEFAULT_GAP == 4.0 and not Setup().drill  # G1: Steven chose 4
+    assert Setup().gap == DEFAULT_GAP == 4.0 and not Setup().drill  # G1's gap
     drill = Setup.for_drill(4.0)
     assert drill.drill and drill.gap == 4.0 and drill.settle_s > Setup().settle_s
     assert player(1) == 1 and player(2) == 2

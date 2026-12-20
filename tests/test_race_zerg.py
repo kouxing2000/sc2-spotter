@@ -1,4 +1,4 @@
-"""Zerg's own files (docs/races/zerg.md): copilot/races/zerg.py and zerg_settings.py,
+"""Zerg's own files: copilot/races/zerg.py and zerg_settings.py,
 config/races/zerg.yaml and zerg.zh.yaml, builds/zerg/. The behaviors are in
 tests/test_race_zerg_macro.py, the coach in tests/test_race_zerg_coach.py; tests/test_races.py
 checks Zerg against the shared contract. Run: uv run pytest tests/test_race_zerg*.py
@@ -99,7 +99,7 @@ def test_the_game_facts() -> None:
         "transfuse": "auto_transfuse",
         "transfusion": "auto_transfuse",
         "bile": "auto_bile",
-        "lurker": "auto_deploy",  # the shared auto_deploy's Zerg rows (Z42)
+        "lurker": "auto_deploy",  # the shared auto_deploy's Zerg rows
         "burrow": "auto_deploy",
         "crawler": "auto_deploy",
         "spine": "auto_deploy",
@@ -138,7 +138,7 @@ def test_zerg_macro_behaviors_and_modes() -> None:
         ("auto_cancel", "auto"),  # shared (copilot/macro/auto_cancel.py)
         ("auto_deploy", "auto"),  # shared (copilot/micro/behaviors/auto_deploy.py)
         ("auto_step", "off"),  # shared, off by default (copilot/macro/auto_step.py)
-        ("auto_transfuse", "auto"),  # zerg_casts.py (Z40, Z41), priority 47
+        ("auto_transfuse", "auto"),  # zerg_casts.py, priority 47
         ("auto_bile", "auto"),
         ("auto_inject", "auto"),
         ("auto_queens", "auto"),
@@ -201,7 +201,7 @@ def test_zerg_settings() -> None:
     assert settings.larva_short == LarvaShortConfig()
     played = config({"game": {"race": "zerg"}}).for_race()
     terran = CFG.for_race()
-    # zerg.yaml's own values replace the shared ones (Z6, Z13, Z7); the rest stays shared
+    # zerg.yaml's own values replace the shared ones; the rest stays shared
     assert played.lease.macro_max_concurrent > terran.lease.macro_max_concurrent
     assert played.macro.auto_supply != terran.macro.auto_supply
     assert played.macro.auto_supply.lead_s == CFG.macro.auto_supply.lead_s  # the shared 25 s

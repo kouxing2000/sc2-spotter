@@ -1,5 +1,5 @@
-"""auto_prismatic: void rays turn on Prismatic Alignment against armored targets (Steven,
-2026-11-29: "可以加自动开启"; deviation 197). copilot/races/protoss_prismatic.py."""
+"""auto_prismatic: void rays turn on Prismatic Alignment against armored targets.
+copilot/races/protoss_prismatic.py."""
 
 from __future__ import annotations
 

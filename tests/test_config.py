@@ -19,9 +19,9 @@ from copilot.config import (
 )
 from copilot.micro.registry import BEHAVIOR_IDS
 
-# The shipped defaults the spec (section 10) or Steven chose, in one place: the behaviors' own
-# tests check what a behavior does with its config and the values derived from it (max_loops),
-# not these numbers (test audit, 2026-11-25). Changing a default on purpose: change it here.
+# The shipped defaults, in one place: the behaviors' own tests check what a behavior does with
+# its config and the values derived from it (max_loops), not these numbers. Changing a default
+# on purpose: change it here.
 SHIPPED = load_config()
 SHIPPED_DEFAULTS: list[tuple[str, object]] = [
     ("game.race", "terran"),
@@ -35,7 +35,7 @@ SHIPPED_DEFAULTS: list[tuple[str, object]] = [
     ("lease.human_cooldown_s", 3.0),
     ("lease.ledger_match_loops", 8),
     ("lease.group_order_min_units", 3),
-    # Steven, 2026-12-17, "Right-click gives back": only a group a-move keeps a lease (355)
+    # a right-click gives the unit back: only a group a-move keeps a lease
     ("lease.group_order_keeps", ["ATTACK_ATTACK", "ATTACK"]),
     ("lease.macro_max_concurrent", 2),
     ("behaviors.effect_dodge.priority", 100),
@@ -44,9 +44,9 @@ SHIPPED_DEFAULTS: list[tuple[str, object]] = [
     ("behaviors.effect_dodge.emergency", True),
     ("behaviors.effect_dodge.min_human_quiet_ms", 0),
     ("behaviors.effect_dodge.label", "AI-dodge"),
-    ("behaviors.effect_dodge.air", True),  # Steven, 2026-12-14: flyers dodge too (296)
-    ("behaviors.effect_dodge.capped", False),  # Steven, 2026-12-15: in no lease cap (298)
-    ("behaviors.effect_dodge.free_spot", True),  # its way out on no unit standing there (298)
+    ("behaviors.effect_dodge.air", True),  # flyers dodge too
+    ("behaviors.effect_dodge.capped", False),  # in no lease cap
+    ("behaviors.effect_dodge.free_spot", True),  # its way out on no unit standing there
     ("behaviors.baneling_split.priority", 90),
     ("behaviors.baneling_split.max_duration_s", 1.2),
     ("behaviors.baneling_split.restore", "prior"),
@@ -74,10 +74,10 @@ SHIPPED_DEFAULTS: list[tuple[str, object]] = [
     ("threats.air_effects", {"PSISTORMPERSISTENT", "RAVAGERCORROSIVEBILECP", "NUKEPERSISTENT"}),
     ("overlay.enabled", True),
     ("intent.signal_b_unleased", False),
-    ("macro.idle_worker.idle_s", 6.0),  # Steven: 3 s was too short
+    ("macro.idle_worker.idle_s", 6.0),  # 3 s was too short
     ("macro.idle_worker.human_park_s", 60.0),
-    ("limits.max_wall_s", 240.0),  # Steven, 2026-11-27: 4 minutes a test is fine (was 3)
-    ("limits.long_wall_s", 480.0),  # Steven, 2026-12-14: a one-off full simtest, 8 minutes
+    ("limits.max_wall_s", 240.0),  # 4 minutes a test
+    ("limits.long_wall_s", 480.0),  # a one-off full simtest, 8 minutes
     ("limits.startup_s", 40.0),
 ]
 
@@ -101,11 +101,10 @@ def test_default_rules() -> None:
     cfg = SHIPPED
     assert list(cfg.behaviors.by_id()) == list(BEHAVIOR_IDS)
     for name, macro in cfg.macro.by_id().items():  # every shared macro behavior starts on auto
-        # but auto_step, which Steven asked to be off until he turns it on (2026-11-27)
+        # but auto_step, off until the player turns it on
         assert macro.mode == ("off" if name == "auto_step" else "auto"), name
         assert macro.restore == "keep" and macro.label.isascii()
-    # master and mute on Steven's mouse side buttons, and the scout key (Ctrl+E since
-    # 2026-12-08, deviation 217)
+    # master and mute on the mouse side buttons, and the scout key (Ctrl+E)
     assert cfg.hotkeys.bindings() == {"mouse5": "master", "mouse4": "mute", "ctrl+e": "scout"}
 
 

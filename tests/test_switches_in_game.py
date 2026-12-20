@@ -1,8 +1,7 @@
-"""The new behaviors switchable everywhere (2026-11-26, the main session for Steven's test;
-deviation 190): each in the assists (the start window, --assist) with its races, its
-Chinese name and its values; the coach's rules (the plan, the scout, "钱够了", the two hints)
-switched on their own, before the game and in it (!plan off...); !status says what is not on and
-puts every switch in the game chat; !help puts every command there. No SC2."""
+"""The newer behaviors switchable everywhere: each in the assists (the start window, --assist) with
+its races, its Chinese name and its values; the coach's rules (the plan, the scout, "钱够了", the
+two hints) switched on their own, before the game and in it (!plan off...); !status says what is not
+on and puts every switch in the game chat; !help puts every command there. No SC2."""
 
 from __future__ import annotations
 
@@ -43,7 +42,7 @@ CFG = config()
 CATALOG = catalog(CFG)
 MSG = load_messages()
 EVERY = RACE_NAMES
-# the behaviors of the last two days, as the main session listed them: (kind, races)
+# the behaviors checked here: (kind, races)
 NEW = {
     "auto_cancel": (MACRO, EVERY),
     "auto_mule": (MACRO, ("terran",)),
@@ -66,7 +65,7 @@ NEW = {
     "build_afford": (GENERAL, EVERY),
     "production_more": (GENERAL, ("terran", "protoss")),  # Zerg's form: larva_short
     "gas_more": (GENERAL, EVERY),
-    "build_skip": (GENERAL, EVERY),  # !skip, !upgrade: 2026-11-30
+    "build_skip": (GENERAL, EVERY),  # !skip, !upgrade
     "upgrade_next": (GENERAL, EVERY),
 }
 
@@ -279,8 +278,8 @@ def test_help_puts_every_command_in_the_chat(race: str) -> None:
 
 @pytest.mark.parametrize("language", ["zh", "en"])
 def test_status_and_group_on_say_the_groups(language: str) -> None:
-    """auto_group's groups as chosen before the game (2026-11-29: the start window's numbers):
-    after its state in the !status chat and after `!group on`; not when it is off."""
+    """auto_group's groups as chosen before the game (the start window's numbers): after its state
+    in the !status chat and after `!group on`; not when it is off."""
     groups = {"group": 3, "exclude_group": 0}
     game = Game(config({"game": {"language": language}, "auto_group": groups}))
     game.tick()
@@ -357,13 +356,13 @@ def test_the_plan_is_off_the_screen_when_switched_off() -> None:
     assert any(args[0].startswith("PLAN:") for args, _ in client.of("debug_text_screen"))
 
 
-# ---------------------------------------------------------------- !skip and !upgrade (2026-11-30)
+# ---------------------------------------------------------------- !skip and !upgrade
 
 
 def skip_and_upgrade_switch_in_game(race: str) -> None:
-    """The two rules added on 2026-11-30 (getting ready to open-source), every race: the chat
-    word switches the config, the voice says it, !status and the status line show it off.
-    A game of its own: the rules switched off above would be on the status line too."""
+    """The two rules build_skip and upgrade_next, every race: the chat word switches the config, the
+    voice says it, !status and the status line show it off. A game of its own: the rules switched
+    off above would be on the status line too."""
     game = Game(config({"game": {"race": race}}))
     coach = game.copilot.coach
     game.chat = ["!skip off", "!upgrade off"]

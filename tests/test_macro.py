@@ -1,4 +1,4 @@
-"""Auto-macro behaviors (deviation 36): idle_worker, auto_supply, auto_repair, and their modes."""
+"""Auto-macro behaviors: idle_worker, auto_supply, auto_repair, and their modes."""
 
 from __future__ import annotations
 
@@ -94,7 +94,7 @@ def building(tag: int, ability: int) -> UnitView:
 
 
 def test_a_depot_builder_goes_back_to_mining_at_once() -> None:
-    """Steven, G3 game 2026-11-22: "the scv after build the supply should go back immediately"."""
+    """The SCV that built a Supply Depot goes back to mining at once."""
     worker = IdleWorker(CFG.macro.idle_worker, TERRAN)
     for loop in (100, 102, 104):
         builder = building(1, TERRANBUILD_SUPPLYDEPOT)
@@ -136,7 +136,7 @@ def test_quick_return_after_is_the_races_and_checked() -> None:
 def test_macro_cap_and_no_army_needed_keep_restores_nothing() -> None:
     game = Game(NO_REPAIR)
     cap = game.copilot.cfg.lease.macro_max_concurrent  # Terran's (config/races/terran.yaml)
-    assert cap == 6  # 4 before deviation 250: four repairers on one target
+    assert cap == 6  # it was 4: four repairers on one target
     game.add(cc(), *[scv(t, (32.0, 30.0 + t)) for t in range(1, cap + 2)])
     game.mineral_fields = MINERALS
     first: list[int] = []
@@ -154,7 +154,7 @@ def test_macro_cap_and_no_army_needed_keep_restores_nothing() -> None:
 
 
 def test_scv_the_human_parked_is_left_alone_for_human_park_s() -> None:
-    """Steven's game 2026-11-22: an SCV he moved to a build spot was pulled to mine. (A park
+    """An SCV the player moved to a build spot used to be pulled to mine. (A park
     of 10 s here, not the 60 s of the yaml: the same rule in a sixth of the steps.)"""
     short = {"auto_repair": {"mode": "off"}, "idle_worker": {"human_park_s": 10.0}}
     game = Game(config({"macro": short}))
@@ -290,7 +290,7 @@ def test_remind_mode_speaks_instead_of_acting_and_off_is_silent() -> None:
     assert game.telemetry.of("control")[-1]["mode"] == "off"
 
 
-# ---------------------------------------------------------------- repair duty (Steven, 2026-11-22)
+# ---------------------------------------------------------------- repair duty
 
 
 def tank(tag: int, pos: tuple[float, float], hp: float = 1.0) -> UnitView:
@@ -372,8 +372,8 @@ def test_escort_scv_repairs_the_tank_and_stays_with_it() -> None:
     assert 1 not in game.copilot.manager.leases and not [t for t, _ in sent if t == 1]
 
 
-# ---------------------------------------------------------------- what to repair (2026-11-25)
-# Steven (his words: config/default.yaml, auto_repair): machines first; buildings only townhalls.
+# ---------------------------------------------------------------- what to repair
+# config/default.yaml, auto_repair: machines first; buildings only townhalls.
 
 
 def hurt_building(
@@ -456,7 +456,7 @@ def test_no_miner_is_pulled_across_the_map() -> None:
 
 
 def test_a_pulled_miner_does_not_follow_the_machine_out_of_the_base() -> None:
-    """Value run 2026-11-25 (v-t-1v1-on-s1 8:40): four miners went after their hellions across
+    """A value run (v-t-1v1-on-s1, 8:40): four miners went after their hellions across
     the map until repair_max_s, and took every macro lease slot (a depot builder stood 20 s)."""
     game = Game(NO_WORK)
     game.minerals = 200
@@ -542,7 +542,7 @@ def test_a_just_sent_depot_counts_and_its_spot_is_reserved() -> None:
     assert supply.reserved() == []  # building now: the spot is taken for real
 
 
-# ---------------------------------------------------------------- auto_worker (Steven, game 3)
+# ---------------------------------------------------------------- auto_worker
 
 from copilot.macro.auto_worker import AutoWorker, train_ability  # noqa: E402
 
@@ -592,9 +592,9 @@ def test_no_scv_when_poor_blocked_at_target_or_busy() -> None:
 
 
 def test_workers_inside_a_gas_building_still_count() -> None:
-    """protoss_build 2026-11-24 (deviation 105): a worker inside a gas building is not in the
-    observation, so counting the units seen came 2-3 short with 8 on gas and trained past the
-    target (43 probes for 41). SC2's worker supply counts them; the larger of the two."""
+    """A worker inside a gas building is not in the observation, so counting the units seen came 2-3
+    short with 8 on gas and trained past the target (protoss_build: 43 probes for 41). SC2's worker
+    supply counts them; the larger of the two."""
 
     def ask(seen: int, supply_workers: float) -> list:  # type: ignore[type-arg]
         worker = AutoWorker(CFG.macro.auto_worker, TERRAN)
@@ -714,7 +714,7 @@ def test_budget_holds_per_behavior_for_one_step() -> None:
 
 
 def test_a_depot_and_an_scv_never_spend_the_same_minerals() -> None:
-    """Autotest 2026-11-23: both ordered in one step with 100-149 minerals; SC2 refused the
+    """An autotest: both ordered in one step with 100-149 minerals; SC2 refused the
     SCV (never echoed) and it came 5 s later. Supply goes first (priority 30 > 25)."""
     from copilot.micro.registry import build_behaviors
 
@@ -768,7 +768,7 @@ AMOVE = AbilityId.ATTACK_ATTACK.value
 
 def group_order(game: Game, ability: int = AMOVE) -> list[tuple[int, Command]]:
     """The human orders the builder and two miners at once (3 units: a group order), an a-move
-    on the ground by default (the one group order that keeps a lease: deviation 355)."""
+    on the ground by default (the one group order that keeps a lease)."""
     from fakes import observed
 
     for tag in (1, 2, 3):
@@ -782,17 +782,16 @@ def group_order(game: Game, ability: int = AMOVE) -> list[tuple[int, Command]]:
 def test_a_group_amove_keeps_the_builder_on_its_build_order(
     monkeypatch: pytest.MonkeyPatch, builder_stays: bool
 ) -> None:
-    """Steven's rule ("No, keep helping"; since deviation 355 only for an a-move on the
-    ground): the lease is kept and the build order sent again; it is not done while the
-    building is not placed (the Protoss session's protoss_cocontrol: the probe followed the
-    move and the lease ended)."""
+    """An a-move on the ground keeps the builder helping: the lease is kept and the build
+    order sent again; it is not done while the building is not placed (in protoss_cocontrol
+    the probe followed the move and the lease ended)."""
     game, builder = builder_game(monkeypatch, builder_stays)
     sent = group_order(game)
     assert (builder, BUILD) in sent  # the same build order again, at once
     assert game.telemetry.of("group_order_kept")[-1]["tag"] == builder
     assert game.copilot.manager.leases[builder].behavior == "auto_supply"  # not ended
     # exactly one re-send: a second identical one was dropped by burnysc2, never echoed
-    # (Protoss session, 2026-11-23: one echo missing per group order)
+    # (one echo was missing per group order)
     _, sent = game.tick()
     assert sent == [] and builder in game.copilot.manager.leases
     reasserts = game.telemetry.of("group_order_reassert")
@@ -836,14 +835,14 @@ def test_a_probe_places_then_follows_the_group_amove(monkeypatch: pytest.MonkeyP
 def test_a_group_move_takes_the_builder_back_and_another_one_builds(
     monkeypatch: pytest.MonkeyPatch, ability: int
 ) -> None:
-    """Deviation 355 (Steven, 2026-12-17, "Right-click gives back"): a group move or
-    right-click with the builder in it takes it back, as an order to it alone: the build order
-    is not sent again, it is his for human_cooldown_s. auto_supply drops it: once the order is
-    given up (ORDER_SETTLE_S) the spot is free and another miner, one he did not order, builds."""
+    """A group move or right-click with the builder in it takes it back, as an order to it
+    alone: the build order is not sent again, it is the player's for human_cooldown_s.
+    auto_supply drops it: once the order is given up (ORDER_SETTLE_S) the spot is free and
+    another miner, one the player did not order, builds."""
     from copilot.lease.models import TagState
 
     game, builder = builder_game(monkeypatch, builder_stays=True)
-    game.add(scv(4, (36.0, 33.0), gathering=True))  # a miner he did not order
+    game.add(scv(4, (36.0, 33.0), gathering=True))  # a miner the player did not order
     sent = group_order(game, ability)
     assert sent == []  # no build order again, no restore
     manager = game.copilot.manager
@@ -863,7 +862,7 @@ def test_a_group_move_takes_the_builder_back_and_another_one_builds(
         new = [t for t, c in sent if c.ability_id == TERRANBUILD_SUPPLYDEPOT]
         if new:
             break
-        assert all(t not in (1, 2, 3) for t, _ in sent)  # nothing to the ones he ordered
+        assert all(t not in (1, 2, 3) for t, _ in sent)  # nothing to the ones the player ordered
     assert new == [4]
 
 
@@ -893,7 +892,7 @@ def balance_snap(own: list[UnitView], loop: int = 200):  # type: ignore[no-untyp
 
 
 def test_a_full_main_sends_its_surplus_to_the_base_with_room() -> None:
-    """Steven, 2026-11-23: "I see there are 27/16 workers" (new workers mine where trained)."""
+    """A main had 27/16 workers (new workers mine where trained)."""
     worker = IdleWorker(CFG.macro.idle_worker, TERRAN)
     own = two_bases(main_workers=22, natural_workers=4)
     snap = balance_snap(own)
@@ -910,8 +909,8 @@ def test_a_full_main_sends_its_surplus_to_the_base_with_room() -> None:
 
 def test_how_many_the_main_sends_to_the_natural() -> None:
     """Down to ideal and never past the room, balance_per_step at most; none when the bases are
-    even, nowhere has room or there is one base. Steven, 2026-11-23 ("not works for 2nd, 3rd
-    bases"): the main at 18/16 and the natural at 3/16 moved nothing (18 = ideal + slack).
+    even, nowhere has room or there is one base. The main at 18/16 and the natural at 3/16
+    used to move nothing (18 = ideal + slack).
     With a base balance_min_room (4) short, the main sends its 2 extra; with room 3 it still
     waits for the slack."""
     table = [
@@ -1019,7 +1018,7 @@ def test_two_bases_over_by_as_much_do_not_crash() -> None:
 
 
 def test_no_repair_that_costs_gas_while_there_is_none() -> None:
-    """Test audit (2026-11-25): the game refused 36 repairs (NotEnoughVespene): SCVs on
+    """The game refused 36 repairs (NotEnoughVespene): SCVs on
     stalkers in the kite scenario, a siege tank, with 0 gas. With the game data's costs, a
     machine that cost gas waits for gas; one that cost none is repaired."""
     repair = AutoRepair(CFG.macro.auto_repair, TERRAN)
@@ -1035,7 +1034,7 @@ def test_no_repair_that_costs_gas_while_there_is_none() -> None:
     assert {u.tag for u in repair.damaged(rich)} == {300, 301, 302}
 
 
-# ---------------------------------------------------------------- depot spots (2026-11-26)
+# ---------------------------------------------------------------- depot spots
 # v-t-1v1-on-s1: seven depots flush on a 2-cell grid walled an SCV in at (94, 32); it stood
 # idle 11 times and idle_worker sent it to mine 12 times.
 

@@ -1,7 +1,6 @@
-"""scout_run: one key sends the units selected to scout (Steven, 2026-12-06/07: "设置某一个键，
-就能让这个兵去探路"; "F9 is okay, make the key configurable, and cancel is just give it a new
-command?"; after the route: "make this configurable in option page", home by default).
-"""  # noqa: RUF002 (his words, full-width)
+"""scout_run: one key sends the units selected to scout. The key is configurable, a new command
+cancels a run, and where a scout goes after the route is a setting in the start window (home by
+default)."""
 
 from __future__ import annotations
 
@@ -103,8 +102,8 @@ def walk(g: Game, tag: int = 1, steps: int = 30) -> None:
 
 
 def later(g: Game, seconds: float) -> None:
-    """Steps for this long (a jump of the loop would echo our last command too late for the
-    ledger to know it: his take-back)."""
+    """Steps for this long (a jump of the loop would echo our last command too late for the ledger
+    to know it: the player's take-back)."""
     for _ in range(round(seconds * 22.4 / g.step_loops)):
         g.tick()
 
@@ -359,8 +358,9 @@ def test_the_key_again_calls_it_back() -> None:
 
 
 def test_the_first_request_is_asked_so_his_last_command_does_not_hold_it() -> None:
-    """LeaseRequest.asked: the key is his newest order; his take-back cooldown (rule 2), the
-    cooldown (3) and his last command (4) do not hold it back. The rest still do."""
+    """LeaseRequest.asked: the key is the player's newest order; the player's take-back cooldown
+    (rule 2), the cooldown (3) and the player's last command (4) do not hold it back. The rest still
+    do."""
     cfg = config()
     m = LeaseManager(cfg.lease, step_loops=2)
     units = [unit(1, "SCV"), unit(2)]
@@ -452,9 +452,9 @@ def test_a_scout_lost_is_said_and_its_route_goes_to_another() -> None:
 
 def test_the_hotkey_and_the_chat_word_reach_it() -> None:
     listener = HotkeyListener(config().hotkeys)
-    listener.press_combo("f9")  # F9 alone: SC2's achievements panel, not ours (deviation 214)
+    listener.press_combo("f9")  # F9 alone: SC2's achievements panel, not ours
     assert listener.drain() == []
-    listener.press_combo("ctrl+f9")  # SC2 opens its panel for this too (deviation 217)
+    listener.press_combo("ctrl+f9")  # SC2 opens its panel for this too
     listener.press_combo("e")  # E alone is SC2's (the MULE, a build key)
     assert listener.drain() == []
     listener.press_combo("ctrl+e")

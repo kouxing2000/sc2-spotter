@@ -1,4 +1,4 @@
-"""Zerg's queens (Steven, 2026-11-23: inject queens and creep queens): the roles
+"""Zerg's queens (inject queens and creep queens): the roles
 (copilot/races/zerg_macro.py QueenRoles), auto_queens (zerg_queens.py) and auto_creep
 (zerg_creep.py), in the fake game played as Zerg, plus the summary hook they report through.
 
@@ -152,14 +152,14 @@ def test_an_inject_queen_also_injects_a_hatchery_without_one() -> None:
 # ---------------------------------------------------------------- auto_queens
 
 
-# ---------------------------------------------------------------- every base an inject queen (Z31)
+# ---------------------------------------------------------------- every base an inject queen
 
 FAR: Point = (130.0, 50.0)  # a new base no queen is near
 
 
 def test_a_base_out_of_reach_takes_the_nearest_queen_beyond_creep_queens() -> None:
-    """Steven, 2026-11-25: "not every base has queen". A finished hatchery with no queen in
-    reach takes the nearest one beyond creep_queens (2), at any distance."""
+    """Every base gets a queen: a finished hatchery with no queen in reach takes the nearest one
+    beyond creep_queens (2), at any distance."""
     roles = QueenRoles(10.0, HALLS, creep_queens=2)
     units = (
         hatchery(1),
@@ -224,9 +224,8 @@ def test_a_queen_you_commanded_is_not_fetched() -> None:
 
 
 def test_four_bases_seven_queens_four_inject_three_creep() -> None:
-    """The simtest of 2026-11-25 (simtest-zerg-20261125-011350): 4 bases, 7 queens, 2 of them
-    inject queens. creep_queens (2) is what stays creep while a base lacks one; the seventh
-    queen stays a creep queen (nothing else to do)."""
+    """A simtest had 4 bases, 7 queens, 2 of them inject queens. creep_queens (2) is what stays
+    creep while a base lacks one; the seventh queen stays a creep queen (nothing else to do)."""
     far = [(130.0, 50.0), (50.0, 130.0), (130.0, 130.0)]
     halls = [hatchery(1), *(hatchery(5 + i, p) for i, p in enumerate(far))]
     queens = [queen(30, (53.0, 50.0))] + [queen(31 + i, (60.0 + 3 * i, 60.0)) for i in range(6)]
@@ -393,7 +392,7 @@ def test_an_inject_queen_is_saved_for_a_creep_queen_is_not() -> None:
 
 
 def test_queens_and_drones_share_the_step_supply() -> None:
-    """zerg_cocontrol 2026-11-23: two queens and two drones against 4 supply left; the game
+    """zerg_cocontrol: two queens and two drones against 4 supply left; the game
     dropped the drones. The queens claim theirs first, the drones get what is left."""
     larva = [unit(t, "LARVA", (50.0 + 0.1 * i, 48.0)) for i, t in enumerate((10, 11, 12))]
     mining = (order(GATHER, target=MINERAL),)
@@ -494,7 +493,7 @@ def test_every_goal_on_creep_no_tumor() -> None:
         assert tumors_sent(game.tick()[1]) == []
 
 
-# ---------------------------------------------------------------- creep queens' lanes (Z32)
+# ---------------------------------------------------------------- creep queens' lanes
 
 THIRD: Point = (50.0, 80.0)
 SOUTH: Point = (50.0, 20.0)  # a base nobody has taken: a goal
@@ -523,8 +522,8 @@ def three_bases(*creep_queens: UnitView, disks: list[tuple[Point, float]] | None
 
 
 def test_creep_queens_work_different_fronts_from_different_bases() -> None:
-    """Steven, 2026-11-25: "did we try to balance them between bases?" Both creep queens stand
-    at the main; each gets her own goal and her own base, and her tumor goes her way."""
+    """Creep queens are balanced between bases: both stand at the main; each gets her own goal and
+    her own base, and her tumor goes her way."""
     game = three_bases(queen(31, (48.0, 56.0)), queen(34, (49.0, 57.0)))
     _, sent = game.tick()
     creep = behavior(game, "auto_creep")
@@ -618,8 +617,7 @@ def test_your_group_amove_keeps_the_creep_lease() -> None:
 
 
 def test_your_group_move_takes_the_creep_queen_back() -> None:
-    """Deviation 355 (Steven, 2026-12-17, "Right-click gives back"): a group move is his, as
-    an order to her alone; no tumor sent again."""
+    """A group move is the player's, as an order to her alone; no tumor sent again."""
     lings = [unit(40, "ZERGLING", (54.0, 58.0)), unit(41, "ZERGLING", (54.0, 59.0))]
     game = creep_game(queen(31, (48.0, 56.0)), *lings)
     game.tick()
@@ -686,9 +684,9 @@ class SeenCreep(FakeCreep):
 
 
 def test_a_tumor_spreads_only_to_a_spot_in_vision() -> None:
-    """r3-zerg-hgp, 2026-11-25: a spread refused CantSeeBuildLocation (a spot up a cliff:
-    creep gives no vision, a tumor below sees no higher ground). Z34: a tumor's spot is one
-    in vision now; with none, no spread (tried again later)."""
+    """r3-zerg-hgp: a spread refused CantSeeBuildLocation (a spot up a cliff: creep gives no vision,
+    a tumor below sees no higher ground). A tumor's spot is one in vision now; with none, no spread
+    (tried again later)."""
     disks = [(HALL, 11.0), ((60.0, 50.0), 10.0)]
     game = creep_game(tumor(60, (60.0, 50.0)), disks=disks)
     creep = behavior(game, "auto_creep")
@@ -1013,7 +1011,7 @@ def test_your_group_amove_keeps_the_walk_back() -> None:
 
 
 def test_a_spot_the_game_refused_is_not_chosen_again() -> None:
-    """zerg_queens 2026-11-24: CantFindPlacementLocation at the same spot three times."""
+    """zerg_queens: CantFindPlacementLocation at the same spot three times."""
     game = creep_game(queen(31, (48.0, 56.0)))
     creep: AutoCreep = behavior(game, "auto_creep")
     snap, sent = game.tick()
@@ -1039,8 +1037,8 @@ def test_a_spot_the_game_refused_is_not_chosen_again() -> None:
 
 
 # ---------------------------------------------------------------- give way to a fight at home
-# Steven 2026-12-08 (deviation 223): his game runs/20261208-204719 sent a creep queen to a tumor
-# at 4:25, during the defense of his main, and walked her home with a MOVE.
+# In a game a creep queen went to a tumor at 4:25, during the defense of the main, and the
+# player had to walk her home with a MOVE.
 
 ATTACK = AbilityId.ATTACK_ATTACK.value
 RAIDER: Point = (57.0, 44.0)  # 7.2 from the inject queen 30 (a fight), 9.2 from the main
@@ -1124,7 +1122,7 @@ def test_give_way_off_and_remind() -> None:
     assert ("可以铺军毯", False) not in remind.speaker.lines
 
 
-# ------------------------------------------------------------ the build (Z45)
+# ---------------------------------------------------------------- the build
 
 HATCH = NextStep("HATCHERY", None, 1.0, 300, 0, 0.0)  # "the third at 0:01", due now
 
@@ -1145,9 +1143,9 @@ def covered(minerals: int, step: NextStep | None, changes: dict[str, Any] | None
 
 
 def test_queens_leave_the_builds_step_its_minerals() -> None:
-    """hgp, zvtbane 2026-11-27: the third hatchery due, auto_queens trained the build's later
-    queens with its 300. While the step keeps its minerals from the drones (Z39), a queen only
-    from the minerals above them; no "补女王" for it (the money is the build's)."""
+    """hgp, zvtbane: the third hatchery due, auto_queens trained the build's later queens with its
+    300. While the step keeps its minerals from the drones, a queen only from the minerals above
+    them; no "补女王" for it (the money is the build's)."""
     assert trained(covered(400, None).tick()[1]) == [1, 5]  # no build: as before
     game = covered(400, HATCH)
     for _ in range(5):
@@ -1161,7 +1159,7 @@ def test_queens_leave_the_builds_step_its_minerals() -> None:
 
 
 def test_queens_wait_for_the_step_as_the_drones_do() -> None:
-    """The same rule as Z39's: not once the step is due build_yield_s (you are not following
+    """The same rule as the drones': not once the step is due build_yield_s (you are not following
     the build), not for a step waiting for its gas, not before its time; a step by supply once
     a queen would take the supply past it."""
     late = replace(HATCH, due_for_s=21.0)
@@ -1177,7 +1175,7 @@ def test_queens_wait_for_the_step_as_the_drones_do() -> None:
 
 
 def test_queens_go_on_once_you_had_build_react_s_with_the_money() -> None:
-    """Z39's build_react_s (6 s): the money is there and you did not start the step."""
+    """build_react_s (6 s), as for the drones: the money is there and you did not start the step."""
     game = covered(400, HATCH)
     assert trained(game.tick()[1]) == []  # 400 there, the step's: 6 s from now
     for _ in range(ticks_for(game, 6.5)):
@@ -1188,9 +1186,9 @@ def test_queens_go_on_once_you_had_build_react_s_with_the_money() -> None:
 
 
 def test_the_builds_queen_is_saved_for() -> None:
-    """zvpmacro 2026-11-27: the build's third queen (a creep queen) waited 32 s for 175
-    minerals the drones kept taking, and the third hatchery behind it was late. The build's
-    queen step is the copilot's (Z39 leaves it to auto_queens): saved for, the drones wait."""
+    """zvpmacro: the build's third queen (a creep queen) waited 32 s for 175 minerals the drones
+    kept taking, and the third hatchery behind it was late. The build's queen step is the copilot's
+    (auto_worker leaves it to auto_queens): saved for, the drones wait."""
     larva = [unit(t, "LARVA", (50.0 + 0.1 * i, 48.0)) for i, t in enumerate((10, 11, 12))]
     mining = (order(GATHER, target=MINERAL),)
     drones = [unit(100 + i, "DRONE", (46.0, 50.0), orders=mining) for i in range(12)]

@@ -1,7 +1,6 @@
-"""Terran's first skills (Steven, 2026-11-26): auto_mule, auto_scan, auto_stim (auto_siege went
-into the shared auto_deploy: tests/test_auto_deploy.py)
-(copilot/races/terran_*.py) and the cast lease they use (copilot/lease/manager.py, deviation
-180). No SC2: snapshots by hand, the pipeline through tests/fakes.Game."""
+"""Terran's first skills: auto_mule, auto_scan, auto_stim (auto_siege went into the shared
+auto_deploy: tests/test_auto_deploy.py) (copilot/races/terran_*.py) and the cast lease they use
+(copilot/lease/manager.py). No SC2: snapshots by hand, the pipeline through tests/fakes.Game."""
 
 from __future__ import annotations
 
@@ -68,9 +67,8 @@ def done_lease(behavior: str, tag: int, step: int) -> Lease:
 
 
 def test_the_skills_are_built_configured_named_and_switchable() -> None:
-    """Refactor batch 2 (2026-11-27): the three are CastBehaviors (copilot/micro/cast.py,
-    InstantCast) with the lease flags they had as MacroBase behaviors, each done the step after
-    its command."""
+    """The three are CastBehaviors (copilot/micro/cast.py, InstantCast) with the lease flags they
+    had as MacroBase behaviors, each done the step after its command."""
     from copilot.macro.base import MacroBase
     from copilot.micro.cast import CastBehavior
 
@@ -377,7 +375,7 @@ def test_stim_through_the_pipeline_and_its_switch() -> None:
     game.tick()
     leases = game.copilot.manager.leases
     assert "auto_stim" not in {lease.behavior for lease in leases.values()}  # done next step
-    # no cooldown left behind (deviation 182): kite takes them the very next step
+    # no cooldown left behind: kite takes them the very next step
     assert {leases[t].behavior for t in stims if t in leases} == {"kite"}
     off = Game()
     off.upgrades = {"STIMPACK"}
@@ -478,12 +476,11 @@ def test_a_cast_and_the_lease_below_end_together() -> None:
 
 
 def test_a_stim_is_not_unseen_fire_nor_a_reason_to_scan_nor_a_hit_for_auto_stim() -> None:
-    """scenario terran_stim, 2026-11-26: the 10 life a stim costs, with the roaches beyond
-    their range + 2, read as unseen fire, and unseen_fire pulled the stimmed marines back.
+    """scenario terran_stim: the 10 life a stim costs, with the roaches beyond their range + 2, read
+    as unseen fire, and unseen_fire pulled the stimmed marines back.
 
-    Refactor batch 2 (2026-11-27): auto_stim's DamageWatch skips a unit's own stim
-    (skip_self, deviation 184). One marine of three stimmed (by you), no enemy near: before, its
-    10 life read as a hit and the other two stimmed."""
+    auto_stim's DamageWatch skips a unit's own stim (skip_self). One marine of three stimmed (by
+    you), no enemy near: before, its 10 life read as a hit and the other two stimmed."""
     from copilot.micro.behaviors.unseen_fire import UnseenFire
 
     for stimmed, fires in ((True, 0), (False, 1)):
@@ -515,7 +512,7 @@ def test_a_stim_is_not_unseen_fire_nor_a_reason_to_scan_nor_a_hit_for_auto_stim(
 
 
 def test_a_burrowed_enemy_counts_as_hidden() -> None:
-    """A burrowed widow mine reads CloakState NotCloaked (scenario terran_scan, 2026-11-26):
+    """A burrowed widow mine reads CloakState NotCloaked (scenario terran_scan):
     `is_burrowed` makes it hidden for auto_scan (scan on it, it explains no hit) and auto_mule
     (burrow tech: keep a scan)."""
     mine = unit(800, "WIDOWMINEBURROWED", pos=(72.0, 70.0), is_burrowed=True, ground_range=5.0)

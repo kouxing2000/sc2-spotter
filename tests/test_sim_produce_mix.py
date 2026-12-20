@@ -1,11 +1,10 @@
 """The simulated player's army production follows the build's army shares (scenarios/simtest.py
-`_produce_one`): the type furthest below its share waits for its minerals instead of a cheaper
-one over its share, and the warp-ins of one look go to different spots (scenarios/sim_races.py
-`warp_points`). 2026-12-04, the adept practice build (ADEPT 12, SENTRY 2, VOIDRAY 1): 40
-sentries ordered to 21 adepts, the 50-mineral sentry bought each time the money passed 50 on
-its way to an adept's 100, and most warp-ins refused (the second of a look went to the first
-one's spot), so adepts "never came" and were left 60 s at a time (runs
-simtest-protoss-20261204-191849, -192439)."""
+`_produce_one`): the type furthest below its share waits for its minerals instead of a cheaper one
+over its share, and the warp-ins of one look go to different spots (scenarios/sim_races.py
+`warp_points`). With the adept practice build (ADEPT 12, SENTRY 2, VOIDRAY 1): 40 sentries ordered
+to 21 adepts, the 50-mineral sentry bought each time the money passed 50 on its way to an adept's
+100, and most warp-ins refused (the second of a look went to the first one's spot), so adepts "never
+came" and were left 60 s at a time."""
 
 from __future__ import annotations
 
@@ -80,14 +79,14 @@ def test_a_cheaper_type_still_below_its_share_is_made_meanwhile() -> None:
 
 
 def test_no_wait_for_a_unit_with_no_maker() -> None:
-    """Colossi before the robotics bay (2026-12-01, blinkcolossus): the money is not held."""
+    """Colossi before the robotics bay (blinkcolossus): the money is not held."""
     have = {"ADEPT": 10.0, "SENTRY": 2.0, "VOIDRAY": 1.0}
     assert produce(ADEPT_MIX, have, minerals=140, makeable={"SENTRY"}) == "SENTRY"
 
 
 def test_two_warp_ins_of_one_look_go_to_two_spots() -> None:
-    """The game answers can_place before the first warp-in lands: the second went to the same
-    spot and was refused (2026-12-04, adept: 23 of 74 warp-in orders came)."""
+    """The game answers can_place before the first warp-in lands: the second went to the same spot
+    and was refused (adept: 23 of 74 warp-in orders came)."""
     from sc2.ids.ability_id import AbilityId
     from sc2.position import Point2
 

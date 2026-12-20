@@ -1,5 +1,5 @@
-"""Workers per base over the game (copilot/telemetry/bases.py; Steven, 2026-11-23: "not works
-for 2nd, 3rd bases?"): the `bases` events and the post-game summary's "bases over time"."""
+"""Workers per base over the game (copilot/telemetry/bases.py; the second and
+third bases too): the `bases` events and the post-game summary's "bases over time"."""
 
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
-"""baneling_split: trigger, step and done (spec section 6), with fake units; and for each race
-played, its own units (Steven 2026-11-26: every race where it applies)."""
+"""baneling_split: trigger, step and done, with fake units; and for each race played, its own
+units (every race where it applies)."""
 
 from __future__ import annotations
 
