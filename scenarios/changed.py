@@ -1,11 +1,11 @@
-"""`copilot suite lean --changed [REF]`: only the lean items a change can affect (Steven,
-2026-12-14, asking whether every merge needs the whole lean suite, about 16 minutes: "做吧").
+"""`copilot suite lean --changed [REF]`: only the lean items a change can affect (not every
+merge needs the whole lean suite, about 16 minutes).
 
 What changed: REF's merge base with HEAD against the working tree (HEAD and what is not
 committed yet, new files too); REF is `master` when not given. Local master, not
-origin/master: the merges land there and wait for Steven to push, so origin/master is often
-many merges behind and every diff against it would be the full lean. On a session's branch
-that is the branch's own work; in `copilot integrate`'s worktree (detached at master, the
+origin/master: the merges land there and wait to be pushed, so origin/master is often many
+merges behind and every diff against it would be the full lean. On a work branch that is the
+branch's own work; in `copilot integrate`'s worktree (detached at master, the
 branches merged on top) the merged branches. `A..B`, `A...B` and `C^!` (one commit) are
 commits only, no working tree.
 
@@ -17,16 +17,15 @@ did not change (comments, docstrings) or a YAML file whose data did not change r
 A group runs whole when any of its parts is picked: its parts play one after another in one
 game, and a part's result can depend on the parts before it. t-arena with only join and
 kite_amove (`--only join,kite_amove` plays that) failed kite_amove twice the same way, a trial
-timed out at game 116.88 s; the whole group passed, game 108.04 s as in every lean run
-(runs/suite-lean-changed-20261214-100233, scenario-together-t-arena-20261214-100623, -100633).
+timed out at game 116.88 s; the whole group passed, game 108.04 s as in every lean run.
 The other parts cost seconds; the game's start is most of a group's time. The commands are
 spread over the two streams by their last wall times, longest first. The full lean runs as
 `copilot suite lean`. The estimate is from the newest suite runs' summary.json (this checkout's
 runs/ and the main checkout's): each item's last passing wall time, a group's game less its
 parts.
 
-It lives in scenarios/ (the test rig): git runs as a subprocess, which rule 5 keeps out of
-copilot/.
+It lives in scenarios/ (the test rig): git runs as a subprocess, which the rule against
+blocking calls keeps out of copilot/.
 """
 
 from __future__ import annotations
@@ -723,7 +722,7 @@ def spread(runs: list[list[Item]], walls: Walls, n: int = 2) -> list[list[Item]]
 
 
 def evened(suite: Suite, walls: Walls, only: set[str] | None = None) -> list[list[Item]]:
-    """A suite's run (test review, 2026-12-16): its commands (these items, when given) spread
+    """A suite's run: its commands (these items, when given) spread
     over as many streams as it has, the longest first. Its lists as written are where each item
     is listed, not the order it runs in: lean's two ended 190 s apart (1106 s and 916 s, the
     newest runs before this). A suite of one stream runs as written."""

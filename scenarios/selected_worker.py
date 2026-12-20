@@ -1,12 +1,12 @@
-"""selected_worker: a worker he has selected is his (lease.leave_selected_workers, deviation
-348). Steven's 2v4 game (runs/20261216-134841): he placed a building with a probe, and with the
-probe still selected, choosing the next building, idle_worker sent it back to mining; a command
-to a unit he has selected resets its command card, so his build menu (B, V) closed.
+"""selected_worker: a worker you have selected is yours (lease.leave_selected_workers). Seen in a
+played 2v4 game: the player placed a building with a probe, and with the probe still selected,
+choosing the next building, idle_worker sent it back to mining; a command to a unit the player
+has selected resets its command card, so the build menu (B, V) closed.
 
 Plays Protoss on Simple64 against a VeryEasy Zerg, unattended, not realtime; auto_supply,
 auto_worker and auto_gas off (no other worker is taken), auto_group off (its feature layer
 stays: the synthetic human's F1, F2). No OS input: the synthetic human selects with UI actions
-and orders with a raw command outside the ledger, as Steven's own.
+and orders with a raw command outside the ledger, as a player's own.
 
   setup   a probe (P1) and a zealot by our nexus (debug)
   select  the human selects it (F1) as it shows up idle; idle_worker may send it to mine
@@ -284,7 +284,7 @@ class SelectedWorkerScenario:
             and self.p1_mining_at - self.deselected_at <= FREE_S
         )
         self.checks = {
-            "selected": self.order_at is not None,  # P1 showed selected before his order
+            "selected": self.order_at is not None,  # P1 showed selected before the human's order
             "placed": self.placed_at is not None,
             "untouched": self.deselected_at is not None and not self.commands and not self.leased,
             "still_selected": self.deselected_at is not None and self.selected_through,

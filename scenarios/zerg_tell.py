@@ -1,7 +1,6 @@
-"""zerg_tell: auto_queens tells you first and trains a queen only if you have not (Steven,
-2026-11-24; TellFirst, now copilot/coach/tell.py; docs/races/zerg.md Z22), on Simple64,
-unattended. About 30 s of wall time. The game and scenario.json's fixed fields are
-scenarios/trials.py's run_scenario (seed 1).
+"""zerg_tell: auto_queens tells you first and trains a queen only if you have not (TellFirst,
+copilot/coach/tell.py), on Simple64, unattended. About 30 s of wall time. The game and
+scenario.json's fixed fields are scenarios/trials.py's run_scenario (seed 1).
 
 At POOL_AT_S a spawning pool and an overlord appear (debug; the overlord: a queen's supply, run
 5 waited for the 13 overlord): one hatchery, 3 queens wanted, and the copilot cannot pay for
@@ -24,7 +23,7 @@ two, the other hatchery's line may already cover it: run 3). Then:
            paid for one), the line; the synthetic human trains that queen REACT_S after the
            money is there. The copilot orders none (AFTER_YOURS_S), the occasion ends as yours
   price    no queen order refused before the human spent, only the one refusal (175 from the
-           game data, Z22)
+           game data)
 
 remind_cooldown_s is 5 s here (30 s in the config) so that the occasions, a few seconds apart,
 each get their line; the cooldown itself is in the unit tests (test_race_zerg_tell.py).

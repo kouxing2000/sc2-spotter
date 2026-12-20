@@ -1,6 +1,5 @@
 """kite_amove: do kite's commands echo when the units are under the player's attack-move?
-(Steven, 2026-11-24: "can you check the kite, is it a bug"; simtest: 59 kite attacks on
-roaches, by marines and hellions, never echoed.)
+(A simtest had 59 kite attacks on roaches, by marines and hellions, never echoed.)
 
 One game, unattended, not realtime. Each trial: six marines, then three roaches. Variants:
 
@@ -13,9 +12,9 @@ One game, unattended, not realtime. Each trial: six marines, then three roaches.
          holding position and shooting down. We have no vision up there: the roaches are in
          the observation (display Visible) but their spot is not (the visibility grid), and
          SC2 does not carry out an attack ordered on them: it turns it into an attack on a
-         point, with no echo (simtest 2026-11-24: all 20 of kite's missing attacks). Kite must
-         not attack them; after CLIFF_S the trial ends. unseen_fire (Steven, 2026-11-25: "Yes,
-         add it") pulls the marines out of the roaches' reach
+         point, with no echo (a simtest: all 20 of kite's missing attacks). Kite must
+         not attack them; after CLIFF_S the trial ends. unseen_fire pulls the marines out of
+         the roaches' reach
   cliff_off  the same with unseen_fire switched off: our marines' losses and damage taken to
          compare (each trial switches it; it is on again at the end)
 
@@ -24,10 +23,10 @@ burnysc2's Unit.orders), its engaged target and weapon cooldown when it was sent
 next observations; the raw unit commands naming that unit in the observations' actions; and
 how the ledger accounted for it (echoed, dropped, refused by the game, missing, or SAME_ORDER:
 not sent). An idle or amove fight is watched for FIGHT_S, or until one side is gone (then
-RESOLVE_S); one still going at FIGHT_S ends there, a whole trial like the others (deviation 286).
+RESOLVE_S); one still going at FIGHT_S ends there, a whole trial like the others.
 How long the fight takes is the game's random draw: with the same units and orders the last
-death came 11.2-19.7 s in (24 trials, seeds 2-4, 2026-12-14), at 20.0 s in every run of the
-first idle trial with seed 1 since 11-27; with join played first in the game (t-arena --only
+death came 11.2-19.7 s in (24 trials, seeds 2-4), at 20.0 s in every run of the
+first idle trial with seed 1; with join played first in the game (t-arena --only
 join,kite_amove) trial 6 still had a marine and a roach at 20 s. An earlier part leaves nothing
 behind (its units die, the switches are restored), but SC2's random state and clock go on from
 where it left them. The old rule, a fight past 20 s fails, failed on that draw and said nothing
@@ -42,10 +41,10 @@ cliff_off, or when cliff lost more marines or took no less damage than cliff_off
 In the arena (scenarios/arena.py) on Simple64 as before (the cliff is the enemy's main): both
 bases gone, no macro, only the copilot's micro; the camera follows the marines to the cliff.
 
-A spec of scenarios/trials.py's rig (the code audit's second batch, 2026-11-27), each step as
-its own loop ran it (gap_style "next", auto_group on, seed 1): a trial's kind is its variant,
-the behavior the rig switches unseen_fire (off in cliff_off only). Value rows: cliff against
-cliff_off, the marines lost and the damage taken.
+A spec of scenarios/trials.py's rig, each step as its own loop ran it (gap_style "next",
+auto_group on, seed 1): a trial's kind is its variant, the behavior the rig switches
+unseen_fire (off in cliff_off only). Value rows: cliff against cliff_off, the marines lost and
+the damage taken.
 """
 
 from __future__ import annotations
@@ -333,7 +332,7 @@ class KiteAmoveSpec(Spec):
         self._leases_before = 0
         self._last_retarget = -RETARGET_LOOPS
         self.cliff: tuple[Point2, Point2] | None = None  # (roaches on top, marines below)
-        self.no_cliff = False  # no cliff found: unseen_fire not tested (FAIL; test audit)
+        self.no_cliff = False  # no cliff found: unseen_fire not tested (FAIL)
         self.start_hp: dict[int, float] = {}
         self.last_hp: dict[int, float] = {}
         self._unseen_before = 0
@@ -435,8 +434,8 @@ class KiteAmoveSpec(Spec):
         over = bool(trial.theirs) and (not theirs or not mine)
         if over and self.resolving_since is None:
             self.resolving_since = now
-        # a trial already over (one side gone) waits out RESOLVE_S, past FIGHT_S too (the arena
-        # run, 2026-11-26: the last marine died at 19.1 s, the wait ran past it)
+        # a trial already over (one side gone) waits out RESOLVE_S, past FIGHT_S too (an arena
+        # run: the last marine died at 19.1 s, the wait ran past it)
         self.still_fighting = self.resolving_since is None and t > FIGHT_S
         resolved = self.resolving_since is not None and now - self.resolving_since >= RESOLVE_S
         self.over = self.still_fighting or resolved

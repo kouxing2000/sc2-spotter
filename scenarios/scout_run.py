@@ -1,14 +1,13 @@
-"""scout_run: one key sends the units selected to scout (Steven, 2026-12-06/07: "设置某一个键，就能
-让这个兵去探路"; copilot/micro/behaviors/scout_run.py). Plays Terran on Simple64 against a VeryEasy
-Terran, unattended, not realtime, micro only, in the arena (scenarios/arena.py Clearing:
-`our_home`, our command center and its minerals stay; the enemy's command center at its start
-stays too; `keep_map`, the map stays shown, so the enemy units we spawn are known, and held,
-from the step they show; the scout still reports only what is within its look_radius). The
-computer's own new units are removed as they show (it trains: the barracks we give it made a
-marine that walked up to the SCV). No OS input: the synthetic human selects (F1, F2: UI
-actions) and the scout key goes on the hotkey queue as the listener puts it there
-(bot.hotkeys, a HotkeyListener never started: `press_combo(<hotkeys.scout>)`, its modifiers and
-key down and up as the keyboard listener hears them).
+"""scout_run: one key sends the units selected to scout (copilot/micro/behaviors/scout_run.py).
+Plays Terran on Simple64 against a VeryEasy Terran, unattended, not realtime, micro only, in the
+arena (scenarios/arena.py Clearing: `our_home`, our command center and its minerals stay; the
+enemy's command center at its start stays too; `keep_map`, the map stays shown, so the enemy
+units we spawn are known, and held, from the step they show; the scout still reports only what
+is within its look_radius). The computer's own new units are removed as they show (it trains:
+the barracks we give it made a marine that walked up to the SCV). No OS input: the synthetic
+human selects (F1, F2: UI actions) and the scout key goes on the hotkey queue as the listener
+puts it there (bot.hotkeys, a HotkeyListener never started: `press_combo(<hotkeys.scout>)`, its
+modifiers and key down and up as the keyboard listener hears them).
 
   setup    an SCV by our command center; their base by debug: a command center at their
            natural, a refinery on a geyser of their main, a barracks and a factory behind their
@@ -23,10 +22,10 @@ key down and up as the keyboard listener hears them).
            (F2) and presses the key. The reaper goes the route, then stands outside their
            natural; two enemy marines walk out of their natural past it (SIDE aside: in sight,
            out of anybody's reach): "对面出兵了：两个陆战队". Then the human moves the reaper
-           home: it is his (taken back), scout_run has no lease on it and his move still
-           stands a second later
+           home: it is the human's (taken back), scout_run has no lease on it and the human's
+           move still stands a second later
 Pass: every check by END_S (game time). About a minute of game, 20 s of wall.
-"""  # noqa: RUF002 (his words and the lines, full-width)
+"""  # noqa: RUF002 (the voice line, full-width)
 
 from __future__ import annotations
 
@@ -92,7 +91,7 @@ class ScoutRunScenario:
         self.leaving_at: float | None = None
         self.taken_at: float | None = None
         self.free_at: float | None = None
-        self.his_order = False  # his move still stands a second after it
+        self.his_order = False  # the human's move still stands a second after it
         self.checks: dict[str, bool] = {}
         self.notes: list[str] = []
         self.timeline: list[dict[str, Any]] = []
@@ -406,7 +405,7 @@ class ScoutRunScenario:
             self.go(bot, "done")
             return
         home = bot.main_base_ramp.top_center
-        await self.human.move([reaper.tag], home)  # his order: the reaper is his again
+        await self.human.move([reaper.tag], home)  # the human's order: the reaper is theirs again
         self.taken_at = round(bot.time, 1)
         self.go(bot, "taken")
 
@@ -416,7 +415,7 @@ class ScoutRunScenario:
         scout = self.scout(bot)
         lease = bot.copilot.manager.leases.get(self.reaper) if self.reaper is not None else None
         reaper = self.own(bot, self.reaper)
-        # his move still stands (burnysc2 reads MOVE_MOVE as the general MOVE: is_moving)
+        # the human's move still stands (burnysc2 reads MOVE_MOVE as the general MOVE: is_moving)
         self.his_order = reaper is not None and reaper.is_moving
         if self.reaper not in scout.runs and (lease is None or lease.behavior != "scout_run"):
             self.free_at = round(bot.time, 1)
@@ -459,7 +458,7 @@ class ScoutRunScenario:
             "leaving": "scout_run_leaving" in rules,
             "taken_back": self.free_at is not None
             and counts.get("taken_back", 0) >= 1
-            and self.his_order,  # his move a second later: nothing of ours replaced it
+            and self.his_order,  # the human's move a second later: nothing of ours replaced it
         }
         return {
             "scenario": "scout_run",

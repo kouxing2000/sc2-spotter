@@ -1,7 +1,6 @@
-"""copilot simtest: a simulated player who does only what is not the copilot's job (Steven,
-2026-11-24: "我们能不能有一种比较聪明的方式, 模拟一个玩家只做 Copilot 以外的事情? 这样的话,
-我们的测试会更有效率一点, 不需要每次都等我"; deviation 165). Fast, unattended, against the
-Computer; the test rig (scenarios/), never imported by the copilot.
+"""copilot simtest: a simulated player who does only what is not the copilot's job, so a test
+needs no person at the keyboard. Fast, unattended, against the Computer; the test rig
+(scenarios/), never imported by the copilot.
 
 What it plays (scenarios/sim_races.py's hands, through the synthetic human: the copilot takes
 it for the human):
@@ -13,8 +12,8 @@ it for the human):
   - army from idle production by the build's army mix, between steps; money floating adds a
     production building (Zerg: a hatchery, at the next expansion when the build takes bases,
     in the main when it never does: onebase, 2v2 on a small map. The Zerg coach's larva_short
-    says the same, "去分矿补个孵化场" or "家里补个孵化场"; 2026-11-25: onebase took two new
-    bases at 7:20 and 7:40 this way)
+    says the same, "去分矿补个孵化场" or "家里补个孵化场"; else onebase took two new bases at
+    7:20 and 7:40)
   - the army: scenarios/sim_army.py's ArmyBrain decides each look (gather at the natural,
     defend a base, attack at its supply or time, retreat from a fight it loses); the player
     gives its orders
@@ -24,7 +23,7 @@ it for the human):
     assist that is not on auto is not played (reported as not played)
   - worker transfers, idle_worker's other half (the copilot balances the bases and sends
     workers ahead to a new one: copilot/macro/idle_worker.py), while idle_worker is not on
-    auto (2026-11-25: the off arm mined 28 at the main and 3 at the natural): a finished
+    auto (without it the off arm mined 28 at the main and 3 at the natural): a finished
     townhall gets its worker rally onto its minerals (the profile forgets some); one just
     finished gets a batch from the fullest base; a base transfer_over over its ideal while
     another has transfer_room sends a batch there. After the reaction (remind:
@@ -38,7 +37,7 @@ holds, take workers off gas, order a unit the copilot leases, ignore a remind li
 Automatic marks (scenarios/sim_detectors.py): the same mark as `!bug`, `auto` true with the
 detector's name; the summary lists them with their game times, the run index counts them.
 What it measures while it plays, the marks' look and the value report's tally, is
-scenarios/sim_tally.py (code audit, 2026-11-26); this module plays.
+scenarios/sim_tally.py; this module plays.
 Passing: the game runs to the end without an error. Marks are findings, not failures, unless
 --strict (the suites' simtests): then any mark fails the run (exit_code).
 """
@@ -312,10 +311,10 @@ class SimPlayer:
         """A step the copilot makes, or that is done already (the coach's tracker: by the
         copilot, or by an earlier building of yours): the supply building while auto_supply is
         on auto; a queen while auto_queens is (Zerg: a queen per hatchery plus creep queens)
-        and its target covers the step's count. 2026-11-26, the Zerg session: the player made
-        its own queens too, saved 350 for one with the copilot's 175 held, made no army
-        meanwhile and gave both queen steps up after 60 s (2:30, 3:30): the third base 20-30 s
-        late, ling speed about 50 s."""
+        and its target covers the step's count. Otherwise the Zerg player made its own queens
+        too, saved 350 for one with the copilot's 175 held, made no army meanwhile and gave both
+        queen steps up after 60 s (2:30, 3:30): the third base 20-30 s late, ling speed about
+        50 s."""
         race = bot.copilot.race
         if race is None:
             return False
@@ -435,7 +434,7 @@ class SimPlayer:
 
     def leaves_held(self, bot: CopilotBot, minerals: int) -> bool:
         """Spending `minerals` keeps what the Save line asks (a person reads it; the sloppy
-        profile's spend_held mistake is apart, deviation 170)."""
+        profile's spend_held mistake is apart)."""
         keep = self.held(bot)
         return keep <= 0 or bot.minerals - keep >= minerals
 
@@ -452,7 +451,7 @@ class SimPlayer:
     async def _duties(self, bot: CopilotBot, dt: float) -> bool:
         """The jobs that are off: the player does them by itself, after reacting to the need.
         On remind it waits for the coach's line (_react_to_lines), or remind_fallback_s with
-        no line (2026-11-25: sim-p-sentryblink's player waited for lines all game)."""
+        no line (else sim-p-sentryblink's player waited for lines all game)."""
         t = bot.time
         for duty in DUTIES:
             mode = self.mode(bot, DUTY_ASSIST.get(duty, duty))
@@ -483,9 +482,9 @@ class SimPlayer:
     async def _do_duty(self, bot: CopilotBot, duty: str, heard: bool = False) -> bool:
         """`heard`: the coach's remind line said it. A worker line is then done as said, one
         worker at an idle townhall (or a larva) when it is affordable with the supply for it,
-        like a person told "补农民" (2026-12-01, deviation 200: the player checked its own
-        target again, 16 a finished base + 3 a gas building, and ignored three of the coach's
-        lines while the natural was being built; r3-terran-3rax 20 SCVs from 2:30 to 3:44).
+        like a person told "补农民" (not its own target again, 16 a finished base + 3 a gas
+        building: with that it ignored three of the coach's lines while the natural was being
+        built; a 3rax game stayed at 20 SCVs from 2:30 to 3:44).
         Zerg makes the coach's whole gap at once from the larva there (`_drones_as_said`).
         Off mode, and remind with no line (remind_fallback_s): its own target."""
         assert self.hands is not None
@@ -512,7 +511,7 @@ class SimPlayer:
         """A Zerg player told "补农民" morphs the drones the coach is short of (auto_worker's
         target and count: workers_short, the tally's yardstick) from the larva there, as many
         as the money, the supply and the larva allow, each order an action (the first is the
-        duty's own). 2026-12-01, r3-zerg-zvtbane: one drone a line, 7 lines from 2:45 to 4:56
+        duty's own). One drone a line was too few: zvtbane had 7 lines from 2:45 to 4:56
         and 30 drones at 5:00 of 32, while the build's zerglings and queens took the rest. A
         hatchery makes one worker at a time, so Terran and Protoss stay at one a line."""
         assert self.hands is not None
@@ -639,9 +638,9 @@ class SimPlayer:
     async def _produce(self, bot: CopilotBot, dt: float) -> bool:
         """One unit of the army mix, the one furthest below its share. It keeps spending down
         to a small reserve, and while it saves for the build's step, down to that step's cost
-        (step 3, 2026-11-25: before, no army at all while saving; 6-12 army supply by 5:00),
-        its gas too (2026-11-27: minedrop's combat shield, 100/100, was given up "not
-        affordable" after 60 s of marauders, medivacs and mines taking the gas)."""
+        (not no army at all while saving: that left 6-12 army supply by 5:00), its gas too
+        (else minedrop's combat shield, 100/100, was given up "not affordable" after 60 s of
+        marauders, medivacs and mines taking the gas)."""
         assert self.hands is not None
         t = bot.time
         army = bot.copilot.coach.army
@@ -667,7 +666,7 @@ class SimPlayer:
         if await self._merge_archons(bot, army, have, weight):
             return True
         # every free maker this look (a warp gate, a larva, a building), each order an action
-        # (2026-11-25: one unit a look and 5 s after a miss: 13.5 commands a minute of 90)
+        # (one unit a look and 5 s after a miss made 13.5 commands a minute of 90)
         while made < self.sim.army.per_cycle and (made == 0 or self.apm.take(t)):
             total = sum(have[u] for u in army) + 1
             name = await self._produce_one(bot, army, have, weight, total, floor, step_gas)
@@ -695,7 +694,7 @@ class SimPlayer:
         """Order one unit of the mix, the one furthest below its share that can be made now
         and leaves `floor` minerals (and `gas_floor` gas, if it costs gas); its name, or None.
         One below its share that only waits for minerals (and has a maker: `could_make`) is
-        waited for: no type at or over its share meanwhile (2026-12-04, adept: 40 sentries to
+        waited for: no type at or over its share meanwhile (else adept made 40 sentries to
         21 adepts for a 12:2 mix, the 50-mineral sentry bought each time the money passed 50
         on its way to an adept's 100). Waiting for gas, the others go on (gas can take long)."""
         assert self.hands is not None
@@ -733,7 +732,7 @@ class SimPlayer:
         self, bot: CopilotBot, army: dict[str, float], have: defaultdict[str, float], weight: float
     ) -> bool:
         """Two high templar beyond the mix's own share merge into an archon while archons are
-        below theirs (2026-11-25: chargearchon's six templar stood around unmerged)."""
+        below theirs (else chargearchon's six templar stood around unmerged)."""
         assert self.hands is not None
         if "ARCHON" not in army:
             return False
@@ -840,7 +839,7 @@ class SimPlayer:
         targets = known + [(p.x, p.y) for p in enemy_starts(bot)]
         # every known enemy building (creep tumors are not: hidden, and a human does not chase
         # them with the army), and the map's bases that are not ours or the ally's: where the
-        # army looks once nothing known is left (Steven, 2026-12-14: the army stood still)
+        # army looks once nothing known is left (without it the army stood still)
         buildings = [
             (s.position.x, s.position.y)
             for s in bot.enemy_structures
@@ -942,7 +941,7 @@ class SimPlayer:
             self.results.marks.append({"clock": mark["clock"], "detector": name, "note": note})
 
     def _firsts(self, bot: CopilotBot, snap: Any) -> None:
-        """Results.firsts and plan_phases, once a game second (deviation 340's measurement)."""
+        """Results.firsts and plan_phases, once a game second (auto_chrono's key path)."""
         t, r = bot.time, self.results
         if t < self._next_firsts:
             return
@@ -1048,9 +1047,8 @@ def run_simtest(
     long: bool = False,
 ) -> int:
     """0: ran to the end; 1: an error, or with `strict` any mark (the suites: a fixed seed's
-    game with a finding fails; test audit, 2026-11-25). `long`: a one-off full game, at most
-    limits.long_wall_s of wall time instead of max_wall_s (Steven, 2026-12-14: 8 minutes; it
-    still ends as soon as the game does)."""
+    game with a finding fails). `long`: a one-off full game, at most limits.long_wall_s of wall
+    time instead of max_wall_s (8 minutes; it still ends as soon as the game does)."""
     sim = load_simtest()
     profile = profile or sim.profile
     if profile not in sim.profiles:
@@ -1069,7 +1067,7 @@ def run_simtest(
         + f"{minutes:g} min, fast",
         flush=True,
     )
-    # a team game's start locations are drawn from this seed too (deviation 359)
+    # a team game's start locations are drawn from this seed too
     sc2_seed = seed
     cap = cfg.limits.long_wall_s if long else cfg.limits.max_wall_s
     with wall_limit(cap, "simtest (--long)" if long else "simtest"):

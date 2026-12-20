@@ -1,5 +1,5 @@
-"""carrier_kite: a carrier's interceptors and kite's carrier rule (Steven, 2026-12-14: "我觉得航母才
-是最适合做放风筝的呀，打完就跑一下，防止母舰被打", then "按这个做"; deviation 301).
+"""carrier_kite: a carrier's interceptors and kite's carrier rule (a carrier suits kiting well:
+its interceptors fight on while it backs off, so the carrier itself is not hit).
 
 One game, unattended, not realtime, in the arena, every micro behavior off but kite (switched
 trial by trial). The bot plays Protoss and gets 5000 minerals and fast building (debug) at the
@@ -19,23 +19,23 @@ start, so a carrier fills its hangar at once. Each trial spawns one carrier, wai
           launch at the ultralisk (LAUNCH, center to center, measured: 8 + 1.25 + 1.0) and 12
           from the ultralisk: the carrier in its range (edge 3.6), the interceptors fighting
           out of it. The human attacks the ultralisk. Kite on must back the carrier out (the
-          interceptors fight on), off it stays. Kite on, off. (Until deviation 341 the turret
-          stood 2 in front of the ultralisk and 2 aside: held where it was spawned, it shot the
+          interceptors fight on), off it stays. Kite on, off. (A turret 2 in front of the
+          ultralisk and 2 aside did not test it: held where it was spawned, it shot the
           interceptors, rebuilt at once by fast build, and the carrier 8.5 from it lost 8 on
           and off; the runs that passed had the ultralisk walk about 1.5 before it was held, the
           carrier 0.5 closer to the turret)
   hydras  HYDRAS hydralisks HYDRA_GAP east, attack-moving at the carrier every RETARGET_LOOPS;
           the human attack-moves the carrier at where they started. Kite on only: hydralisks
-          are faster than a carrier (3.15 to 2.62), so kite must leave it alone (Steven,
-          2026-12-15: "只躲比它慢的防空"; the first run, before that rule: backing off it took
-          154 damage and killed two in 25 s, standing 41 and all four in 14 s)
+          are faster than a carrier (3.15 to 2.62), so kite must leave it alone (a carrier
+          backs off only from anti-air slower than it; the first run, before that rule: backing
+          off it took 154 damage and killed two in 25 s, standing 41 and all four in 14 s)
 Per trial: damage the carrier took, damage dealt, enemies killed, kite's leases of the carrier.
 LONGEST_S at most; over when one side is gone.
 
 The ultralisk is held in place from its spawn on, every step until the trial starts (then
 every HOLD_S): the computer gives a new unit an order of its own, and the ultralisk walked up
 to 5 map units in the 2 s the hangar fills, toward the carrier or away by the side we started
-on (deviation 341: starting top left, it came within the carrier's launch range with the turret
+on (once, starting top left, it came within the carrier's launch range with the turret
 behind it, out of the carrier's reach: 0 damage on and off; the leash's MOVE, 40 west of a
 carrier that had not moved, was off the map and refused). `drift`: how far it stood from where
 it was first seen when the trial started; over DRIFT_MAX, the trial is not OK (the setup did
@@ -49,7 +49,7 @@ ultralisk drifted, or whose MOVE the game refused. `--matchup leash`, `turrets` 
 only those kinds.
 
 Value row: the carrier's damage taken next to the turret, on and off.
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+"""
 
 from __future__ import annotations
 
@@ -130,7 +130,7 @@ class CarrierSpec(Spec):
     micro_only = True
     seed = None
     arena = ArenaSetup(keep_map=True)  # what each side sees is not the test
-    no_refusals = True  # kite's carrier leases restored the interceptor build too (deviation 362)
+    no_refusals = True  # kite's carrier leases restored the interceptor build too
 
     def __init__(self, plan: Plan) -> None:
         self.plan = plan
@@ -207,8 +207,8 @@ class CarrierSpec(Spec):
             trial.hangar.append(self._cargo(carriers[0]))
         if trial.kind != "hydras" and not rig.enemy_new(bot, U.ULTRALISK):
             return False
-        # t is game time: FILL_S from the setup (the test review, 2026-12-16: t >= FILL_S waited
-        # only in a game's first 2 s; a part after others fought with hangars still filling)
+        # t is game time: FILL_S from the setup (t >= FILL_S waited only in a game's first
+        # 2 s; a part after others fought with hangars still filling)
         return t - trial.start >= FILL_S
 
     async def start(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:

@@ -1,6 +1,6 @@
 """`copilot builds --check KEY --game`: one game that plays a build through and says whether every
-step got done (Steven, 2026-12-18: a contributor's new build should be easy to check; deviation
-372). The test rig (scenarios/), never imported by the copilot.
+step got done (a contributor's new build should be easy to check). The test rig (scenarios/),
+never imported by the copilot.
 
 The game is copilot simtest's (scenarios/simtest.py): the simulated player follows the build
 with the coach and the copilot beside it, at the settings that keep it honest and fast:

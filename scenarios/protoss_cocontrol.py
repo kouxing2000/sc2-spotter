@@ -1,6 +1,6 @@
 """protoss_cocontrol: the take-back drills of `scenario cocontrol`, as Protoss, unattended, with
-the synthetic human (deviation 72; docs/races/protoss.md). Plays Protoss with a few stalkers. The
-rig and the five tasks are scenarios/takeback.py's.
+the synthetic human. Plays Protoss with a few stalkers. The rig and the five tasks are
+scenarios/takeback.py's.
 
 Protoss has no repair lease; the lease here is auto_supply's: a probe walking to place a pylon.
 It is short (the probe places it and is free: the lease ends once the order is taken, restore
@@ -9,8 +9,8 @@ removes the unfinished pylons of the trial before (debug kill), so supply is low
 copilot sends the next probe. The synthetic human:
 
   single    right-clicks the walking probe onto a mineral field.
-  group     moves the walking probe and two miners: his at once, as single (deviation 355:
-            human_override, the 3 s cooldown, group_order_takebacks +1, nothing kept).
+  group     moves the walking probe and two miners: the probe at once, as single
+            (human_override, the 3 s cooldown, group_order_takebacks +1, nothing kept).
   amove     attack-moves the walking probe and two miners to the same point. No override,
             group_orders_kept +1, the bot re-sends the pylon order (group_order_reasserts +1);
             the probe must place the pylon, and when the lease ends it must get the a-move back
@@ -23,7 +23,7 @@ copilot sends the next probe. The synthetic human:
 
 auto_worker and auto_chrono are off (the supply stays put and the two macro lease slots stay
 free, as `scenario cocontrol` turns auto_worker off). After each trial the human sends the
-probes he moved back to mining.
+probes it moved back to mining.
 """
 
 from __future__ import annotations
@@ -137,8 +137,7 @@ class ProtossCoControlScenario(TakebackDrill):
 
 def run(cfg: Config, *, trials: int = 1, **_: object) -> int:
     """`--trials N`: N rounds of the five tasks. The ledger is reported, not a pass check: a kept
-    group order is re-sent twice and SC2 does not echo the second (shared, reported 2026-11-23;
-    docs/races/protoss.md)."""
+    group order is re-sent twice and SC2 does not echo the second."""
     drill = ProtossCoControlScenario(max(1, trials))
     overrides = {
         "game": {"race": "protoss", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}},

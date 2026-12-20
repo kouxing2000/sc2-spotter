@@ -1,5 +1,5 @@
-"""A child process with a deadline, for the test tools (code audit, 2026-11-26): `copilot suite`'s
-items (scenarios/suite.py) and `copilot integrate`'s checks (scenarios/integrate.py) waited on
+"""A child process with a deadline, for the test tools: `copilot suite`'s items
+(scenarios/suite.py) and `copilot integrate`'s checks (scenarios/integrate.py) once waited on
 their commands with no limit, so a game stuck while SC2 started held the whole suite.
 
 `run_until` waits at most `timeout_s`; past it the command and every process it started are

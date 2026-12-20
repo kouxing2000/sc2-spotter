@@ -1,5 +1,5 @@
 """protoss_macro: the Protoss auto-macro behaviors and coach in one game on Simple64, unattended
-(rule 7's scenario for auto_chrono; docs/races/protoss.md). Plays Protoss.
+(auto_chrono's scenario). Plays Protoss.
 
   idle      spawn IDLE_PROBES idle probes next to the nexus; each must get a mining order
             (HARVEST_GATHER_PROBE) within idle_s + JOB_SLACK_S (idle_worker). They also fill
@@ -21,10 +21,10 @@
             down within TRACK_SLACK_S and boost it within CHRONO_SLACK_S of that.
   morph     the gateway, done with its zealot after warp gate research, turns into a warp gate
             on its own: the game must go on (SC2 5.0.17 gives that morph ability 4115, which
-            burnysc2 7.3.0 does not know: the snapshot raised KeyError on it, 2026-11-23).
+            burnysc2 7.3.0 does not know: the snapshot once raised KeyError on it).
             `unknown_orders` lists every order id burnysc2 does not know, by unit type.
 
-The synthetic human (scenarios/synthetic_human.py) gives the two human orders, as Steven would;
+The synthetic human (scenarios/synthetic_human.py) gives the two human orders, as a player would;
 the scenario itself never orders our units. Each part reports PASS / FAIL with its numbers.
 """
 

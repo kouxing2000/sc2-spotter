@@ -1,7 +1,6 @@
-"""air_moving: which flying units fire while they move? (Steven, 2026-12-10: "我们的大和炮这样的兵
-种是放风筝的吗？有些空中的单位，因为它们可以边跑边打"; deviation 240.) A measurement, in the
-investigate suite: kite and low_hp_retreat send a flyer a MOVE, and whether it keeps shooting
-on that MOVE decides how they treat it (`behaviors.kite.air_fire_moving`).
+"""air_moving: which flying units fire while they move? A measurement, in the investigate
+suite: kite and low_hp_retreat send a flyer a MOVE, and whether it keeps shooting on that MOVE
+decides how they treat it (`behaviors.kite.air_fire_moving`).
 
 One game, unattended, not realtime, in the arena, every micro behavior off (nothing of the
 copilot moves a unit). Each trial is one of our flying units and one enemy target that cannot
@@ -28,7 +27,7 @@ else PASS. `--matchup a,b`: only these kinds (default: every subject, ring and a
 
 The game data of every flyer tried is in the report too (`data`): its weapons (target type,
 range, cooldown in game seconds at "faster", damage x attacks) and speed (rule 3).
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+"""
 
 from __future__ import annotations
 

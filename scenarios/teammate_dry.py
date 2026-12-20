@@ -1,7 +1,7 @@
-"""teammate_dry: the teammate's main mined out, on a 2v4 map (deviation 350, spike S10aa).
+"""teammate_dry: the teammate's main mined out, on a 2v4 map.
 
-Steven's 2v4 of 2026-12-16 on Slowdive_2v4 (Terran teammate, about 21 min): "有时候还农民又去
-远程采矿去了". The replay: once the teammate's main ran dry (18:20), up to 22 of its SCVs mined
+Seen in a played 2v4 on Slowdive_2v4 (Terran teammate, about 21 min): its workers went off to
+mine far away. The replay: once the teammate's main ran dry (18:20), up to 22 of its SCVs mined
 the fields of the far main where SC2 had put player 2 before the map's script moved it, 170
 cells off. Player 2's campaign AI sent them: it sends an idle worker it has seen made to its
 town at that start. The fix: on a 2v3 or 2v4 map the army trigger takes the workers too, and
@@ -13,7 +13,7 @@ teammate Terran, not in real time:
   SETUP_S   a finished command center for the teammate at its natural (the free expansion
             nearest its main) with NEW_SCVS SCVs mining there, so it has a base with minerals
   DRY_S     its main's fields killed, NEW_SCVS more SCVs made idle at the main (made after the
-            campaign AI started: the ones it would send across the map, S10aa)
+            campaign AI started: the ones it would send across the map)
   END_S     the end (a Tie)
 
 Checked every SAMPLE_S from DRY_S: no SCV of the teammate more than FAR_WORKER from every town
@@ -21,8 +21,8 @@ hall of its own (`far_max` 0); at the end at least MOVED_MIN of the SCVs that st
 main at DRY_S within NATURAL_NEAR of the natural, the natural's fields mined (`natural_mined`
 at least MINED_MIN), no error. `far_sent` lists the SCVs the teammate's safety net sent back,
 not a check: an SCV made idle is taken by the campaign AI in the loop it appears, before the
-map's trigger, and is sent back at FAR_WORKER (in both runs of 2026-12-16 one of the four made
-at the dry main; a trained SCV leaves on its rally, never idle; S10aa). About 47 s of wall
+map's trigger, and is sent back at FAR_WORKER (in both runs tried, one of the four made at the
+dry main; a trained SCV leaves on its rally, never idle). About 47 s of wall
 time; the verdict in scenario.json.
 """
 
@@ -49,7 +49,7 @@ MODE = "2v4"
 ENEMY = {"race": "random", "difficulty": "Medium", "ai_build": "Macro"}
 SETUP_S = 2.0
 DRY_S = 6.0
-END_S = 66  # 60 s after the main ran dry: the replay's SCVs were 65-93 cells off by then (S10aa)
+END_S = 66  # 60 s after the main ran dry: the replay's SCVs were 65-93 cells off by then
 SAMPLE_S = 2.0
 NEW_SCVS = 4
 NATURAL_NEAR = 15.0  # an SCV mining the natural: within this of its command center

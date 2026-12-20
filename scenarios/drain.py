@@ -1,5 +1,5 @@
-"""drain: a main running dry and a new base (Steven, 2026-11-24: "主矿矿快干了, 就把农民拖到副矿,
-不用补过多的农民" and "考虑到每个矿的资源情况, 需要一些农民调度"; deviations 98 and 99).
+"""drain: a main running dry and a new base (move the workers to the natural, train no more than
+needed, and move workers by what each base has left).
 
 Unattended, not realtime, one game per race (`--race` for one), on Simple64 vs a VeryEasy Zerg;
 auto_supply, auto_worker and idle_worker on auto, the coach into a fake voice:
@@ -8,7 +8,7 @@ auto_supply, auto_worker and idle_worker on auto, the coach into a fake voice:
         -> the coach says "主矿快挖完了, 该开分矿了" once, "Expand: main ..." on screen
         -> SC2's ideal for the main drops to 2 a field left; auto_worker trains no worker for
            it (more workers than it can use): none until the new townhall is placed
-  2 s   the synthetic human (as Steven would) sends the worker nearest the natural to build
+  2 s   the synthetic human (as a player would) sends the worker nearest the natural to build
         the race's townhall there (a command center, a nexus, a hatchery: about 71 s)
         -> pre-transfer: the main's extra workers (more than its need) walk to the natural's
            fields as it is about to finish, none earlier than pre_transfer_s before; they
@@ -16,7 +16,7 @@ auto_supply, auto_worker and idle_worker on auto, the coach into a fake voice:
         Arrival is counted by where the moved workers are (within NEAR of the new townhall):
         SC2's assigned count goes up as soon as a worker has the gather order, wherever it is.
         -> while it is built, auto_worker trains for it (a townhall being built counts in the
-           target, every race since 2026-11-26, deviation 188): at most the main's need and 2 a
+           target, every race): at most the main's need and 2 a
            field at the new base, the main's extra workers counted first (they move there)
   done + END_AFTER_S  leave; the summary has the minerals left per base and the workers moved
 `--compare`: the same game again with pre_transfer_s 0 (the balancing alone, after it is done).

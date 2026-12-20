@@ -1,7 +1,5 @@
 """afford: a build step said while you cannot pay for it is said again when you can (coach
-.build_afford, rule 7; Steven, 2026-11-26: "比如系统提醒你该造兵营了, 但当时还没有足够的钱.
-等有了足够的钱的时候, 我们能不能再次提醒用户?"; deviation 179). Every race (Steven: "钱够了再提醒
-这个是所有种族通用的"): `--race terran` (default), `zerg`, `protoss`.
+.build_afford). Every race: `--race terran` (default), `zerg`, `protoss`.
 
 On Simple64 vs a VeryEasy Zerg, nobody plays. The build (RACES below) is one building at 12
 supply, due at once; the game starts with 50 minerals and it costs more. auto_worker is off
@@ -10,8 +8,8 @@ supply, due at once; the game starts with 50 minerals and it costs more. auto_wo
     the player's
   - zerg: an evolution chamber (75): a drone builds it
   - protoss: a forge (150). It needs power: auto_supply (on) makes the first pylon, and
-    "钱够了" must wait until that pylon is finished, not only started (before deviation 179's
-    every-race check the coach did not count a pylon at all while auto_supply was on)
+    "钱够了" must wait until that pylon is finished, not only started (the coach once did not
+    count a pylon at all while auto_supply was on)
 Checks, from the coach's lines:
   1. build_next for the building at the start, while it could not be paid for
   2. build_afford ("钱够了: 工程站") once, when the money the copilot does not hold reached its

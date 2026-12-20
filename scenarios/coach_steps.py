@@ -1,8 +1,8 @@
-"""coach_steps: the build-step lines (Steven, 2026-11-23, before going to sleep: a missed step
-twice at most, several of one building with how many, a missing building named), in SC2.
+"""coach_steps: the build-step lines (a missed step twice at most, several of one building with
+how many, a missing building named), in SC2.
 
 Unattended, not realtime, Protoss on Simple64 vs a VeryEasy Zerg. Nobody plays: the scenario
-moves the build on with debug units and, for the one research, the synthetic human (as Steven
+moves the build on with debug units and, for the one research, the synthetic human (as a player
 would). auto_supply, auto_worker and idle_worker are off. The build is
 scenarios/coach_steps.yaml:
 
@@ -12,7 +12,7 @@ scenarios/coach_steps.yaml:
          cybernetics core (no core, no twilight council: the deepest first)
   22 s   a cybernetics core. 15 s after the first, build_prereq names the twilight council;
          then no more prerequisite lines (two per step), though it is missing until 50 s.
-         Blink is not behind: there is nothing to research it at (Steven, 2026-11-24)
+         Blink is not behind: there is nothing to research it at
   50 s   the synthetic human has a probe warp in a twilight council (about 36 s): the Next
          line says "AFTER Twilight Council" and "[Twilight Council: B]", still nothing behind
   ~88 s  the council is done: "暮光议会好了, 升闪烁" once; when the human has heard it (or
@@ -107,7 +107,7 @@ class CoachStepsScenario:
     language: str = "zh"  # game.language: the words want() expects
     # ready_words(language), worked out once: it reads the build and the messages from their
     # YAML files, and once per spoken line per step that was most of the scenario's wall time
-    # (35-90 ms a step against the copilot's 1.4; 168-179 s in lean, 2026-11-30)
+    # (35-90 ms a step against the copilot's 1.4; 168-179 s in lean)
     ready: str = ""
 
     async def on_start(self, bot: CopilotBot) -> None:

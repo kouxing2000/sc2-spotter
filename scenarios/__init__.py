@@ -1,14 +1,14 @@
-"""Scenario tests (docs/design.md section 10): `copilot scenario <name>` lays out a fight with
-debug commands on Simple64 and runs it unattended, without realtime.
+"""Scenario tests: `copilot scenario <name>` lays out a fight with debug commands on Simple64
+and runs it unattended, without realtime.
 
 These modules are the test rig, not the copilot: they spawn units and order the opponent's units
 (under `debug_control_enemy`) directly. They never order our own units; those only move through
 the copilot's CommandLedger. One documented exception: `synthetic_human.py` orders our units
 the way the human does, outside the ledger on purpose, so that the copilot sees a human command
-(`scenario cocontrol`, `copilot autotest`; deviation 72). copilot/ never imports it.
+(`scenario cocontrol`, `copilot autotest`). copilot/ never imports it.
 """
 
-# What each is for (test audit, 2026-11-25; `copilot scenario` with no name lists them):
+# What each is for (`copilot scenario` with no name lists them):
 #   investigate  measurements, not regressions: when a question needs them or after an SC2
 #                patch; each in config/suites.yaml's `investigate` suite and in no regression
 #                suite. So are the --compare variants not in the value suite (its m- items
@@ -257,7 +257,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "spotter running after each, restart times (--matchup 1v2|1v3|2v3; deviation 347)",
     ),
     #
-    # ---- Protoss scenarios: the Protoss session adds its entries below this line ----
+    # ---- Protoss scenarios ----
     "protoss_macro": (
         "scenarios.protoss_macro",
         "Protoss: idle probes, a pylon and its probe back, probes, chrono, warp gate line",
@@ -301,7 +301,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     #
     #
     #
-    # ---- Zerg scenarios: the Zerg session adds its entries below this line ----
+    # ---- Zerg scenarios ----
     #
     "zerg_macro": (
         "scenarios.zerg_macro",
@@ -415,7 +415,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "fast, --race: what SC2 gives back for each cancel, and what a destroyed building loses",
     ),
     #
-    # ---- Terran skills (2026-11-26): auto_mule, auto_scan, auto_stim; tanks and mines: the
+    # ---- Terran skills: auto_mule, auto_scan, auto_stim; tanks and mines: the
     # shared auto_deploy (terran_siege, terran_deploy) ----
     "terran_mule": (
         "scenarios.terran_mule",
@@ -465,7 +465,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "--compare",
     ),
     #
-    # ---- several in one game (test 8 of the code audit, 2026-11-27) ----
+    # ---- several in one game ----
     "together": (
         "scenarios.together",
         "--matchup GROUP: a group of config/suites.yaml (trial scenarios) played in one game, "

@@ -1,6 +1,5 @@
-"""zerg_queens: enough queens, injects and creep, in one game on Simple64, unattended (Steven,
-2026-11-23: inject queens and creep queens; 2026-11-24: "Yes, those three"; docs/races/zerg.md,
-Z12-Z18). Under 3 minutes of wall time (about 55 s).
+"""zerg_queens: enough queens, injects and creep (inject queens and creep queens), in one game on
+Simple64, unattended. Under 3 minutes of wall time (about 55 s).
 
 At the start (debug): a finished spawning pool, a hatchery at the natural, two overlords and all
 resources; no queen. Then nobody plays but the copilot and, once, the synthetic human.
@@ -27,18 +26,18 @@ resources; no queen. Then nobody plays but the copilot and, once, the synthetic 
   warn    after the phase, every overlord, egg and larva is killed (debug), and new larva for
           STARVE_S: the copilot cannot make an overlord. The coach's supply_blocked
           (the 补领主 line) comes within WARN_BY_S, and no auto-mode supply line came before
-  third   (Steven, 2026-11-25: "not every base has queen"; Z31) THIRD_AT_S into the phase a
+  third   (every base gets a queen) THIRD_AT_S into the phase a
           finished hatchery appears away from the queens and auto_creep's front goal (its
-          creep there would leave auto_creep no goal on Simple64: run 1), and a
+          creep there would leave auto_creep no goal on Simple64), and a
           fifth queen at the main (debug: one beyond creep_queens to fetch). The new hatchery
           has an inject queen within ASSIGN_S, she is within auto_inject's max_distance of it
           within THIRD_BY_S, no queen is trained there while she lives (one was fetched; the
-          spot can be 12 from the enemy's natural on Simple64, and in the nightly of
-          2026-12-01 the enemy killed her: one for the base then is right, third_replaced,
+          spot can be 12 from the enemy's natural on Simple64, and in one nightly run the
+          enemy killed her: one for the base then is right, third_replaced,
           not checked), no hatchery's inject
           queen changes during the phase (the first two), and at the end every finished
           hatchery has one. `inject` is checked on the first two hatcheries
-  lanes   (Steven, 2026-11-25: "did we try to balance them between bases?"; Z32) at the end,
+  lanes   (the creep queens balanced between the bases) at the end,
           with three bases: the two creep queens have a lane each (auto_creep), no two the
           same, two goals or two home bases among them, and every base an inject queen.
           Reported: each creep queen's lane and the hatchery she ended nearest
@@ -230,7 +229,7 @@ class ZergQueensScenario:
         self.phase, self.since = "creep", bot.time
 
     async def _third(self, bot: CopilotBot, t: float) -> None:
-        """The new hatchery out of reach (Z31): placed at THIRD_AT_S, then watched."""
+        """The new hatchery out of reach: placed at THIRD_AT_S, then watched."""
         r = self.results
         roles = self._roles(bot)
         for h in self.first_halls:  # the first two keep their inject queens
@@ -462,7 +461,7 @@ class ZergQueensScenario:
         r.queens_ok = (
             r.queens_s is not None and r.queens_s <= QUEENS_BY_S and len(roles.inject) >= 2
         )
-        halls = self.first_halls  # the third one came late (Z31: `third`)
+        halls = self.first_halls  # the third one came late (`third`)
         r.inject_ok = len(halls) >= 2 and all(
             r.injects.get(str(h), 0) >= MIN_INJECTS for h in halls
         )

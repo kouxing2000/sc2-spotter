@@ -1,7 +1,7 @@
-"""march_hurt: march's hurt rule, on and off (Steven, 2026-12-17: "如果有血少的单位和血多的单位
-在A过去的时候，永远倾向于把血少的放后面"; copilot/micro/behaviors/march.py, the docstring's Hurt;
-deviation 356). On scenarios/trials.py, played in the arena, the copilot's micro only, as `march`
-and `march_front` (so it shares t-micro's game).
+"""march_hurt: march's hurt rule, on and off (in an attack-move the hurt units go behind the
+healthy ones; copilot/micro/behaviors/march.py, the docstring's Hurt). On scenarios/trials.py,
+played in the arena, the copilot's micro only, as `march` and `march_front` (so it shares
+t-micro's game).
 
 Each trial: HEALTHY stalkers stand WEST of the map center and HURT stalkers AHEAD in front of
 them (toward the enemy; `ahead_of`: WEST + AHEAD itself is not pathable on the arena's map, the
@@ -32,10 +32,10 @@ contact, the gap at least GAP_MIN both times; off, the hurt ahead (else the setu
 nothing); on, the walk at most MORE_S longer than off; on, every stalker attack-moving at
 contact; on, some hurt stalker held; contact in every trial; in every trial the hurt ahead at
 the order and below SHARE_MAX.
-First run that passed (2026-12-17, seed 1, alone, 19.8 s wall): on, the hurt 3.96 ahead at the
+First run that passed (seed 1, alone, 19.8 s wall): on, the hurt 3.96 ahead at the
 order, all 3 held, 4.39 behind the healthy front mid-walk and 4.67 at contact; off, 3.95 and
 4.33 ahead; the walk 4.91 s on, 3.66 s off (contact from the healthy then, 4 cells back).
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+"""
 
 from __future__ import annotations
 

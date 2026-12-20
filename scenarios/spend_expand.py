@@ -1,9 +1,9 @@
 """spend_expand: banked minerals with every base full by the copilot's own count: "晶矿多了,
-农民也满了: 开分矿" (2026-12-06, runs/20261206-210858; deviation 206). In that game
-auto_worker stopped at 36 SCVs on two bases from 6:10 to 11:18 (its target: the main drying, gas
-workers taken off while gas piled up), and the coach's "every base full" was 16 a base + 3 a gas
+农民也满了: 开分矿". In the played game this came from, auto_worker stopped at 36 SCVs on two
+bases from 6:10 to 11:18 (its target: the main drying, gas workers taken off while gas piled
+up), and the coach's "every base full" was 16 a base + 3 a gas
 building (38-44), so with 1000-2000 minerals banked it never said to expand. It reads
-auto_worker's target and count now, as worker_idle does (deviation 200). `--race terran`
+auto_worker's target and count now, as worker_idle does. `--race terran`
 (default), `protoss`, `zerg`.
 
 Unattended, not realtime, Simple64 vs a VeryEasy Zerg; nobody plays. auto_worker on auto (its

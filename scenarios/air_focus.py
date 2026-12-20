@@ -1,6 +1,4 @@
-"""air_focus: an army all in the air shoots the enemy's anti-air first (Steven, 2026-12-15:
-"我觉得如果我们都是空军的话，那我们应该优先打那些能防空的单位啊", then
-"新行为：全空军时自动点防空"; deviation 306).
+"""air_focus: an army all in the air shoots the enemy's anti-air first.
 
 One game, unattended, not realtime, in the arena, every micro behavior off but air_focus
 (switched trial by trial). The bot plays Protoss and gets 5000 minerals and fast building
@@ -16,20 +14,20 @@ range only once the zealots were dead, on and off alike.)
             range; off, the zealots in front first
   mixed     with an immortal of ours beside the carriers (a ground unit in the fight: not all
             air; it lives through the marines' fire), air_focus on: it must not take a carrier
-  group     your group orders to the flyers air_focus holds (Steven, 2026-12-17: his void rays
-            would not follow his right-clicks, "有时候怎么硬拉我的兵都拉不动", then "Right-click
-            gives back"; deviation 355). VOIDRAYS void rays (a group: >= 3), GROUP_MARINES
-            marines GROUP_MARINE_GAP east, in range, no zealots; air_focus on. The human a-moves
-            them east; once air_focus leases at least GROUP_LEASED of them he a-moves them
-            again (a group a-move on the ground): the leases stay, group_order_kept for each,
-            the bot re-sends its attack, they still shoot the marines AMOVE_WATCH_S later. Then
-            he right-clicks them RETREAT_BY west, CLICKS times CLICK_EVERY_S apart (13:05 in
-            runs/20261217-083840): every lease ends human_override within RELEASE_STEPS steps
+  group     your group orders to the flyers air_focus holds (held void rays must follow the
+            player's right-clicks: a right-click gives them back). VOIDRAYS void rays (a group:
+            >= 3), GROUP_MARINES marines GROUP_MARINE_GAP east, in range, no zealots; air_focus
+            on. The human a-moves them east; once air_focus leases at least GROUP_LEASED of
+            them the human a-moves them again (a group a-move on the ground): the leases stay,
+            group_order_kept for each, the bot re-sends its attack, they still shoot the
+            marines AMOVE_WATCH_S later. Then the human right-clicks them RETREAT_BY west,
+            CLICKS times CLICK_EVERY_S apart (as in a played game): every lease ends
+            human_override within RELEASE_STEPS steps
             of the first, in HUMAN_COOLDOWN, a group take-back each; no lease on any of them
             for CLICK_WATCH_S after the first click (the clicks and their cooldowns); they head
             west and are RETREATED west of where they were
-  topup     carriers building interceptors as air_focus takes them and as it lets go (deviation
-            362: the build stands first in a carrier's orders, your a-move after it). CARRIERS
+  topup     carriers building interceptors as air_focus takes them and as it lets go (the
+            build stands first in a carrier's orders, your a-move after it). CARRIERS
             carriers spawned; as soon as they are there, hangars still filling, the human
             a-moves them FAR east and MARINES marines come MARINE_GAP east; air_focus on.
             TOPUP_LEASED_S after both are leased their launched interceptors die (debug), and
@@ -50,7 +48,7 @@ game refused a command of the copilot's (no_refusals). `--matchup carriers`, `mi
 `topup`.
 
 Value row: seconds until the marines were dead, on and off.
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+"""
 
 from __future__ import annotations
 
@@ -94,7 +92,7 @@ MIXED_LONGEST_S = 10.0  # long enough for the marines to be in range: a lease wo
 RESOLVE_S = 1.0
 STRAY_RADIUS = 30.0  # the computer's own units this close to the arena are removed
 TRIAL_ENEMIES = frozenset({U.ZEALOT, U.MARINE})
-# group (deviation 355)
+# group
 VOIDRAYS = 4  # a group order: >= lease.group_order_min_units (3)
 GROUP_MARINES = 6  # enough to live through the a-move and the first right-click
 GROUP_MARINE_GAP = 5.0  # east of the void rays: in their range (6) at once
@@ -102,7 +100,7 @@ GROUP_LEASED = 3  # air_focus leases at least this many before the human's group
 LEASE_WAIT_S = 3.0
 AMOVE_WATCH_S = 0.5  # after the group a-move: still leased, shooting the marines
 RETREAT_BY = 14.0  # the right-click's point: this far west of the void rays
-CLICKS = 3  # right-clicks, as Steven's repeated ones
+CLICKS = 3  # right-clicks, repeated as a player does
 CLICK_EVERY_S = 0.5
 CLICK_SPREAD = (0.0, 1.0, -1.0)  # each click's point this far north of the first (_click)
 CLICK_WATCH_S = 3.6  # after the first right-click: past its human_cooldown_s (3 s)
@@ -110,7 +108,7 @@ RETREATED = 5.0  # each living void ray at least this far west of where it was a
 HEADING_NEAR = 3.0  # its order's point this close to the first click's (CLICK_SPREAD): heading
 ARRIVED_NEAR = 4.0  # or it stands this close to it: there (a group stops spread out; run 2)
 GROUP_LONGEST_S = LEASE_WAIT_S + AMOVE_WATCH_S + CLICK_WATCH_S + 3.0
-# topup (deviation 362)
+# topup
 TOPUP_LEASED_S = 1.0  # both carriers leased this long: the marines die once they build
 REFILL_MIN_S = 0.25  # ...their launched interceptors killed at least this long before
 REFILL_WAIT_S = 1.0  # ...and at most this long, building or not
@@ -127,7 +125,7 @@ class FocusTrial(Trial):
     marines_dead_at: float | None = None
     lease_starts: list[str] = field(default_factory=list)
     ok: bool = False
-    # group (deviation 355)
+    # group
     rays: list[int] = field(default_factory=list)
     amove_at: float | None = None  # game time of the human's second group a-move
     kept: list[int] = field(default_factory=list)  # leased by air_focus at that a-move
@@ -140,10 +138,10 @@ class FocusTrial(Trial):
     steps_since_click: int = 0
     release_steps: int | None = None
     leased_again: list[str] = field(default_factory=list)  # leases on them after the release
-    seen: set[int] = field(default_factory=set)  # loops of his orders the copilot saw (clicks)
+    seen: set[int] = field(default_factory=set)  # loops of the human's orders seen (clicks)
     checks: dict[str, bool] = field(default_factory=dict)
     extra: dict[str, float] = field(default_factory=dict)  # numbers seen along the way
-    # topup (deviation 362): each lease, building as it was taken / as it ended
+    # topup: each lease, building as it was taken / as it ended
     built_as_taken: list[bool] = field(default_factory=list)
     built_as_let_go: list[bool] = field(default_factory=list)
     let_go_at: dict[int, float] = field(default_factory=dict)  # carrier -> its lease's end
@@ -166,7 +164,7 @@ class FocusSpec(Spec):
     micro_only = True
     seed = None
     arena = ArenaSetup(keep_map=True)  # what each side sees is not the test
-    no_refusals = True  # a restore the game refused failed nothing (deviation 362)
+    no_refusals = True  # a restore the game refused failed nothing
 
     def __init__(self, plan: Plan) -> None:
         self.plan = plan
@@ -249,8 +247,8 @@ class FocusSpec(Spec):
         if trial.kind == "mixed" and not rig.own_new(bot, U.IMMORTAL):
             return False
         trial.carriers = sorted(u.tag for u in carriers)
-        # t is game time: FILL_S from the setup (the test review, 2026-12-16: t >= FILL_S waited
-        # only in a game's first 2 s; a part after others fought with hangars still filling)
+        # t is game time: FILL_S from the setup (t >= FILL_S waited only in a game's first
+        # 2 s; a part after others fought with hangars still filling)
         return t - trial.start >= FILL_S
 
     async def start(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
@@ -312,7 +310,7 @@ class FocusSpec(Spec):
         resolved = self.resolving_since is not None and bot.time - self.resolving_since >= RESOLVE_S
         self.over = resolved or t >= longest
 
-    # ------------------------------------------------------------ group (deviation 355)
+    # ------------------------------------------------------------ group
 
     @staticmethod
     def _counters(bot: CopilotBot) -> dict[str, int]:
@@ -386,7 +384,7 @@ class FocusSpec(Spec):
 
     async def _click(self, rig: TrialRig, bot: CopilotBot, trial: FocusTrial) -> None:
         """A right-click west, each a little off the last: SC2 does not report a repeat of the
-        same order (run 1, 2026-12-17: one of the three seen), and his clicks differ too."""
+        same order (a first run: one of the three seen), and a player's clicks differ too."""
         assert rig.human is not None and rig.center is not None
         off = CLICK_SPREAD[trial.clicks % len(CLICK_SPREAD)]
         west = Point2((rig.center.x - ZEALOT_GAP / 2 - RETREAT_BY, rig.center.y + off))
@@ -442,7 +440,7 @@ class FocusSpec(Spec):
         c["all_retreated"] = bool(back) and min(back) >= RETREATED
         c["heading_west"] = bool(heading) and all(heading)
 
-    # ------------------------------------------------------------ topup (deviation 362)
+    # ------------------------------------------------------------ topup
 
     async def _act_topup(self, rig: TrialRig, bot: CopilotBot, trial: FocusTrial, t: float) -> None:
         """The topup kind's steps (the module docstring)."""
@@ -716,7 +714,7 @@ def _amove(unit: Unit) -> bool:
 
 def _heading(unit: Unit, point: Point2) -> bool:
     """Its first order is on a point near `point` (the right-clicks: a move there), or it
-    stands near it already (run 2, 2026-12-17: one of four stopped 2+ cells off the point)."""
+    stands near it already (a second run: one of four stopped 2+ cells off the point)."""
     orders = unit._proto.orders
     if orders and orders[0].HasField("target_world_space_pos"):
         p = orders[0].target_world_space_pos

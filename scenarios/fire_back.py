@@ -1,5 +1,5 @@
-"""fire_back: a hurt unit fires on the way back (Steven, 2026-12-14: "让残血撤退的机枪兵边退边打";
-copilot/micro/behaviors/low_hp_retreat.py `fire_back`, deviation 290).
+"""fire_back: a hurt unit fires on the way back (copilot/micro/behaviors/low_hp_retreat.py
+`fire_back`).
 
 One game, unattended, not realtime, in the arena. Each trial spawns our marines at the map's
 middle and sets their life to the matchup's share of the maximum (debug; full: left alone);
@@ -22,10 +22,10 @@ trial's kind), fire_back on and off (off: the run alone, as before) unless said:
   run       6 marines at 0.10 vs 2 roaches, on only: below run_below, not one shot
   hurt18    6 marines at 0.18 vs 2 roaches, and lings18 vs 4 zerglings: the run_below
             measurement, not in the default plan (with run_below 0.15, on they fire at 0.18:
-            does a shot at that life cost marines? 2026-12-14: no, docs/progress.md)
+            does a shot at that life cost marines? Measured: no)
   hurt10    the same at 0.10, and lings10: with run_below 0 (a config file), on fire at that
-            life and off only run (as below 0.15 by default); Steven 2026-12-14 ("drop it, try the
-            small change"): should a unit below run_below fire on the way back too? Not in the plan
+            life and off only run (as below 0.15 by default): should a unit below run_below
+            fire on the way back too? Not in the plan
 
 The plan: `--trials` rounds (default 1) of hurt, hurt_mm, close and win on and off, then drop
 and run once; `--matchup a,b` plays only those. The rig sets on and off by swapping
@@ -82,8 +82,8 @@ MATCHUPS: dict[str, tuple[UnitTypeId, int, float, UnitTypeId, int]] = {
 PAIRED = ("hurt", "hurt_mm", "close", "win")  # on and off, each round
 ONCE = ("drop", "run")  # on only, once
 DROP_LIFE = 0.1  # drop: the marine's life after its first shot (below run_below)
-# drop and run test the run-only tier, off by default since 2026-12-14 (run_below 0, deviation
-# 293): their trials set run_below to this when the config has none
+# drop and run test the run-only tier, off by default (run_below 0): their trials set
+# run_below to this when the config has none
 TIER_RUN_BELOW = 0.15
 GAP = 9.0
 SETTLE_S = 1.0
@@ -195,7 +195,7 @@ class FireBackSpec(Spec):
         self.last_hp: dict[int, float] = {}
         # every unit that died (the observation's dead units): a unit out of our sight is not
         # dead (with every marine gone the roaches were out of sight, counted killed and left
-        # alive to shoot the next trial's marines: the first runs, 2026-12-14)
+        # alive to shoot the next trial's marines: the first runs)
         self.dead: set[int] = set()
         self._leases_before = 0
         self._last_retarget = -RETARGET_LOOPS

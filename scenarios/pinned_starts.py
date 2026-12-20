@@ -1,13 +1,13 @@
-"""pinned_starts: every team lineup on start locations pinned at launch (deviation 359; Steven,
-2026-12-17: set the start locations at each launch, drawn at random first; "Fresh each launch").
+"""pinned_starts: every team lineup on start locations pinned at launch (drawn at random and set
+fresh at each launch).
 
 Each launch draws every player's start location (copilot/start_pins.py: our side on one side of
 the map, every enemy on the other) and writes the team map with those pins into the run folder;
-the game is made from that copy (spike S10ad). One short game per lineup, not in real time,
+the game is made from that copy. One short game per lineup, not in real time,
 END_S game seconds, the map revealed at once, random-race Medium Macro Computers, seed SEED.
 Three groups, one command each (under 4 minutes): `--matchup alone` (the default), `teams`,
-`3v3`. Maps with start groups in MapInfo (AugustineFallLE, ConcordLE, TuonelaLE: spike S10ad,
-the pins override them) and without.
+`3v3`. Maps with start groups in MapInfo (AugustineFallLE, ConcordLE, TuonelaLE: the pins
+override them) and without.
 
 Checked per game:
   pinned        every player's first town hall on its pin (within ON_PIN)
@@ -19,7 +19,7 @@ Checked per game:
   copy_fast     the launch copy written in under COPY_S
   copy_kept     the copy in the run folder, beside the replay
   mate_its_own  (with the teammate) its units (its lease domain) never a Computer ally's, in a
-                look every SAMPLE_S (team_3v3's check, deviation 357)
+                look every SAMPLE_S (team_3v3's check)
   no_error
 Each game's verdict in its scenario.json, the group's in the last `all` line.
 """
@@ -71,7 +71,7 @@ REVEAL_S = 1.0
 LOOK_S = 3.0  # every town hall is up by then
 SAMPLE_S = 5.0
 END_S = 40
-WORKERS_MIN = 13  # of 12 at the start (S10ac: 16-17 at 60 s)
+WORKERS_MIN = 13  # of 12 at the start (measured: 16-17 at 60 s)
 ON_PIN = 3.0
 COPY_S = 2.0
 WORKERS = frozenset({"SCV", "PROBE", "DRONE"})

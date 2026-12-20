@@ -1,14 +1,14 @@
-"""`copilot integrate BRANCH [BRANCH ...]`: the merge loop the coordinator ran by hand all week,
-as one command (docs/agent-harness.md #2; Steven, 2026-11-25: "Do 1, 2, 4, 6").
+"""`copilot integrate BRANCH [BRANCH ...]`: the merge loop (merge, check, test) as one
+command.
 
   1. a temporary worktree outside the repo (%TEMP%\\sc2-integrate-<time>), detached at --base
-     (default master: the try-all branch is gone, work merges straight into master, 2026-12-01)
+     (default master: work merges straight into master)
   2. the branches merged there in the order given (--no-ff, "Merge <branch> into <base>"); on a
      conflict it stops, prints the files and leaves the worktree for a look
   3. ruff, mypy and pytest there, each one's full output in its own log (never filtered), then
      `copilot suite lean` (or --suite nightly, or only --only items; --suite none: no games;
      --changed: only the lean items the merged branches can affect, scenarios/changed.py).
-     Each has a deadline (Check.timeout_s; code audit, 2026-11-26): past it the command and
+     Each has a deadline (Check.timeout_s): past it the command and
      every process it started are killed and the step is TIMEOUT. pytest gets 180 s (one
      test: at most 3 minutes) and prints its 15 slowest tests; the suite has no deadline of
      its own, each of its items has one (scenarios/suite.py)
@@ -47,10 +47,10 @@ from copilot.config import REPO_ROOT
 from scenarios.processes import run_until
 
 # Never changed by integrate: a --base to test on (the detached worktree only reads it), never
-# one to --apply to (2026-12-01: master became the default --base when try-all went away)
+# one to --apply to
 PROTECTED = frozenset({"master", "main"})
-# The deadline of each check (Steven: one test at most 3 minutes). Cold in a new worktree (the
-# runs of 2026-11-26): ruff 1 s, mypy 70-80 s, pytest 70-80 s.
+# The deadline of each check (one test at most 3 minutes). Cold in a new worktree (measured):
+# ruff 1 s, mypy 70-80 s, pytest 70-80 s.
 CHECK_TIMEOUT_S = 180.0
 SLOWEST_TESTS = 15  # pytest --durations: which tests to make smaller when it nears the limit
 
@@ -63,7 +63,7 @@ class Check:
 
 
 def default_checks(python: str = sys.executable) -> list[Check]:
-    """CLAUDE.md's commands (rule 8), with this Python."""
+    """The checks CONTRIBUTING.md lists, with this Python."""
     pytest = (python, "-m", "pytest", "-p", "no:cacheprovider", "-rfE")
     return [
         Check("ruff", (python, "-m", "ruff", "check", ".")),

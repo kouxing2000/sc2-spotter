@@ -1,7 +1,6 @@
-"""support_safety: medivacs in the enemy's reach with nothing to do get out of fire (Steven,
-2026-11-26; copilot/micro/behaviors/support_safety.py). The rig: scenarios/trials.py (refactor
-batch 2, 2026-11-27; it was protoss_casts' CastRig, its loop kept: gap_style "next", the order
-in the run's first step), played as Terran in the arena (`--race`: another race, the same
+"""support_safety: medivacs in the enemy's reach with nothing to do get out of fire
+(copilot/micro/behaviors/support_safety.py). The rig: scenarios/trials.py (gap_style "next",
+the order in the run's first step), played as Terran in the arena (`--race`: another race, the same
 units), the copilot's micro only.
 
 Each trial: MARINES marines hold position at the map center with MEDIVACS medivacs; ENEMY enemy
@@ -9,7 +8,7 @@ marines hold position GAP east of it. The synthetic human sends the medivacs FLY
 the enemy (as medivacs fly ahead of an attack-move): on the way they come into the marines'
 reach, ours not. Nobody is hurt, so the medivacs have nothing to heal. An idle unit without a
 weapon backs off by itself when it is shot (SC2's own: the first run's medivacs did); one with
-an order keeps going, and that is Steven's case.
+an order keeps going, and that is the case tested.
 After DURATION_S: the medivacs lost, their damage, the seconds one was in reach of an enemy
 marine (its air range, edge to edge), how far the farthest ended from our marines.
 --compare: support_safety on and off alternating; march is off for the game, and the micro

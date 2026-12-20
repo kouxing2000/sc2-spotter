@@ -1,11 +1,10 @@
-"""zerg_home: a fight at our own hatchery (Steven, 2026-12-08: "我的虫族女王离得很近都不主动参加
-战斗", "附近兵自动加入附近战斗……女王应该也属于其中一种兵种啊"; docs/progress.md deviations
-220-223, 231). auto_join takes the idle queens into a fight at home, defends there also when its
-weighing says losing (nobody held back, no "too many enemies" notice), and auto_creep sends no
-queen to place a tumor while the fight lasts. Queens go by the game's creep (Steven 2026-12-08/
-09: "她和敌人都在菌毯上"; deviation 231): an enemy just off creep is not chased; a queen beyond
-12 from the hatchery (the old rule's limit) joins against an enemy on a tumor's creep. Plays Zerg
-on Simple64, unattended, not realtime, seed 1; well under a minute of wall time.
+"""zerg_home: a fight at our own hatchery (queens close by join it like any unit). auto_join takes
+the idle queens into a fight at home, defends there also when its weighing says losing (nobody
+held back, no "too many enemies" notice), and auto_creep sends no queen to place a tumor while
+the fight lasts. Queens go by the game's creep (the queen and the enemy both on creep): an enemy
+just off creep is not chased; a queen beyond 12 from the hatchery (the old rule's limit) joins
+against an enemy on a tumor's creep. Plays Zerg on Simple64, unattended, not realtime, seed 1;
+well under a minute of wall time.
 
 The field: scenarios/arena.py's Clearing with `our_home` (our hatchery at our start and its
 creep stay, every other unit dies), the map shown. Only auto_join (micro) and auto_creep (macro)
@@ -91,7 +90,7 @@ BACK_DISTANCE = 7.0  # the back queen: behind H, on its creep (best)
 BACK_DISTANCES = (5.5, 6.0, 6.5, 7.0, 7.5, 8.0, 8.5)  # tried
 BACK_FROM_ENEMY = 15.0  # ... at least this far from the enemy's spot (beyond join_radius 12)
 KEEP_OFF = 0.75  # a queen's spot: this far beyond minerals, geysers, our keeper depot
-# deviation 231: the edge and spread trials
+# the edge and spread trials
 WAYS = range(0, 360, 15)  # the ways from H looked at (degrees off u)
 CREEP_STEP = 0.5  # a walk out from H, looking for creep's edge...
 OUTSIDE_H = 4.0  # ...from here (a hatchery's radius is 2.75)
@@ -598,8 +597,8 @@ class HomeSpec(Spec):
 
     async def start(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
         # spread: auto_creep stays off. Its walk home (home_distance + home_slack, 8) would take
-        # a creep queen waiting for energy 13 from H at once (run 2026-12-09: fight_walks 1,
-        # auto_join never saw her idle); the trial is auto_join's
+        # a creep queen waiting for energy 13 from H at once (seen: fight_walks 1, auto_join
+        # never saw her idle); the trial is auto_join's
         set_mode(bot, "auto_creep", trial.kind != "spread")
         self._creep0 = self._creep(bot)
         self._join0 = self._join_stats(bot)
@@ -722,7 +721,7 @@ class HomeSpec(Spec):
         }
 
     def _single_checks(self, bot: CopilotBot, trial: HomeTrial) -> dict[str, bool]:
-        """edge and spread (deviation 231): where the queen stood and ended, and whether
+        """edge and spread: where the queen stood and ended, and whether
         auto_join sent her."""
         queen = bot.units.find_by_tag(trial.queens[0]) if trial.queens else None
         if queen is not None:

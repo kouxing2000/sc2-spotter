@@ -1,6 +1,5 @@
-"""terran_siege: idle tanks are sieged before roaches reach them (auto_deploy, deviation 185;
-first written for auto_siege, deviation 183). Plays Terran on Simple64, unattended, without
-realtime; about half a minute of wall time.
+"""terran_siege: idle tanks are sieged before roaches reach them (auto_deploy). Plays Terran on
+Simple64, unattended, without realtime; about half a minute of wall time.
 
 Setup (debug): the map is shown (debug_show_map: the vision an army around the tanks would
 give; a tank sees 11, less than it shoots sieged). Each trial: TANKS siege tanks at the map
@@ -18,7 +17,7 @@ and UNSIEGE_UNSIEGE (390) when sieged; the sieged tank's weapon range from the g
 Checks: sieged_first, better (--compare: the tanks keep more life, or more roaches die),
 abilities_listed, no_refusal. Value rows: the tanks' life left, the roaches killed.
 
-A spec of scenarios/trials.py's rig (the code audit, 2026-11-26), in the arena with the map
+A spec of scenarios/trials.py's rig, in the arena with the map
 left shown: a trial's setup spawns the tanks, the settle waits for them (SETTLE_S), the run is
 the fight.
 """

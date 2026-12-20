@@ -1,13 +1,12 @@
 """The Zerg casts' fights (zerg_transfuse, zerg_bile: copilot/races/zerg_casts.py; zerg_lurker:
-the shared auto_deploy's lurker row; docs/races/zerg.md Z40-Z42): one debug fight per trial,
+the shared auto_deploy's lurker row): one debug fight per trial,
 the behavior on, or with --compare on and off in turn (on, off, on, off). Plays Zerg on
 Simple64, unattended, not realtime, seed 1; only the behavior on (the rig's `quiet`: every macro
 mode off, the coach off, MICRO_OFF and unseen_fire switched off); each run well under 3 minutes
-of wall time. A spec of scenarios/trials.py's rig (the code audit's second batch, 2026-11-27;
-it was its own FightScenario).
+of wall time. A spec of scenarios/trials.py's rig.
 
-First the shared arena (scenarios/arena.py Clearing, in the spec's begin(); Steven, 2026-11-26:
-"能不能直接把兵种做好, 设置好两军交战这样的场景? 因为这些都跟那些 building 没有关系啊"): every
+First the shared arena (scenarios/arena.py Clearing, in the spec's begin(): the units made and
+two armies set up, since these casts have nothing to do with the buildings): every
 unit of both sides killed but our depot behind our start and the enemy's town hall, the map kept
 shown (`keep_map`: the opponent's units are ordered and counted wherever they are); for a fight
 on creep (`creep`: a queen transfuses only standing on creep) creep tumors there, and the trials
@@ -352,7 +351,7 @@ BILE = Fight(
     main="targets_lost",
     targets=frozenset({"SIEGETANKSIEGED", "PHOTONCANNON"}),
 )
-# the shared auto_deploy's lurker row (Z42): off, an unburrowed lurker has no weapon
+# the shared auto_deploy's lurker row: off, an unburrowed lurker has no weapon
 LURKER = Fight(
     name="zerg_lurker",
     behavior="auto_deploy",

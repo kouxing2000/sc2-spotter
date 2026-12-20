@@ -1,7 +1,7 @@
 """join: idle units near an even fight join it, none join a hopeless one, units far away and
-units you pulled back stay (auto_join's scenario, rule 7). Every race (Steven 2026-11-25:
-"this can be a common practice for all races"): `--race terran` (default) plays marines,
-`protoss` stalkers, `zerg` roaches; the enemy has the same unit. "Marines" below: that unit.
+units you pulled back stay (auto_join's scenario). Every race: `--race terran` (default) plays
+marines, `protoss` stalkers, `zerg` roaches; the enemy has the same unit. "Marines" below: that
+unit.
 
 Each trial is two fights, one after the other (`--trials N`: N of each):
   1. spawn FRONT marines at the arena, MOVED marines MOVED_GAP away, NEAR marines NEAR_GAP away,
@@ -11,22 +11,20 @@ Each trial is two fights, one after the other (`--trials N`: N of each):
        even      EVEN_ENEMIES of them (against our 7-10): every NEAR and every MID marine must
                  be taken by auto_join within JOIN_WAIT_S; MID is beyond join_radius (12 from
                  the enemy) and within even_join_radius (16): even fights pull from
-                 farther (Steven 2026-11-25: "if this is an even or winning trend then can join
-                 battle soon")
+                 farther (an even or winning fight is joined soon)
        hopeless  HOPELESS_ENEMIES (against at most 10): no marine may be taken, and the near
-                 ones are held back ("if there are too many enemies, then avoid battle")
+                 ones are held back (too many enemies: avoid the fight)
   3. no FAR marine may be taken
   4. the MOVED marines: when the enemy appears, the synthetic human moves them MOVE_BY further
      back (one group order, a retreat). They stay within join_radius of the fight, idle once
-     there, and auto_join must leave them alone (moved_hold_s; Protoss 2v2 simtests
-     2026-11-25: retreats were sent straight back in; deviation 109)
+     there, and auto_join must leave them alone (moved_hold_s; in Protoss 2v2
+     simtests retreats were sent straight back in)
 Pass: every fight.
 
 In the arena (scenarios/arena.py): no bases, no macro, only the copilot's micro.
 
-A spec of scenarios/trials.py's rig (the code audit's second batch, 2026-11-27), each step as
-its own loop ran it (gap_style "next", auto_group on, no fixed seed). auto_join is on in every
-trial: no on/off, so no value rows.
+A spec of scenarios/trials.py's rig, each step as its own loop ran it (gap_style "next",
+auto_group on, no fixed seed). auto_join is on in every trial: no on/off, so no value rows.
 """
 
 from __future__ import annotations
@@ -118,7 +116,7 @@ class JoinSpec(Spec):
     def _back_from(self, bot: CopilotBot, spot: Point2) -> Point2:
         """The retreat's target: a pathable point at least BACK_BY farther from the enemy's
         spot than `spot`, straight back or turned to either side. Straight back was not
-        pathable at the arena (2026-11-25): find_pathable put the target where the marines
+        pathable at the arena: find_pathable put the target where the marines
         already stood, a move to nowhere, and auto_join rightly called it none."""
         ling = self.ling_spot
         dx, dy = spot.x - ling.x, spot.y - ling.y

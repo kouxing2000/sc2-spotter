@@ -1,8 +1,7 @@
 """`copilot scenario together --matchup GROUP`: a group of config/suites.yaml played in one game
-(test 8 of the code audit; Steven, 2026-11-27: "每次游戏启动其实挺浪费时间, 也浪费资源 ... 可以
-一个里面包含多个相关的"). A group is an item of a suite's stream whose value is a list of items,
-each a `scenario NAME [options]` of a trial scenario (its module has spec(): the Spec its run()
-plays):
+(each game start costs time; related trials share one). A group is an item of a suite's stream
+whose value is a list of items, each a `scenario NAME [options]` of a trial scenario (its module
+has spec(): the Spec its run() plays):
 
     - t-arena:              # one game: Terran in the arena
         - lowhp: scenario lowhp

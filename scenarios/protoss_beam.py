@@ -1,6 +1,6 @@
-"""protoss_beam: an oracle's Pulsar Beam goes off when it has nothing to shoot (auto_beam, the first
-batch of Protoss casts, 2026-11-26). The rig: scenarios/trials.py, with
-scenarios/protoss_casts.py's CastSpec.
+"""protoss_beam: an oracle's Pulsar Beam goes off when it has nothing to shoot (auto_beam, one of
+the first Protoss casts). The rig: scenarios/trials.py, with scenarios/protoss_casts.py's
+CastSpec.
 
 Each trial: an oracle (200 energy) at the map center, nothing near; the synthetic human turns its
 beam on (BEHAVIOR_PULSARBEAMON) as a player would. After DURATION_S: its energy left, whether the

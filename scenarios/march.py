@@ -1,8 +1,7 @@
 """march: an attack-move across the map, the fast and the support units kept with the core
-(Steven, 2026-11-26; copilot/micro/behaviors/march.py). The rig: scenarios/trials.py (refactor
-batch 2, 2026-11-27; it was protoss_casts' CastRig, its loop kept: gap_style "next", the order
-in the run's first step), played as Terran in the arena (`--race`: another race, the same
-units), the copilot's micro only.
+(copilot/micro/behaviors/march.py). The rig: scenarios/trials.py (it was protoss_casts'
+CastRig, its loop kept: gap_style "next", the order in the run's first step), played as Terran
+in the arena (`--race`: another race, the same units), the copilot's micro only.
 
 Each trial: THORS thors (the slow core), HELLIONS hellions and MEDIVACS medivacs stand WEST of
 the map center; ENEMY enemy stalkers (they beat hellions alone and shoot medivacs) hold position

@@ -1,23 +1,23 @@
-"""cocontrol: the take-back drills as Terran, unattended, with the synthetic human (deviation 72;
-Steven away for the night, 2026-11-22: scripted instead of 【需人工】, his own drill still in the
-morning). The rig and the five tasks are scenarios/takeback.py's.
+"""cocontrol: the take-back drills as Terran, unattended, with the synthetic human (scripted
+instead of a person at the keyboard; the drill played by a person is still there). The rig and
+the five tasks are scenarios/takeback.py's.
 
 The lease is auto_repair's repair lease: the scenario sets the command center to half health and
 the copilot pulls a mining SCV to repair it (a lease of up to repair_max_s, 30 s). While it
 runs, the synthetic human:
 
   single    right-clicks the repairing SCV onto a mineral field.
-  group     moves the repairing SCV and two miners: his at once, as single (deviation 355:
-            human_override, the 3 s cooldown, group_order_takebacks +1, nothing kept).
+  group     moves the repairing SCV and two miners: the human's at once, as single
+            (human_override, the 3 s cooldown, group_order_takebacks +1, nothing kept).
   amove     attack-moves the repairing SCV and two miners to the same point. The lease must
             stay (no override, group_orders_kept +1) and the bot re-send its repair
             (group_order_reasserts +1). The scenario then heals the CC; the lease ends done and
             must restore the a-move: the SCV heads for the human's point.
   select    selection only. The lease must stay; no override, no group order.
   unleased  moves a miner nobody leases. No lease may change, and that SCV must not be leased
-            for idle_worker's min_human_quiet_ms (5 s; rule 4).
+            for idle_worker's min_human_quiet_ms (5 s).
 
-After each trial the CC is healed, the human sends the SCVs he moved back to mining (idle SCVs
+After each trial the CC is healed, the human sends the SCVs it moved back to mining (idle SCVs
 with repair autocast fix the next damage themselves and no repair lease starts: cocontrol run 1,
 trial 4), and the rig waits for the repair lease to end.
 """

@@ -1,15 +1,14 @@
 """zerg_build: a load test. The synthetic human plays the default ZvT build while the copilot
 does the macro on auto, unattended and fast (no realtime), GAME_S of game time vs a VeryEasy
-Terran on Simple64 (docs/races/zerg.md). Modeled on the Protoss session's protoss_build.py, the
-plan Steven approved for faster tests: one realtime autotest per race for on_step time, and real
-load instead of a 5-minute "nobody plays" soak ("keep mining, what is the test point").
+Terran on Simple64. Modeled on protoss_build.py, for faster tests: one realtime autotest per
+race for on_step time, and real load instead of a 5-minute "nobody plays" soak.
 
-The synthetic human (scenarios/synthetic_human.py, outside the ledger, as Steven would):
+The synthetic human (scenarios/synthetic_human.py, outside the ledger, as a player would):
   - follows builds/zerg/hgp.yaml step by step (the overlord steps are the copilot's), each when
     the coach would say "next" (within coach.build_next.supply_ahead of its supply), the third
     hatchery too, on purpose, though the coach skips it on Simple64 (the `coach` check): a
     player who goes past the coach's plan; that late third is what showed drones sent ahead
-    arriving early and standing idle (deviation 363). A mining
+    arriving early and standing idle. A mining
     drone becomes each building (the hatchery at the next expansion, an extractor on a free
     geyser, the rest on creep in the main); queens and the lair at an idle hatchery; zerglings
     from a larva; research at its building. A step it cannot do within STEP_GIVE_UP_S of being
@@ -20,7 +19,7 @@ The synthetic human (scenarios/synthetic_human.py, outside the ledger, as Steven
     real player) and morphs idle zerglings into banelings once the nest stands, so larva is
     shared with the copilot as in a real game. The army leaves RESERVE_FOR_COPILOT minerals:
     a player who leaves drones and overlords to the copilot (spending every mineral starved
-    the overlords in run 2; that is a finding in docs/races/zerg.md, not something to test)
+    the overlords: a finding, not something to test)
 The copilot meanwhile: overlords and drones from larva (auto_supply, auto_worker, with the larva
 share), idle drones (idle_worker), injects (auto_inject), the coach.
 
@@ -35,30 +34,29 @@ Checks (read from the game each step, before the pipeline; raw protos for orders
             auto_worker could morph one (minerals, supply, a larva, its share, not in its pause
             after your morph): beyond LATE_SLACK_S of each such stretch, in all <=
             DRONE_LATE_OK_S. Drones counted with the ones inside an extractor (SC2's worker
-            supply: they are not in the observation; Z28). Until 2026-11-25 SC2's ideal and the
-            drones seen (protoss_build's probes check had the same two faults, ec2ffe8). Not
-            while auto_queens holds the money in the Budget (auto_worker only spends what is
-            left: Z3's inject queen, Z22's turn, Z45's build queen): those seconds are
-            `drone_queen_wait_s`, reported. Until 2026-11-27 they counted as late; the game
-            had no third hatchery until then (the human gave it up), so the queens hardly held
+            supply: they are not in the observation), not SC2's ideal and the drones seen
+            (protoss_build's probes check had the same two faults, ec2ffe8). Not while
+            auto_queens holds the money in the Budget (auto_worker only spends what is left: an
+            inject queen, a queen after the coach told you first, the build's queen): those
+            seconds are `drone_queen_wait_s`, reported, not late (with the third hatchery
+            taken the queens hold the money often)
   drones_not_over  no drone egg started while the drones (inside extractors too) plus the
-            eggs already met that target (<= OVER_TARGET_OK; Z28: the copilot counted only the
-            drones seen and morphed one more for each drone inside an extractor)
+            eggs already met that target (<= OVER_TARGET_OK; counting only the drones seen, the
+            copilot would morph one more for each drone inside an extractor)
   inject    every finished hatchery that had a queen auto_inject could use (within
             auto_inject.max_distance, idle, auto_inject.min_energy) injected at least once, and
             auto_inject leases >= MIN_INJECTS. Not counted in the last INJECT_LAST_S (the inject
-            shows a step or two later). Until 2026-11-27 any queen within reach counted: on
-            Simple64 the third hatchery is at the Terran's natural, and the queen fetched to it
-            sometimes met its marines there, fought back (never idle) and died before injecting
-            (3 of the last 25 runs; `queen_near_hatcheries` and `queens_lost` report it). Since
-            2026-12-08 auto_join takes an idle queen into a fight at home, before auto_inject
-            in the same step (deviation 220): a ready moment followed within JOIN_GRACE_S by
-            auto_join's lease on that queen is not judged (lean 2026-12-08: the queen made at
-            the third went for the marines there, 175 against 225, and died before her first
-            inject; `queen_joined_hatcheries` reports it)
+            shows a step or two later). A queen merely within reach does not count: on Simple64
+            the third hatchery is at the Terran's natural, and the queen fetched to it sometimes
+            met its marines there, fought back (never idle) and died before injecting (3 runs of
+            25; `queen_near_hatcheries` and `queens_lost` report it). auto_join takes an idle
+            queen into a fight at home, before auto_inject in the same step: a ready moment
+            followed within JOIN_GRACE_S by auto_join's lease on that queen is not judged (in one
+            lean run the queen made at the third went for the marines there, 175 against 225,
+            and died before her first inject; `queen_joined_hatcheries` reports it)
   idle      idle drone-seconds <= WORKER_IDLE_OK_S
   coach     the coach marks the build's third hatchery, and nothing else, as a base the map does
-            not give us (Simple64 gives us two; deviation 313), while the human takes it anyway
+            not give us (Simple64 gives us two), while the human takes it anyway
   build     >= STEPS_OK of the build's non-overlord steps done
   ledger    refused 0; every command the game did not echo explained (`missing_echoes`): the
             human's command reached that unit then (a take-back), or the human spent minerals
@@ -97,7 +95,7 @@ if TYPE_CHECKING:
 
 BUILD_KEY = "hgp"
 GAME_S = 360.0
-OPENING_S = 35.0  # the 13 overlord lands at ~31 s; 14/14 until then is the opening (Z3)
+OPENING_S = 35.0  # the 13 overlord lands at ~31 s; 14/14 until then is the opening
 BLOCK_OK_S = 3.0
 LATE_SLACK_S = 1.0  # a step or two, and the share counted on eggs that just hatched
 DRONE_LATE_OK_S = 5.0
@@ -117,7 +115,7 @@ INJECT_REACH = 10.0  # auto_inject.max_distance (run() reads the real one)
 INJECT_ENERGY = 25.0  # auto_inject.min_energy (run() reads the real one)
 INJECT_LAST_S = 2.0  # a queen ready this close to GAME_S: her inject may not show yet
 # a queen auto_join took into a fight at home this soon after she was ready: not judged there
-# (auto_join asks before auto_inject in a step; docs/progress.md deviation 220)
+# (auto_join asks before auto_inject in a step)
 JOIN_GRACE_S = 2.0
 GATHER = AbilityId.HARVEST_GATHER_DRONE.value
 MINING = {GATHER, AbilityId.HARVEST_RETURN_DRONE.value}
@@ -135,8 +133,8 @@ class Results:
     steps_total: int = 0
     gas_assigned: int = 0
     units_ordered: dict[str, int] = field(default_factory=dict)
-    # zerglings seen as a cocoon or a baneling (by tag): the morphs that worked (Z26: before,
-    # 4121 was answered NotSupported and units_ordered counted 12 that never came)
+    # zerglings seen as a cocoon or a baneling (by tag): the morphs that worked (4121 is
+    # answered NotSupported: units_ordered once counted 12 that never came)
     banelings_made: int = 0
     supply_blocked_after_opening_s: float = 0.0
     drone_short_s: float = 0.0  # below the target while auto_worker could act, all of it
@@ -144,7 +142,7 @@ class Results:
     drone_late_gaps: list[str] = field(default_factory=list)  # "m:ss +s"
     # a drone it could morph but for the minerals auto_queens holds in the Budget (reported)
     drone_queen_wait_s: float = 0.0
-    # drones started while the drones (inside extractors too) plus eggs met the target (Z28)
+    # drones started while the drones (inside extractors too) plus eggs met the target
     drones_over_target: int = 0
     drones_over_at: list[str] = field(default_factory=list)  # "m:ss total/target"
     drone_target_end: int = 0  # the copilot's target and the drones (with eggs) at the end
@@ -191,7 +189,7 @@ class ZergBuildScenario:
     ) -> None:
         self.steps = [s for s in steps if s.item != "OVERLORD"]  # the copilot's
         halls = [s for s in steps if s.item == "HATCHERY"]
-        # the build's third base: Simple64 gives us two, so the coach skips it (deviation 313)
+        # the build's third base: Simple64 gives us two, so the coach skips it
         self.third = f"{halls[1].index} {halls[1].item}" if len(halls) > 1 else None
         self.army = army
         self.ahead = ahead  # coach.build_next.supply_ahead
@@ -247,7 +245,7 @@ class ZergBuildScenario:
         ):
             return "no"
         worker = bot.copilot.behaviors.get("auto_worker")
-        # Z39: the build's due step keeps its minerals (the behavior's own rule, last snapshot)
+        # the build's due step keeps its minerals (the behavior's own rule, last snapshot)
         hold = getattr(worker, "step_hold", None)
         snap = bot.copilot.last_snapshot
         held = hold(snap) if callable(hold) and snap is not None else None
@@ -256,8 +254,8 @@ class ZergBuildScenario:
     @staticmethod
     def drone_money(minerals: int, step: tuple[int, int] | None, queens: int) -> str:
         """The money part of drone_state: a drone plus an overlord (auto_supply may be saving
-        its 100 first: Z3; run 1 counted the 13 overlord's wait as late drones), after what
-        the build's due step keeps (Z39), then after what auto_queens holds ("queens")."""
+        its 100 first: else the 13 overlord's wait counts as late drones), after what the
+        build's due step keeps, then after what auto_queens holds ("queens")."""
         if minerals < 150:
             return "no"
         if step is not None and step[0] <= 0 and minerals - step[1] < 150:
@@ -286,7 +284,7 @@ class ZergBuildScenario:
     @staticmethod
     def drones_there(bot: CopilotBot) -> int:
         """The drones seen, or SC2's worker supply when more: a drone inside an extractor is
-        not in the observation (scenario drone_count; Z28)."""
+        not in the observation (scenario drone_count)."""
         return max(bot.workers.amount, int(bot.supply_workers))
 
     def _drones_over(self, bot: CopilotBot) -> None:
@@ -721,7 +719,7 @@ class ZergBuildScenario:
             "idle": r.worker_idle_s <= WORKER_IDLE_OK_S,
             "coach": r.coach_off_map == ([self.third] if self.third else []),
             "build": done >= STEPS_OK,
-            # an ordered morph shows as a cocoon (Z26)
+            # an ordered morph shows as a cocoon
             "banelings": r.banelings_made >= min(1, r.units_ordered.get("BANELING", 0)),
         }
         r.supply_blocked_after_opening_s = round(r.supply_blocked_after_opening_s, 1)

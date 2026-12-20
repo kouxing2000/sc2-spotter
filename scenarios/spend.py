@@ -1,7 +1,5 @@
-"""spend: the coach after the opening, every race (Steven, 2026-11-27, after a PvZ game: "我怎么
-感觉他的后期提示就不明显啊? ... 他没有说让我补到6个兵营啊 我的钱花不光, 他也不知道怎么让我去花掉它,
-他对我的兵种攻防也不管 文献馆也没让我造啊"; copilot/coach/rules_skip.py, upgrades.py, spend.py;
-rule 7).
+"""spend: the coach after the opening, every race: a skipped step, upgrades, what to spend banked
+money on (copilot/coach/rules_skip.py, upgrades.py, spend.py).
 `--race protoss` (default), `terran`, `zerg`. Simple64 vs a VeryEasy Zerg, not realtime; nobody
 plays but the synthetic human; auto_worker, auto_supply and auto_gas off; Zerg's larva_short off
 (with every larva spent and money banked it asks for a hatchery, and bank_minerals is quiet for a
@@ -16,7 +14,7 @@ a step nobody does (a stargate, a sensor tower, a roach warren) and, Protoss and
 made at it (a void ray, a roach), then a worker (made by debug at WORKER_AT_S: a later step done,
 so you have moved on and the skip may come); its army mix {ZEALOT: 2, IMMORTAL: 1} ({MARINE: 2,
 SIEGETANK: 1}, {ZERGLING: 2, BANELING: 1}). The synthetic human researches level 1 once the
-coach has said it (as Steven would) and, Zerg, makes zerglings from every larva (none waits for
+coach has said it (as a player would) and, Zerg, makes zerglings from every larva (none waits for
 long).
 
 Checks, by END_S:
@@ -28,7 +26,7 @@ Checks, by END_S:
      once, and started (the human researches what it hears)
   3. money: after the skip, "晶矿多了: 造传送门, 狂热者要用" ("造兵营, 陆战队要用", "造毒爆巢,
      毒爆虫要用") once; no money line is said more than 1 + bank_minerals.spend.max_repeats times
-  4. back (Protoss, Zerg: the unit made at the skipped building; 2026-12-06, deviation 207):
+  4. back (Protoss, Zerg: the unit made at the skipped building):
      BACK_AFTER_S after the skip the skipped building is there (debug, as if you built it late);
      the unit that went with it is the build's next step again within BACK_S, and build_next
      says it; the human makes it on hearing that, so the build ends "Build done" (Terran, whose

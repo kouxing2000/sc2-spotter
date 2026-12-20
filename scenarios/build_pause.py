@@ -1,19 +1,21 @@
-"""build_pause: you clearly go another way, the build's prompts pause (Steven, 2026-12-18:
-"我觉得其实不要主动切换 build. 如果发现用户偏离严重, 就不再提醒用户, 现在只做最简短的提醒, 或者
-告知用户可以通过什么命令来切换到某个 build"; the case, his 3v3 of 2026-12-17: carrierturtle picked,
-a robotics facility, a twilight council and blink instead, "晶矿多了, 先造星门" 13 times;
-copilot/coach/rules_pause.py, deviation 366, which replaced 365's switch of build; rule 7).
+"""build_pause: you clearly go another way, the build's prompts pause (the coach does not
+switch the build by itself: when you stray far from it, it stops the build's prompts and says
+once, briefly, how to switch with a command; the case, a 3v3: carrierturtle picked, a robotics
+facility, a twilight council and blink instead, "晶矿多了, 先造星门" 13 times;
+copilot/coach/rules_pause.py).
 Plays Protoss, carrierturtle, on Simple64 against a VeryEasy Terran, not realtime; nobody plays
 but the synthetic human; auto_worker, auto_supply and auto_gas off. 1v1 against Terran: the
 builds the line may name are those meant for Terran (as the start window lists them).
 
-Setup (debug, at the start: the opening he made, carrierturtle's steps before its stargate):
+Setup (debug, at the start: the opening the player made, carrierturtle's steps before its
+stargate):
 all resources (5000 minerals, 5000 gas), four pylons, a gateway, a forge, a cybernetics core,
 two assimilators, a nexus at the natural, two photon cannons, six stalkers (supply 24: the
-stargate's step, at 23, is due). Then the human (his commands, as Steven's): a probe warps in a
-twilight council by a pylon; once it is done, he researches blink. Nobody makes a stargate.
-Phase 2, RESUME_S after the pause: he types "!build <the build the line named>" in the game
-chat (bot.chat_send: the copilot reads it back as his chat, the handler a typed one goes to).
+stargate's step, at 23, is due). Then the human (the player's commands): a probe warps in a
+twilight council by a pylon; once it is done, the human researches blink. Nobody makes a
+stargate. Part 2, RESUME_S after the pause: the human types "!build <the build the line named>"
+in the game chat (bot.chat_send: the copilot reads it back as the player's chat, the handler a
+typed one goes to).
 
 Checks (the game ends AFTER_S after the !build, END_S at the latest):
   1. said once: one build_pause line, "换打法了, 不再提示开局; 要换打 !build <key>", and the build
@@ -29,7 +31,7 @@ Checks (the game ends AFTER_S after the !build, END_S at the latest):
      naming the Stargate; the summary's build `pause` has it, resumed with that key
   7. resumed: after the !build the coach follows that build (its tracker), a build line is said,
      and the !build's build_switch event is marked resumed
-  8. blink: the human's blink research started (the game took his order)
+  8. blink: the human's blink research started (the game took the order)
 Pass: all of them.
 """
 
@@ -58,7 +60,7 @@ BUILD = "carrierturtle"
 STUCK = "STARGATE"
 STUCK_WORDS = "星门"  # how the coach names it (zh)
 END_S = 110.0  # no pause and resume by then: FAIL
-RESUME_S = 15.0  # how long after the pause he types the !build (check 4's window)
+RESUME_S = 15.0  # how long after the pause the human types the !build (check 4's window)
 AFTER_S = 10.0  # how long the game goes on after the !build (check 7)
 WINDOW_S = 10.0
 # the rules whose lines name a build step (bank_minerals' "先造星门" is a line about a step)
@@ -114,7 +116,7 @@ class BuildPauseScenario:
         await bot.client.debug_all_resources()
         start, middle = bot.start_location, bot.game_info.map_center
         # four spots in a row, a pylon by each: the gateway, the forge, the core; the fourth for
-        # his twilight council
+        # the human's twilight council
         spots = [find_pathable(bot, start.towards(middle, 7).offset((3 * i, 3))) for i in range(4)]
         self._spots = spots
         units: list[tuple[UnitTypeId, int, Any, Any]] = []

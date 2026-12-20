@@ -1,7 +1,7 @@
-"""auto_step: the build's step made for you when it is left behind, switch on and off (Steven,
-2026-11-27: "如果我听不到, 可不可以让他自己给我造一个?", "加, 可开关"; copilot/macro/auto_step.py;
-rule 7). `--race protoss` (default), `terran`, `zerg`. Two games on Simple64 vs a VeryEasy Zerg,
-not realtime, nobody plays: macro.auto_step on auto, then off.
+"""auto_step: the build's step made for you when it is left behind (when you missed the coach's
+line), switch on and off (copilot/macro/auto_step.py). `--race protoss` (default), `terran`,
+`zerg`. Two games on Simple64 vs a VeryEasy Zerg, not realtime, nobody plays: macro.auto_step
+on auto, then off.
 
 Setup (debug, at the start): 5000 minerals and gas; Protoss a pylon near the main (power). The
 build (written to runs/): an upgrade building (a forge, an engineering bay, an evolution

@@ -1,5 +1,5 @@
-"""What the simulated player measures while it plays (scenarios/simtest.py; code audit,
-2026-11-26: this was about a third of SimPlayer, whose job is to play).
+"""What the simulated player measures while it plays (scenarios/simtest.py; kept apart from
+SimPlayer, whose job is to play).
 
 Two halves:
   reading the game  functions of the bot that hand back plain data and keep no state:
@@ -10,10 +10,10 @@ Two halves:
                     began, when its line is due), Tally (the value report's macro numbers into
                     Results), totals() and report()
 
-The tally (the value report's macro numbers, scenarios/value.py; 2026-11-25), every step, the
+The tally (the value report's macro numbers, scenarios/value.py), every step, the
 same whoever does the job: worker production idle (a townhall free, Zerg: a larva, while
 workers are short of auto_worker's own target, with supply and 50 minerals; the time
-auto_worker holds the drones back for the build's step, Z39, is worker_held_s), army production
+auto_worker holds the drones back for the build's step is worker_held_s), army production
 idle (the player's), workers without orders, a base IMBALANCE over its ideal while another is
 IMBALANCE under, something that waits on gas (the coach's gas_wait: the minerals would pay,
 the gas would not), and the workers at WORKERS_AT.
@@ -41,7 +41,7 @@ BUILD_RULES = ("build_next", "build_behind", "build_ready", "build_prereq")
 TOWNHALL_IDLE_S = 5.0  # remind: an idle townhall this long, the worker line is due
 # remind: a need (an idle townhall, supply short) gone this briefly is the same need: the
 # coach's streak goes on (its backoff), the line said earlier in it answers it (the sloppy
-# run's 5:51 mark, 2026-11-24: the worker target flickered as you trained one)
+# run's 5:51 mark: the worker target flickered as you trained one)
 NEED_GRACE_S = 3.0
 IMBALANCE = 4  # the tally: a base this many over its ideal while another is this many under
 IDLE_SEEN_S = 5.0  # the tally: a worker idle this long is named (idle_seen), once a stretch
@@ -103,7 +103,7 @@ class Results:
     # the tally (the module's docstring): seconds, on and off alike
     worker_idle_production_s: float = 0.0
     # ... while auto_worker held the drones back for the build's next step, its minerals kept
-    # for it (Zerg, Z39: 46-48 s a game); counted apart, not as idle (2026-11-26)
+    # for it (Zerg: 46-48 s a game); counted apart, not as idle
     worker_held_s: float = 0.0
     army_idle_production_s: float = 0.0
     idle_worker_s: float = 0.0  # summed over the workers
@@ -113,13 +113,13 @@ class Results:
     # workers idle IDLE_SEEN_S or more: when, where, its last order, and what idle_worker made
     # of it as it stood (escort: near own mech army, parked: your order, arriving: at a new
     # base; the step it stood decides the depot builder's quick return) - the value report's
-    # "who idles" (2026-11-25: Terran with the copilot on, 18 worker-s, off 0)
+    # "who idles" (Terran with the copilot on, 18 worker-s, off 0)
     idle_seen: list[dict[str, Any]] = field(default_factory=list)
     end_s: float | None = None
     notes: list[str] = field(default_factory=list)
     # game seconds each upgrade was first researched and each unit type (no building, no
     # worker) first out, and each plan phase began: [seconds, label] (auto_chrono's key path is
-    # measured by these, deviation 340)
+    # measured by these)
     firsts: dict[str, float] = field(default_factory=dict)
     plan_phases: list[list[Any]] = field(default_factory=list)
 
@@ -162,9 +162,9 @@ class Needs:
 
     def due(self, rule: str, since: float, base: float, allowed: float) -> float:
         """When this need's line is due: once the coach may speak (`allowed`: its cooldown with
-        the backoff, its per-minute cap: it holds a line back on purpose; round 3, 2026-11-25,
-        deviation 172), the latest such time seen in this need, so a cap slot that just freed
-        does not count as missed before the coach could take it."""
+        the backoff, its per-minute cap: it holds a line back on purpose), the latest such time
+        seen in this need, so a cap slot that just freed does not count as missed before the
+        coach could take it."""
         key = (rule, since)
         due = max(base, allowed, self._dues.get(key, base))
         self._dues = {k: v for k, v in self._dues.items() if k[0] != rule or k == key}
@@ -217,7 +217,7 @@ class Tally:
         if dt <= 0:
             return
         if makers_idle and held:
-            r.worker_held_s += dt * makers_idle  # kept for the build's step on purpose (Z39)
+            r.worker_held_s += dt * makers_idle  # kept for the build's step on purpose
         else:
             r.worker_idle_production_s += dt * makers_idle
         r.army_idle_production_s += dt * sum(1 for _, owner in obs.idle if owner == "player")
@@ -310,7 +310,7 @@ def idle_why(bot: CopilotBot, mode: Mode, tag: int, p: tuple[float, float]) -> d
 
 def held_for_step(bot: CopilotBot) -> bool:
     """auto_worker held drones back for the build's step at its last step (Zerg's
-    LarvaDrones, Z39: `_yield_at` is that step's loop, None when it did not)."""
+    LarvaDrones: `_yield_at` is that step's loop, None when it did not)."""
     worker = bot.copilot.behaviors.get("auto_worker")
     return getattr(worker, "_yield_at", None) is not None
 
@@ -334,8 +334,8 @@ def workers_enough(bot: CopilotBot, count: Callable[[], int], target: Callable[[
     """The tally's yardstick: auto_worker's own target, on and off alike (the job as the
     copilot does it: drying bases at their need, gas by auto_gas's plan). The player's
     target (`count`, `target`: 16 a base, 3 a gas) measured the copilot against a target it
-    stops below by design, and the off arm, which trains to it, at about 0 (the first value
-    run, 2026-11-25). The player's count where the race's auto_worker has none (Zerg)."""
+    stops below by design, and the off arm, which trains to it, at about 0. The player's count
+    where the race's auto_worker has none (Zerg)."""
     return workers_short(bot, count, target) <= 0
 
 
@@ -372,7 +372,7 @@ def observe(
         1 for g in bot.gas_buildings.ready if g.vespene_contents > 0 and g.assigned_harvesters == 0
     )
     waiting = coach.gas_wait(snap)[1]
-    # the supply block as the summary counts it (deviation 213; the mark's since 225): the
+    # the supply block as the summary counts it (the mark's too): the
     # copilot's snapshot and the coach's supply_waiting, which the pipeline gives RunStats
     supply_waiting = coach.supply_waiting(snap) if copilot.race is not None else None
     return Observation(
@@ -428,8 +428,8 @@ def can_make(bot: Any, coach: Any, building: str, addon: str | None, have: set[s
 
 def idle_buildings(bot: CopilotBot, snap: Any, mode: Mode) -> list[tuple[str, str]]:
     """Production that could make a unit now and does not, and whose job it is
-    (2026-11-26, the Zerg session: the measure had counted larva piling up while there was
-    no money, and the injects made more larva with the copilot on):
+    (not larva piling up while there is no money: the injects made more larva with the
+    copilot on):
       - an army building (the coach's `trains`) idle as the coach sees it (`_is_idle`: no
         orders; Protoss: powered, a warp gate off its cooldown, which no order shows),
         with the money and supply for the cheapest unit it can make now (its tech lab, its
@@ -483,7 +483,7 @@ def build_line(bot: CopilotBot, snap: Any, rule: str, text: str) -> CoachLine | 
     current = coach.status.current if coach.status is not None else None
     # the steps the line is about (the coach's own record): every one of them started.
     # (Matching the words found the wrong steps: "two gateways" is the build's third and
-    # fourth gateway, not the first one, whose word is in it; round 1, 2026-11-24.)
+    # fourth gateway, not the first one, whose word is in it.)
     steps = coach.line_steps.get(text, ())
     started = bool(steps) and all(i in tracker.done for i in steps)
     blocked = (
@@ -521,10 +521,10 @@ def expected(
             out["supply_soon"] = (since, due)
     if mode("auto_worker") == "remind":
         # as the coach sees it: something that makes workers idle (Zerg: a larva, the Zerg
-        # coach's rule; a hatchery makes no drones), and one affordable (2026-11-25:
-        # zvtbane's 3:35 "no worker_idle line" while every larva went to zerglings); short by
-        # auto_worker's own target and count, the coach's since deviation 200 (2026-12-01:
-        # sim-p-sentryblink's probes inside assimilators made the player's 16 + 3 short)
+        # coach's rule; a hatchery makes no drones), and one affordable (else zvtbane's 3:35
+        # "no worker_idle line" while every larva went to zerglings); short by auto_worker's
+        # own target and count, the coach's too (with the player's 16 + 3, sim-p-sentryblink's
+        # probes inside assimilators made it short)
         if hands is not None and hands.race == "zerg":
             idle = list(bot.larva)
         else:

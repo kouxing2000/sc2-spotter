@@ -1,4 +1,4 @@
-"""The simulated player's hands (deviation 165): how a person of each race makes what a build
+"""The simulated player's hands: how a person of each race makes what a build
 step names, through the synthetic human (scenarios/synthetic_human.py: outside the ledger, so
 the copilot takes it for the human). burnysc2's TRAIN_INFO and RESEARCH_INFO say who makes it:
 
@@ -9,8 +9,8 @@ the copilot takes it for the human). burnysc2's TRAIN_INFO and RESEARCH_INFO say
                 the spot; an SCV or a probe goes back to mining after (shift-queued). The order
                 is kept (`sent`, `check`): shown once a new structure stands at its spot; not
                 taken once its worker no longer has it, and then that spot is left for
-                BAD_SPOT_S (another spot, geyser or expansion). 2026-11-27, zvtbane: the game
-                refused the drone's Baneling Nest (CantBuildLocationInvalid) and the player
+                BAD_SPOT_S (another spot, geyser or expansion). Without it, in zvtbane the
+                game refused the drone's Baneling Nest (CantBuildLocationInvalid) and the player
                 took the step as done, no nest all game
   larva         a Zerg unit or an overlord, from the larva of the highest tag
   a building    a unit, an add-on or a morph (orbital, lair) at an idle finished one (powered;
@@ -27,7 +27,7 @@ Every one checks the money (with supply) and the required building first; False:
 The race parts are the placement and the warp-in; the rest is one path for every race.
 Terran placement keeps free the add-on spot of every barracks, factory and starport without one
 and the spots of build orders on their way (`kept_free`): find_placement's spot when it keeps
-them, else the copilot's grid (copilot/macro/placement.py), noted. 2026-12-04, libpractice: the
+them, else the copilot's grid (copilot/macro/placement.py), noted. Without it, in libpractice the
 add-on orders after the 3rd barracks and the engineering bay never came.
 Modeled on protoss_build.py and zerg_build.py, which stay as they are.
 """
@@ -161,8 +161,8 @@ CHOKE_BACK = 4  # the natural's pylon this far inside its choke (a map with one)
 def has_ready(bot: CopilotBot, kind: UnitTypeId) -> bool:
     """A finished `kind`, or what it turns into (burnysc2's EQUIVALENTS_FOR_TECH_PROGRESS: an
     orbital or a planetary is a command center, a lowered depot a depot, a lair a hatchery).
-    2026-11-27: minedrop's Engineering Bay (it needs a command center) was given up with both
-    command centers turned orbital, "no maker free"."""
+    Without the forms, minedrop's Engineering Bay (it needs a command center) was given up with
+    both command centers turned orbital, "no maker free"."""
     kinds = {kind, *EQUIVALENTS_FOR_TECH_PROGRESS.get(kind, set())}
     return bool(bot.structures(kinds).ready)
 
@@ -175,7 +175,7 @@ def creation_id(bot: CopilotBot, item: UnitTypeId) -> int | None:
     """The raw id of the ability that makes `item`: the game data's first (rule 3), else
     burnysc2's table. A baneling: the morph by its name in the game data (4124 in 5.0.17;
     the BANELING's creation ability there, 80, and burnysc2's 4121 are answered NotSupported:
-    scenarios/zerg_common.py `baneling_morph`, Z26). A cocoon carries it, so `pending` counts
+    scenarios/zerg_common.py `baneling_morph`). A cocoon carries it, so `pending` counts
     the morphing ones."""
     if item == UnitTypeId.BANELING:
         return int(baneling_morph(bot).value)
@@ -192,8 +192,8 @@ def creation_id(bot: CopilotBot, item: UnitTypeId) -> int | None:
 
 def pending(bot: CopilotBot, item: UnitTypeId) -> int:
     """burnysc2's `already_pending` from the raw orders: its own reads `Unit.orders`, which
-    raises KeyError on an order burnysc2 does not know (a gateway's warpgate morph, 4115;
-    deviation 77). Orders with the item's creation ability, plus unfinished ones of it (not
+    raises KeyError on an order burnysc2 does not know (a gateway's warpgate morph, 4115).
+    Orders with the item's creation ability, plus unfinished ones of it (not
     Terran structures: their SCV's order already counts them)."""
     ability = creation_id(bot, item)
     n = 0
@@ -245,7 +245,7 @@ def makers_of(item: UnitTypeId) -> list[UnitTypeId]:
 def is_swap(step: BuildStep) -> bool:
     """An add-on step that moves its building onto another one's add-on: its label says "Swap"
     or its words 换到 / 交换 (hellbanshee's "Swap Factory to Reactor", tvtstd's 兵营和星港交换挂件).
-    Before (2026-12-04): the player built the factory a reactor of its own, the barracks kept
+    Before it, the player built the factory a reactor of its own, the barracks kept
     its reactor, and the barracks tech lab step had nothing to swap with ("no add-on to swap"):
     no stim all game (hellbanshee, libpractice)."""
     if step.item not in ADDON_NAMES:
@@ -254,11 +254,11 @@ def is_swap(step: BuildStep) -> bool:
 
 
 def base_of(step: BuildStep) -> int | None:
-    """Which of our bases a Protoss step's words put its building at, as Steven reads them:
+    """Which of our bases a Protoss step's words put its building at, as a player reads them:
     1 the natural (分矿, 二矿, "at the natural"), 2 the third (三矿, "at the third"); None: the
     main, as before. Town halls and gas buildings have their own place (the next expansion, a
-    free geyser). 2026-12-15, the 1v3 carrier turtle (`carrierturtle`): its cannons and
-    batteries are "分矿光子炮"; the player put every Protoss building by the main's pylon, so
+    free geyser). The 1v3 carrier turtle (`carrierturtle`): its cannons and batteries are
+    "分矿光子炮"; without this the player put every Protoss building by the main's pylon, so
     the natural, where three computers come at 3:00, had none."""
     if step.item in TOWNHALL_NAMES or step.item in GAS_NAMES:
         return None
@@ -320,8 +320,8 @@ def overlaps(at: Point2, half: float, keep: Keep) -> bool:
 def warp_points(points: Sequence[Point2], warped: Sequence[Point2]) -> list[Point2]:
     """The points no warp-in went to lately (WARP_GAP from each). The game answers can_place
     from this observation, before the warp-ins sent in it: each later one of a production look
-    went to the first one's spot and was refused (2026-12-04, adept: 23 of 74 warp-in orders
-    came; the refused ones counted as adepts that never came, and adepts were left 60 s)."""
+    went to the first one's spot and was refused (in adept, 23 of 74 warp-in orders came; the
+    refused ones counted as adepts that never came, and adepts were left 60 s)."""
     return [p for p in points if all(p.distance_to(q) >= WARP_GAP for q in warped)]
 
 
@@ -624,7 +624,7 @@ class Hands:
 
     def front(self, hall: Unit) -> Point2:
         """Where a base's pylon goes: the natural of a map with a choke there
-        (config/map_terrain.yaml, deviation 315): CHOKE_BACK inside the choke, so the cannons
+        (config/map_terrain.yaml): CHOKE_BACK inside the choke, so the cannons
         hold it; else in front of the town hall, away from its minerals (toward the map center
         without any)."""
         choke = self.natural_choke(hall)
@@ -804,7 +804,7 @@ class Hands:
 
     def _building_addon(self, kinds: list[UnitTypeId], techlab: bool) -> bool:
         """A building of these kinds has that add-on (a tech lab, a reactor) ordered or under
-        construction. 2026-12-04, tvpstd: the starport's swap step came while the factory's
+        construction. In tvpstd the starport's swap step came while the factory's
         tech lab "给星港用" was 14 s into its construction, and the starport built its own."""
         return any(
             build.value in raw_orders(b)
@@ -855,7 +855,7 @@ class Hands:
     def _addon_shown(self, item: UnitTypeId, ability: AbilityId) -> bool | None:
         """An add-on ordered at an earlier look: True once it shows (the add-on, or the order
         on its building), False while it may still show, None when it never came (ordered
-        again). 2026-11-27: minedrop's Factory Tech Lab counted as done at the order, and the
+        again). Counted as done at the order, minedrop's Factory Tech Lab never came: the
         factory trained a widow mine instead (production's order a second later, before the
         add-on's order showed): no tech lab, so no tanks all game."""
         bot = self.bot
@@ -936,7 +936,7 @@ class Hands:
         stim at 5:27 with no barracks tech lab of its own). Driven by the step's looks: wait
         for both to be idle (`held` keeps production off them), lift, and once both fly, land;
         done when the land orders are sent, as a building step is when its worker is sent (the
-        tracker counts the add-on as the `kind`'s once it lands). 2026-11-27: the player gave
+        tracker counts the add-on as the `kind`'s once it lands). Without it the player gave
         tvtstd's swap step up ("no maker free")."""
         bot = self.bot
         self.why = "swapping add-ons"
@@ -1013,7 +1013,7 @@ class Hands:
 
     def unpowered(self, building: Any) -> bool:
         """A Protoss structure that needs power and has none. SC2 reports a nexus (and a
-        pylon, a gas building) as not powered: they need none (2026-11-25: the simulated
+        pylon, a gas building) as not powered: they need none (taken as unpowered, the simulated
         Protoss player in remind mode never trained a probe, 8 minutes on 12 workers)."""
         return (
             self.race == "protoss"
@@ -1084,8 +1084,8 @@ class Hands:
     async def ready_gates(self, ability: AbilityId) -> list[Any]:
         """The warp gates that can warp this in now: the game's own answer (the button a
         person sees lit), asked once a game loop for all of them; one just ordered is left a
-        moment (the next observation shows it cooling down). Before (2026-11-25): one try per
-        gate every 15 s, whatever its cooldown."""
+        moment (the next observation shows it cooling down). Not one try per gate every 15 s,
+        whatever its cooldown."""
         bot = self.bot
         gates = list(bot.structures(UnitTypeId.WARPGATE).ready)
         loop = bot.state.game_loop
@@ -1156,8 +1156,8 @@ class Hands:
 
     async def to_minerals(self, tags: list[int]) -> bool:
         """Each worker to the minerals of the finished townhall nearest it (a person clicks the
-        patch by the base the worker stands at; 2026-11-25: every idle worker went to the
-        main's, 28 mining there and 3 at the natural): one order per base."""
+        patch by the base the worker stands at; sent to the main's, 28 mined there and 3 at the
+        natural): one order per base."""
         halls = self.mining_halls()
         workers = self.bot.workers.tags_in(tags)
         if not workers or not halls:

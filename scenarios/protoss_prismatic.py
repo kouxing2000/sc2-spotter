@@ -1,5 +1,5 @@
 """protoss_prismatic: void rays turn on Prismatic Alignment against roaches, not against zerglings
-(auto_prismatic, Steven 2026-11-29: "可以加自动开启"; deviation 197). The rig:
+(auto_prismatic). The rig:
 scenarios/trials.py, with scenarios/protoss_casts.py's CastSpec (one game as Protoss in the
 shared arena, unattended, without realtime).
 

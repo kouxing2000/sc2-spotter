@@ -1,4 +1,4 @@
-"""The simulated player's settings and its seeded choices (deviation 165): config/simtest.yaml.
+"""The simulated player's settings and its seeded choices: config/simtest.yaml.
 
 `Scheduler` makes every choice the player makes from one random.Random(seed): how long it
 takes to react, whether it makes a mistake now. The same seed and the same questions in the
@@ -29,10 +29,10 @@ class Profile(_Strict):
     apm: int = Field(default=90, ge=1)
     skip_step: float = Field(default=0.0, ge=0.0, le=1.0)
     # a skipped step is come back to after the coach's line about it (plus the reaction), or
-    # this long at most (round 2, 2026-11-25: a skipped pool was skipped for good)
+    # this long at most (without it a skipped pool was skipped for good)
     skip_return_s: float = Field(default=45.0, gt=0.0)
     # never skipped on purpose: a skipped expansion always left the 5:00 workers under the
-    # benchmark (sentryblink seed 57, 23 of 24: the strict lean item failed; 2026-12-14)
+    # benchmark (sentryblink seed 57, 23 of 24: the strict lean item failed)
     skip_never: tuple[str, ...] = ()
     spend_held: float = Field(default=0.0, ge=0.0, le=1.0)
     pull_gas_per_min: float = Field(default=0.0, ge=0.0)
@@ -40,12 +40,12 @@ class Profile(_Strict):
     ignore_reminder: float = Field(default=0.0, ge=0.0, le=1.0)
     ignore_s: tuple[float, float] = (10.0, 20.0)
     # the benchmark curves (detectors.benchmarks) times this, rounded up: a sloppy player is
-    # slower by design, a stalled one still far under (2026-11-25, the lean gate)
+    # slower by design, a stalled one still far under
     benchmark_factor: float = Field(default=1.0, gt=0.0, le=1.0)
-    # a production look that could order nothing waits this long (2026-11-25: 5 s for every
+    # a production look that could order nothing waits this long (5 s for every
     # profile left 2840 minerals banked at 8:00 in a Protoss 2v2)
     produce_retry_s: float = Field(default=1.0, gt=0.0)
-    # worker transfers while idle_worker is not on auto (simtest's TRANSFER, 2026-11-25):
+    # worker transfers while idle_worker is not on auto (simtest's TRANSFER):
     # workers a batch, seconds on top of the reaction, the chance to forget a base's rally
     transfer_batch: tuple[int, int] = (6, 8)
     transfer_late_s: tuple[float, float] = (0.0, 5.0)
@@ -97,10 +97,10 @@ class DetectorConfig(_Strict):
     min_gap_s: float = Field(default=30.0, ge=0.0)
     max_marks: int = Field(default=30, ge=0)
     supply_blocked_s: float = Field(default=8.0, gt=0.0)
-    # Zerg's opening: 14/14 before the 13 overlord lands, the normal LotV opening (round 1,
-    # 2026-11-24: 6 of 7 Zerg games): the first block at this cap is allowed this long
+    # Zerg's opening: 14/14 before the 13 overlord lands, the normal LotV opening (6 of 7
+    # Zerg games): the first block at this cap is allowed this long
     opening_cap: int = Field(default=14, ge=0)
-    opening_block_s: float = Field(default=15.0, gt=0.0)  # round 2: 13.6-14.0 s in all 6
+    opening_block_s: float = Field(default=15.0, gt=0.0)  # measured: 13.6-14.0 s in 6 games
     # a block this soon after the player spent the money held for the supply building (the
     # sloppy profile's spend_held) is the player's: counted, not marked. A supply building
     # takes 18-21 s, the copilot saves again within max_hold_s
@@ -114,8 +114,8 @@ class DetectorConfig(_Strict):
     base_s: float = Field(default=20.0, gt=0.0)
     gas_wait_empty_s: float = Field(default=15.0, gt=0.0)
     reminder_wait_s: float = Field(default=15.0, gt=0.0)
-    # the player does nothing (2026-11-25: sim-p-sentryblink passed strict for days on 12
-    # workers and 5295 minerals): supply flat this long with this much banked all along
+    # the player does nothing (sim-p-sentryblink once passed strict for days on 12 workers
+    # and 5295 minerals): supply flat this long with this much banked all along
     stall_s: float = Field(default=90.0, gt=0.0)
     stall_minerals: int = Field(default=400, ge=0)
     # what a sloppy human still has, by race: game second -> at least this many
@@ -162,7 +162,7 @@ class Scheduler:
         """Whether the player skips build step `index`: from the seed and the index alone, not
         from `rng`. How many questions came before depends on the game's timing, so a shared
         draw put the skip on another step from one run to the next: seed 57's sentryblink
-        skipped its NEXUS in some lean runs only (2026-12-14)."""
+        skipped its NEXUS in some lean runs only."""
         p = self.profile.skip_step
         return p > 0 and random.Random(f"{self.seed}/skip/{index}").random() < p
 

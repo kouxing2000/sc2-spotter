@@ -1,15 +1,15 @@
 """terran_repair: SCVs by the health missing, and no repair for a Battlecruiser in the middle of
-its Tactical Jump (Steven, 2026-12-13, "照建议改"; deviations 250-252). Plays Terran on Simple64
-at the usual start (the SCVs mine), unattended, without realtime; about a minute of wall time.
+its Tactical Jump. Plays Terran on Simple64 at the usual start (the SCVs mine), unattended,
+without realtime; about a minute of wall time.
 
-His game (runs/20261210-134803): a BC at 27% took 31 s to reach 74% with one SCV, and
+Seen in a played game: a BC at 27% took 31 s to reach 74% with one SCV, and
 auto_repair sent miners at BCs in the middle of their jump home: the game refused the repair
 (NotSupported) 12 times. Three trials, a fresh Battlecruiser each (debug), money by debug:
 
   facts  (auto_repair off) rule 3: the game data's build time of a BC, and whether the game
          lists Tactical Jump (EFFECT_TACTICALJUMP, 2358) for a fresh BC, no research. The BC, at
          FACTS_HP far from home (more than home_radius from the command center), is jumped home
-         by the synthetic human, as Steven did; from that order on, every PROBE_EVERY_S, the
+         by the synthetic human, as the player did; from that order on, every PROBE_EVERY_S, the
          synthetic human orders one miner to repair it and notes the game's answer, until it is
          taken after the jump order went. Each step: the BC's first order and how far it is from
          where it lands (the jump's timeline). Then that one SCV's repair rate over RATE_S from

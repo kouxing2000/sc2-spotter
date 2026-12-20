@@ -1,9 +1,9 @@
-"""restart: `!restart` in a game, unattended (Steven, 2026-12-16: "做 !restart"; deviation 347).
+"""restart: `!restart` in a game, unattended.
 
 Terran against very easy Zerg on Simple64 (`--matchup 1v2|1v3|2v3`: that mode on its default
-map, the Computers very easy), not in real time (`--realtime`: as Steven plays). One SC2:
+map, the Computers very easy), not in real time (`--realtime`: as a person plays). One SC2:
 
-  game 1   at TYPE_AT_S the bot types `!restart` in the game chat, as Steven would: it comes
+  game 1   at TYPE_AT_S the bot types `!restart` in the game chat, as a player would: it comes
            back in the observation's chat, the copilot says "重新开始", its next step ends the
            game, and the runner saves the replay and the summary and restarts the game through
            RequestRestartGame on the same SC2, with a new copilot and run folder
@@ -73,7 +73,7 @@ def lineup(cfg: Config, mode: str) -> Config:
 
         game.update(mode=mode, opponents=[{**ENEMY, "ai_build": "Macro"}] * opponents_in(mode))
         game["map"] = cfg.game.team_maps[mode]
-        if mode in TEAMMATE_MODES:  # the ally is the copilot's teammate (deviation 330)
+        if mode in TEAMMATE_MODES:  # the ally is the copilot's teammate
             game["allies"] = [{"race": "terran", "controller": "teammate"}]
             game["map"] = teammate_map(game["map"])
     return with_overrides(cfg, {"game": game})

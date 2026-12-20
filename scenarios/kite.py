@@ -1,4 +1,4 @@
-"""kite: does stutter-stepping help? (Steven, 2026-11-23; copilot/micro/behaviors/kite.py)
+"""kite: does stutter-stepping help? (copilot/micro/behaviors/kite.py)
 
 One game, unattended, not realtime, near the map center. Each trial spawns our units (they stay
 idle: no human, so with kite off they stand and shoot, as an idle army does) and, after
@@ -17,13 +17,13 @@ kite leases. Per matchup: the means with kite on and off. Verdict: FAIL when a t
 finish, when kite leased a unit in stalkers_stalkers (it must leave that alone; a trial one of
 the computer's own units strayed into does not count: kite rightly kites a drone), or when kite on
 lost clearly more units than off (MAX_WORSE); otherwise PASS, with "helped" per matchup.
-Several matchups x trials fit the 3-minute limit for one test (limits.max_wall_s).
+Several matchups x trials fit the time limit for one test (limits.max_wall_s).
 
 In the arena (scenarios/arena.py): no bases, no macro, only the copilot's micro.
 
-A spec of scenarios/trials.py's rig (the code audit's second batch, 2026-11-27), each step as
-its own loop ran it (gap_style "next", auto_group on, no fixed seed); a trial's kind is its
-matchup. Value rows, per matchup: units lost, damage taken, on and off.
+A spec of scenarios/trials.py's rig, each step as its own loop ran it (gap_style "next",
+auto_group on, no fixed seed); a trial's kind is its matchup. Value rows, per matchup: units
+lost, damage taken, on and off.
 """
 
 from __future__ import annotations
@@ -146,12 +146,12 @@ class KiteSpec(Spec):
         self, rig: TrialRig, bot: CopilotBot, keep: frozenset[int] = frozenset()
     ) -> list[str]:
         """The computer's own units near the arena (a VeryEasy Zerg's zerglings wandered in:
-        kite then rightly kited them in a stalkers_stalkers trial, 2026-11-24). Before each
+        kite then rightly kited them in a stalkers_stalkers trial). Before each
         trial, and during it too, all but the trial's own enemies (`keep`): its roaches came in
-        at 7.5 minutes, in the middle of a stalkers_stalkers trial (2026-11-24, later).
+        at 7.5 minutes, in the middle of a stalkers_stalkers trial.
 
         Seen only once in our units' sight (10 for stalkers): kite can see one in the same
-        step as this (the nightly of 2026-12-01: a drone, 2 steps into a stalkers_stalkers
+        step as this (a nightly run: a drone, 2 steps into a stalkers_stalkers
         trial). The removed ones' types, for the trial's `strays`."""
         assert rig.center is not None
         center = rig.center
@@ -267,7 +267,7 @@ class KiteSpec(Spec):
                 row[key] = {"on": avg(rows[True], key), "off": avg(rows[False], key)}
             row["kite_leases_on"] = sum(t.leases for t in rows[True])
             # of them in a trial a stray came into: they may be the stray's (kite rightly kites
-            # a drone; 10 of 40 trials had one in the rerun of 2026-12-01, most of them late)
+            # a drone; 10 of 40 trials had one in a nightly rerun, most of them late)
             row["kite_leases_strays"] = sum(t.leases for t in rows[True] if t.strays)
             on_lost, off_lost = row["own_lost"]["on"], row["own_lost"]["off"]
             if on_lost is not None and off_lost is not None:
@@ -283,7 +283,7 @@ class KiteSpec(Spec):
                 problems.append(f"{name}: kite leased {leased_alone} units")
             if name not in NOT_KITED and rows[True] and not row["kite_leases_on"]:
                 # kite never moved: on and off would come out alike, and the comparison passed
-                # with kite broken (test audit, 2026-11-25)
+                # with kite broken
                 problems.append(f"{name}: kite on, but it never leased a unit")
             per[name] = row
         if len(done) != len(self.plan):

@@ -1,11 +1,7 @@
-"""A scenario's trials of one behavior, on and off, and the game that plays them (the code audit,
-docs/code-audit.md, the first batch, 2026-11-26: Steven, "做一次源代码的 audit, 确保我们有一个
-比较好的代码结构 做对应的重构"). One rig and one wrapper for every on/off comparison, where each
-race had its own loop and its own wrapper (protoss_casts' CastRig and run_spec, zerg_fight's
-FightScenario and run_fight, the Terran rig's plan and run_scenario, and the loops of storm,
-lowhp, kite, banelings and join). The Terran scenarios ran on it first (batch 1); the shared
-micro scenarios storm, lowhp, blink, kite, join and kite_amove moved in batch 2, then march and
-support_safety (the last on CastRig, which went with them).
+"""A scenario's trials of one behavior, on and off, and the game that plays them. One rig and
+one wrapper for every on/off comparison: the Terran skill scenarios, the casts of every race, and
+the shared micro scenarios (storm, lowhp, blink, kite, join, kite_amove, march, support_safety)
+all run on it.
 
 It is CastRig's shape: a spec says what a trial does (setup, act, measure, verdict) and the plan
 (`alternating`: on, off, on, off...); the rig runs the trials one after another at the same spot,
@@ -54,8 +50,8 @@ off means of each measure, by kind), the spec's own fields (`report`), value_row
 what, on, off, better "higher" or "lower"; scenarios/value.py reads them; a row needs both
 sides), the trials.
 
-Several specs in one game (`run_together`, `Together`; test 8 of the code audit, Steven
-2026-11-27: "每次游戏启动其实挺浪费时间, 也浪费资源 ... 可以一个里面包含多个相关的"). A part
+Several specs in one game (`run_together`, `Together`: each game start costs time, so related
+trials share one). A part
 is one spec, as `copilot scenario NAME` makes it; the parts play one after another in the same
 game, each with its own rig, report and value rows, as if alone:
   - one game for all: the race, micro_only and auto_group's feature layer must be the same
@@ -200,8 +196,8 @@ class Spec:
     overrides: dict[str, Any] | None = None  # the game's config changes (with_overrides)
     needs_start: bool = False  # the usual start's bases and workers: first of a Together
     # The game's refusals of the copilot's commands while the spec ran fail it, but those
-    # config/refusals.yaml expects (as `copilot suite` judges a whole game; deviation 362: a
-    # restore the game refused, NotSupported, had passed `copilot scenario`)
+    # config/refusals.yaml expects (as `copilot suite` judges a whole game: else a restore
+    # the game refused, NotSupported, would pass `copilot scenario`)
     no_refusals: bool = False
 
     def game_limit_s(self) -> int:
@@ -620,8 +616,8 @@ def run_trials(
 
 BETWEEN_S = 1.0  # at most, after a part, for its units to be gone before the next begins
 # SC2's debug cheats turned on once a game (a second call turns control_enemy, tech_tree and
-# fast_build off again, and takes upgrade to the next level). fast_build since the test review
-# (2026-12-16): carrier_kite, air_focus and armed_first each turn it on for full hangars; in one
+# fast_build off again, and takes upgrade to the next level). fast_build too:
+# carrier_kite, air_focus and armed_first each turn it on for full hangars; in one
 # game air_focus turned it off again, its carriers came short and it failed once in three
 ONCE = ("debug_control_enemy", "debug_tech_tree", "debug_upgrade", "debug_fast_build")
 SwitchState = tuple[dict[str, Any], dict[str, bool], bool, bool]

@@ -1,20 +1,20 @@
 """zerg_cocontrol: the take-back drills played as Zerg, unattended, with the synthetic human
-(scenarios/synthetic_human.py, deviation 72), as `scenario cocontrol` does for Terran. The rig
+(scenarios/synthetic_human.py), as `scenario cocontrol` does for Terran. The rig
 and the first four tasks are scenarios/takeback.py's.
 
 The lease is auto_inject's: a queen with full energy (debug) stands QUEEN_OFFSET from the main
 hatchery and walks to it to inject. While she walks, the synthetic human does one thing per trial:
 
   single  moves the queen away.
-  group   moves the queen and two zerglings at once: hers at once, as single (deviation 355:
-          human_override, the 3 s cooldown, group_order_takebacks +1, nothing kept).
+  group   moves the queen and two zerglings at once: the queen at once, as single
+          (human_override, the 3 s cooldown, group_order_takebacks +1, nothing kept).
   amove   attack-moves the queen and two zerglings to the same point. The lease must stay
           (group_orders_kept +1, no override; or it ended done: the re-sent inject landed
           within the check), the bot must re-send the inject (group_order_reasserts +1), and
           then the lease must restore the a-move: the queen heads for the human's point.
   select  selection only. The lease must stay; no override, no group order.
   larva   (no queen lease) morphs a larva into zerglings. auto_worker must not morph a drone for
-          larva.human_pause_s (3 s, Z4) after the game shows the human's morph, and must morph
+          larva.human_pause_s (3 s) after the game shows the human's morph, and must morph
           again within RESUME_S after it (a second hatchery keeps drones below the target, and
           in the step of the human's morph the rig removes drones to DRONE_ROOM below it: work
           auto_worker must hold for the pause, then do).
@@ -22,10 +22,10 @@ hatchery and walks to it to inject. While she walks, the synthetic human does on
 The inject lands in amove and select, so the next trial waits for the hatchery's inject to end
 (about 29 s) before the queen is leased again. Each trial prints the counters cocontrol prints.
 
-auto_creep is off here: since 2026-11-24 it spends an inject queen's spare energy on tumors
-(her 200 from the debug) and walks her home after, so the next inject was cast at once at the
-hatchery, the lease done in 0.18 s, before the human's act_after_s (lean regression run,
-2026-11-25: trial 3 "the inject lease ended before the human acted"). The drill is the inject
+auto_creep is off here: it spends an inject queen's spare energy on tumors (her 200 from the
+debug) and walks her home after, so the next inject would be cast at once at the hatchery, the
+lease done in 0.18 s, before the human's act_after_s ("the inject lease ended before the human
+acted"). The drill is the inject
 lease's; tumors have their own scenarios.
 """
 
@@ -51,9 +51,8 @@ QUEEN_OFFSET = 11.0  # from the main hatchery: a walk of a few seconds
 REACH = 14.0  # auto_inject.max_distance for the drill (the queen stands 11 away)
 RESUME_S = 15.0  # larva: auto_worker morphs again within this after the pause
 # larva: drones this far below the target from the human's morph on. Made with the morph, not
-# before it: run 2 (room 4 before) and 2026-12-17 (room 12 before, 16 larvae after the amove
-# trial's extra inject; deviation 355) the copilot filled the gap before the human acted, and
-# had nothing left to resume
+# before it: made before (room 4, and room 12 with 16 larvae after the amove trial's extra
+# inject) the copilot filled the gap before the human acted, and had nothing left to resume
 DRONE_ROOM = 12
 
 
@@ -134,7 +133,7 @@ class ZergCoControlScenario(TakebackDrill):
             return "act"  # the room for drones comes with the human's morph (DRONE_ROOM)
         # An inject leaves the queen at the hatchery (restore keep): the next one would be cast
         # at once, with no walk to act in. The human sends her back out first, as cocontrol's
-        # human sends his SCVs back to mining.
+        # human sends its SCVs back to mining.
         queen = bot.units.find_by_tag(self.queen) if self.queen is not None else None
         hatch = bot.townhalls.closest_to(bot.start_location) if bot.townhalls else None
         at_home = (

@@ -1,7 +1,7 @@
 """sandbox: a realtime game the human plays, with an army from the start and enemy waves.
 
-For the manual G2 check without playing whole games (Steven, 2026-11-22: "can we avoid start
-from beginning maybe just a saved game with army already?"; SC2's API cannot load saved games).
+For the manual G2 check without playing whole games from the start (SC2's API cannot load
+saved games, so the army comes from debug commands).
 
 At the start: ARMY appears in front of the main base (marines, marauders, tanks, a medivac, and
 spare SCVs to take along with the tanks), plus 5000 minerals and gas (debug). From FIRST_WAVE_S
@@ -13,9 +13,9 @@ behavior gets something to do: split (banelings), dodge (bile), retreat, join, r
 The opponent is the VeryEasy Computer, so its own army stays small and the waves are the
 fight. The debug army is far over the starting supply, so SUPPLY_DEPOTS depots are placed at
 the start too. Wave 1 has 8 banelings: with 4, the marines and tanks killed them all outside
-baneling_split's trigger_range (unattended run 2026-11-22, no split at all).
+baneling_split's trigger_range (an unattended run: no split at all).
 
-The human plays as usual; voice and hotkeys are on. The game ends when he quits (F10, Surrender)
+The human plays as usual; voice and hotkeys are on. The game ends when you quit (F10, Surrender)
 or after TIME_LIMIT_S; the post-game summary prints either way.
 """
 

@@ -1,7 +1,7 @@
-"""hints: two coach hints, every race (the main session, 2026-11-26; Steven: "我觉得你要确保, 如果
-适用的话, 我们很多逻辑不是只在同一个种族上起作用"; deviation 187; rule 7). `--race terran`
-(default), `protoss`, `zerg`. On Simple64 vs a VeryEasy Zerg, nobody plays but the synthetic
-human, not realtime; auto_worker, auto_supply and auto_gas off (nothing else spends or moves).
+"""hints: two coach hints, every race (logic that applies to every race is tested for each).
+`--race terran` (default), `protoss`, `zerg`. On Simple64 vs a VeryEasy Zerg, nobody plays but
+the synthetic human, not realtime; auto_worker, auto_supply and auto_gas off (nothing else
+spends or moves).
 
 Setup (debug, at the start): 5000 minerals; for Terran and Protoss two production buildings (two
 barracks, two gateways) and supply for them, and the synthetic human queues five units at each
@@ -15,7 +15,7 @@ stays free. Checks, from the coach's lines, by END_S:
      though 5000 are banked all along. Zerg: not asked (its form is larva_short, zerg_larva's)
   2. every race: "气不够, 气矿都满了: 再造一个气矿" (gas_more) once, at least gas_more.window_s in,
      with the gas building's three workers on it
-  3. Terran, Protoss (2026-12-06, deviation 205): the build's army mix is what the two make
+  3. Terran, Protoss: the build's army mix is what the two make
      (marines, zealots), and a third production building it does not use stands idle all along
      (a factory, a robotics facility: tech, as a bio build's factory is). It is never named
      ("工厂空闲: 造恶火"), and 1 still comes: before, that line kept "all busy" from being said

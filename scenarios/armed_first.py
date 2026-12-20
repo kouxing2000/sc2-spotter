@@ -1,7 +1,6 @@
 """armed_first: a unit of ours hitting a harmless enemy switches to an armed one in range
-(Steven, 2026-12-15, after his carrier game: "我觉得有时候好像我们的航母优先攻击那些没有杀伤力的
-建筑。比如说他们的炮台，应该更优先攻击吧", "照这个改", then "这种打击顺序有可能不光是航母，可能稍微
-common 一点"; deviation 312).
+(carriers were seen hitting harmless buildings while a spine crawler shot at the army; the
+order applies to every unit, not only carriers).
 
 One game, unattended, not realtime, in the arena, every micro behavior off but armed_first
 (switched trial by trial). The bot plays Protoss and gets 5000 minerals and fast building
@@ -16,12 +15,12 @@ attack-moves them at the chamber's spot: they stop and hit the chamber, the only
 (the hatchery is out of their range). Once every one of them shows the chamber as its target
 (at most ENGAGE_S), the spine crawler is spawned.
 
-  carriers  CARRIERS carriers, on and off: the spine cannot shoot them (Steven's case: it
-            shoots the ground army beside them)
+  carriers  CARRIERS carriers, on and off: the spine cannot shoot them (the case seen in a
+            game: it shoots the ground army beside them)
   ground    STALKERS stalkers, on and off: the spine shoots them
 
 SC2 itself turns an a-moved unit from the chamber to an armed enemy in its range, after a
-while (the runs of 2026-12-15: a carrier about 2 s, a stalker the spine shoots about 0.5 s; a
+while (measured: a carrier about 2 s, a stalker the spine shoots about 0.5 s; a
 carrier just out of the spine's range stayed on the chamber 25 s), so off switches too, later.
 (A third kind, stalkers with a held zealot of ours nearer the spine as its bait, came out the
 same as ground to the hit point: the spine shot the stalkers. Not kept.)
@@ -42,11 +41,11 @@ within SWITCH_MAX_S; carriers: on not killing the spine sooner than off; ground:
 more than GROUND_SLACK_S later than off (the game is quick there itself). `--matchup carriers`
 or `ground`.
 
-The report also lists the `armed_types` the game data gives no weapon (rule 3; 2026-12-15: all
+The report also lists the `armed_types` the game data gives no weapon (rule 3; when measured: all
 but HIGHTEMPLAR).
 
 Value row: seconds until the spine died, on and off, each kind.
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+"""
 
 from __future__ import annotations
 
@@ -132,7 +131,7 @@ class ArmedSpec(Spec):
     micro_only = True
     seed = None
     arena = ArenaSetup(keep_map=True)  # what each side sees is not the test
-    no_refusals = True  # its carriers' restore was refused, NotSupported (deviation 362)
+    no_refusals = True  # its carriers' restore was refused, NotSupported
 
     def __init__(self, plan: Plan) -> None:
         self.plan = plan
@@ -255,8 +254,8 @@ class ArmedSpec(Spec):
         if len(ours) < count:
             return False
         trial.ours = sorted(u.tag for u in ours)
-        # t is game time: FILL_S from the setup (the test review, 2026-12-16: t >= FILL_S waited
-        # only in a game's first 2 s; a part after others fought with hangars still filling)
+        # t is game time: FILL_S from the setup (t >= FILL_S waited only in a game's first
+        # 2 s; a part after others fought with hangars still filling)
         return t - trial.start >= (FILL_S if trial.kind == "carriers" else 0.0)
 
     async def start(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:

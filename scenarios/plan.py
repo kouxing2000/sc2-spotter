@@ -1,5 +1,5 @@
-"""plan: the coach's game plan weighs the armies (coach.plan, rule 7; Steven, 2026-11-26:
-"不会根据我们的战术告诉我们什么时候该去进攻, 以及进攻部队大概怎么分"; deviation 178).
+"""plan: the coach's game plan weighs the armies (coach.plan: when to attack, by the build's
+plan, and with what).
 
 Plays Protoss with a test build whose plan is: defend from the start; attack once a zealot is
 out (on the enemy's natural).
@@ -9,7 +9,7 @@ out (on the enemy's natural).
      must say "兵力不够, 先守" (the hold line) and stay in defend
   3. the roaches are killed and an observer looks where they stood: the coach must say the
      attack ("援军到了, 进攻: 主力打对面分矿"), and the PLAN line must show ATTACK
-  4. (deviation 230) our army goes away: the stalkers and the zealot die, AWAY_STALKERS new
+  4. our army goes away: the stalkers and the zealot die, AWAY_STALKERS new
      ones stand at the base nearest our main beyond the plan's away_radius; a pylon and
      CANNONS photon cannons by our nexus, RAIDERS enemy roaches RAID_GAP from it on hold
      position (out of the cannons' reach: the numbers stay). Home is attacked (300 against
@@ -46,7 +46,7 @@ HOLD_GAP = 19.0  # the roaches from our main (home_radius is 15)
 OWN_GAP = 10.0  # our stalkers: between, so the roaches are in vision
 SETTLE_S = 2.0
 WAIT_S = 4.0
-# 4-5 (deviation 230): a raid on our nexus while the army is away
+# 4-5: a raid on our nexus while the army is away
 AWAY_STALKERS = 6
 AWAY_SLACK = 3.0  # the away army's spot: this far beyond away_radius from our main
 CANNONS = 4  # 600 against 3 roaches, 300: home holds at 1.5

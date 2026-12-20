@@ -1,6 +1,5 @@
 """air_dodge: flying units under an enemy's corrosive bile and psionic storm, and a battlecruiser
-in the middle of its Tactical Jump or its Yamato (Steven, 2026-12-14: "我们的大和怎么不会躲火蟑螂
-的攻击呢?", "三个都改"; deviation 296: effect_dodge for flyers).
+in the middle of its Tactical Jump or its Yamato (effect_dodge for flyers).
 
 One game, unattended, not realtime, Terran in the arena, every other micro behavior off. Each
 trial spawns ours at the arena's middle and the enemy's casters CASTER_GAP away (the opponent's
@@ -18,10 +17,10 @@ moves them; after SETTLE_S the casters cast at them:
           its guns'): the synthetic human orders the Yamato at the ultralisk and, in the same
           step, a ravager casts its bile at the battlecruiser
 
-The battlecruiser and the viking are the whole army. Rule 5's army share (lease.max_fraction,
-0.4 of 2: one lease) let only one dodge at a time: the first run, the BC waited for the viking
-and was hit, and three idle marines stood by to make room. A dodge is in no lease cap since
-Steven's "两个都修" (2026-12-15; deviation 298), so the two dodge at once without them; with
+The battlecruiser and the viking are the whole army. The lease cap's army share
+(lease.max_fraction, 0.4 of 2: one lease) let only one dodge at a time: the first run, the BC
+waited for the viking and was hit, and three idle marines stood by to make room. A dodge is in
+no lease cap now, so the two dodge at once without them; with
 `behaviors.effect_dodge.capped: true` a bile on trial is hit (the old rule fails here).
 
 A trial ends EFFECT_END_WAIT_S after the effect is gone and, for jump and yamato, as long again

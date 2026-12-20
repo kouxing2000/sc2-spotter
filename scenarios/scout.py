@@ -1,5 +1,4 @@
-"""scout: the coach reminds you to scout (coach.scout, rule 7; Steven, 2026-11-26: "我觉得我们的
-Copilot也可以提醒一下去做侦查之类的"; deviation 186). Every race: `--race terran|protoss|zerg`
+"""scout: the coach reminds you to scout (coach.scout). Every race: `--race terran|protoss|zerg`
 (default protoss), vs a VeryEasy Zerg on Simple64, nobody plays, not realtime.
 
 The build (written for the run, BUILD below) has one scouting timing: a worker at 0:10, to look
@@ -12,9 +11,9 @@ coach's scout lines:
   4. an enemy barracks spawned in sight by our main: "发现对面的野兵营: 可能要早攻, 先守", and no
      "很久没看对面了" after it (it was seen)
   5. at NEWS_AT_S an enemy command center (off their start), factory and photon cannon spawned
-     in sight: the report says only what is new (coach.scout.report_new_only; Steven,
-     2026-12-14: "前面那个发现敌方建筑的播报太烦人了"; deviation 294), "又开了一个分矿, 新发现:
-     工厂": not the barracks the proxy line named, not the cannon (static defense)
+     in sight: the report says only what is new (coach.scout.report_new_only: a report of every
+     building seen gets tiresome), "又开了一个分矿, 新发现: 工厂": not the barracks the proxy
+     line named, not the cannon (static defense)
   6. no more scout lines than those; the SCOUT: line on screen, ASCII, with what the report
      said ("| new 1:10: +1 base, Factory")
 Pass: all of them by END_S. The words are lines() below, in game.language (`--lang en`).

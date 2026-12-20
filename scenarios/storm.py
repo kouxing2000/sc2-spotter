@@ -1,4 +1,4 @@
-"""storm: an enemy caster drops a damage effect on idle marines (section 10, effect_dodge).
+"""storm: an enemy caster drops a damage effect on idle marines (effect_dodge).
 
 Each trial:
   1. spawn MARINES marines at the arena near the map center; the synthetic human puts them on
@@ -9,15 +9,15 @@ Each trial:
      (the opponent's unit, under debug_control_enemy)
   3. record the loop the effect is first observed, and the loop of the first effect_dodge command
      the copilot sends after it; wait until the effect is gone, count survivors, clean up.
-     Also measured, not judged (deviation 298, every marine in the storm dodging at once): the
+     Also measured, not judged (every marine in the storm dodges at once): the
      marines hit (lost at least HIT life since the cast) and their life lost together
 
-Pass (section 10: "触发后 4 帧内发出躲闪指令"): the effect appeared in every trial, the first dodge
-command went out within MAX_FRAMES steps of its first observation, and on average at least
-MIN_SURVIVORS of the MARINES marines lived (test audit, 2026-11-25: a trial without the effect
-used to be excused, and nothing checked that the dodge saved anyone).
+Pass (the dodge order within 4 frames of the trigger): the effect appeared in every trial, the
+first dodge command went out within MAX_FRAMES steps of its first observation, and on average
+at least MIN_SURVIVORS of the MARINES marines lived (a trial without the effect is not excused,
+and the dodge must save someone).
 
---compare (the value report, 2026-11-25): the trials alternate effect_dodge on, off, on, off...
+--compare (the value report): the trials alternate effect_dodge on, off, on, off...
 The off trials are the control: the same held marines, no dodge. The on trials are judged as
 above, and their mean survivors must beat the off trials' (`gain`, survivors saved a trial).
 
@@ -27,7 +27,7 @@ Ravager bile needs no research.
 
 In the arena (scenarios/arena.py): no bases, no macro, only the copilot's micro.
 
-A spec of scenarios/trials.py's rig (the code audit's second batch, 2026-11-27), each step as
+A spec of scenarios/trials.py's rig, each step as
 its own loop ran it (gap_style "next", auto_group on, no fixed seed). Value row: the marines
 alive, on and off.
 """
@@ -58,7 +58,7 @@ CAST_WAIT_S = 4.0  # no effect by then: the cast failed
 EFFECT_END_WAIT_S = 1.0
 CLEANUP_S = 1.0
 MAX_FRAMES = 4
-MIN_SURVIVORS = 6.0  # mean of 8, held marines; measured 2026-11-25, see docs/progress.md 173
+MIN_SURVIVORS = 6.0  # mean of 8, held marines; measured
 HIT = 1.0  # life lost that counts as a hit (as air_dodge)
 
 EFFECTS: dict[str, tuple[UnitTypeId, AbilityId, str]] = {
@@ -78,7 +78,7 @@ class StormTrial(Trial):
     frames: float | None = None  # (dodge_loop - effect_loop) / game_step
     leases: int = 0  # effect_dodge's leases from the caster's spawn
     life: dict[int, float] = field(default_factory=dict)  # the marines' life at the cast
-    hits: int | None = None  # marines that lost life (deviation 298: the side effect measured)
+    hits: int | None = None  # marines that lost life (the side effect measured)
     damage: float | None = None  # life they lost together (a dead one: all it had)
     survivors: int | None = None
     dead: list[int] = field(default_factory=list)  # the marines that died (their tags)

@@ -2,19 +2,19 @@
 terran_deploy) share beyond scenarios/trials.py: their spec's settings (TerranSpec) and the
 natural, where their orbital goes.
 
-They are specs of scenarios/trials.py's rig (the code audit's first batch, docs/code-audit.md,
-2026-11-26): the trials on and off, the run, scenario.json and the exit code are its. This
-module's other tools (the game's own list of abilities, refusals, the on/off plan, the mode
-switch, weapon ranges, effect radii, leases) went to scenarios/common.py, which every race's
-scenarios use. Test rig only: the specs order the opponent's units (under debug_control_enemy),
-never ours (the synthetic human does, as the human would).
+They are specs of scenarios/trials.py's rig: the trials on and off, the run, scenario.json and
+the exit code are its. This module's other tools (the game's own list of abilities, refusals,
+the on/off plan, the mode switch, weapon ranges, effect radii, leases) are in
+scenarios/common.py, which every race's scenarios use. Test rig only: the specs order the
+opponent's units (under debug_control_enemy), never ours (the synthetic human does, as the human
+would).
 
-The arena (Steven, 2026-11-26: fights straight away, units made and two armies set up, not
-from mining at the base each time: "these have nothing to do with the buildings"): scan, stim,
+The arena (fights straight away, units made and two armies set up, not from mining at the base
+each time: these skills have nothing to do with the buildings): scan, stim,
 siege and deploy are played on the shared field (scenarios/arena.py); mule on the usual map,
 where the SCVs mine. scan, stim and siege are not `micro_only`: those skills are Terran's macro
 behaviors (its RaceProfile), and micro_only builds none; terran_deploy is micro_only (auto_deploy
-runs there too: deviation 185).
+runs there too).
 """
 
 from __future__ import annotations

@@ -1,12 +1,12 @@
-"""A synthetic human for unattended co-control tests (2026-11-22, Steven away for the night: the
-【需人工】 take-back drills become scripted scenarios; docs/progress.md deviation 72).
+"""A synthetic human for unattended co-control tests: the take-back drills a person would do at
+the keyboard, as scripted scenarios.
 
-It orders OUR units the way the human does, and is the one documented exception to rule 4 ("only
-the CommandLedger sends commands"): the copilot's own code never imports it, and its commands
+It orders OUR units the way the human does, and is the one documented exception to the rule
+"only the CommandLedger sends commands": the copilot's own code never imports it, and its commands
 deliberately bypass the ledger. S3: the bot's raw commands and the human's look the same in the
 observation's actions; only the ledger tells them apart. So a command sent here, outside the
 ledger, comes back unmatched and the IntentDetector takes it for a human command, exactly as it
-would take Steven's. That is what the scenarios test (scenarios/cocontrol.py).
+would take a player's. That is what the scenarios test (scenarios/cocontrol.py).
 
   order(tags, ability, target, queue)  a unit command, the same as the human's: one raw
                                        action for all tags (as a box selection sends it), so
@@ -51,7 +51,7 @@ class SyntheticHuman:
         self.bot = bot
         self.sent: list[dict[str, Any]] = []  # what it did, for the scenario's report
         # the game's answer to the last order (ActionResult names: "Success", "NotSupported"):
-        # terran_repair asks it whether a jumping Battlecruiser can be repaired (deviation 251)
+        # terran_repair asks it whether a jumping Battlecruiser can be repaired
         self.last_result: list[str] = []
 
     # ------------------------------------------------------------ unit commands
@@ -183,7 +183,7 @@ class SyntheticHuman:
 
     async def click(self, unit_type: UnitTypeId) -> bool:
         """A left click on the unit of this type on the screen (one there): it alone is selected,
-        a building too, with no raw_affects_selection (a feature-layer click, as his mouse).
+        a building too, with no raw_affects_selection (a feature-layer click, as a mouse's).
         False: none on the screen (move the camera to it, and click a step later)."""
         from s2clientprotocol import common_pb2, spatial_pb2
         from s2clientprotocol import sc2api_pb2 as sc_pb
