@@ -232,7 +232,7 @@ def test_the_settings_are_checked(change: dict[str, object], message: str) -> No
     config({"auto_group": {"quiet_s": 0, "after_command_s": 2.0}})  # no pause rule: any
 
 
-def test_the_defaults_are_his() -> None:
+def test_the_default_groups() -> None:
     cfg = CFG.auto_group
     assert (cfg.group, cfg.exclude_group, cfg.temp_group) == (2, 1, 9)
     assert config({"auto_group": {"exclude_group": 0}}).auto_group.exclude_group == 0  # the 0 key
@@ -396,7 +396,7 @@ def test_wait_while_selected_empty_is_the_old_way() -> None:
     assert group.step(snap(1, 2, time=12.5, selected=(SCV,)))[0] == PLAIN
 
 
-def test_a_new_selection_waits_for_his_command_and_goes_right_after_it() -> None:
+def test_a_new_selection_waits_for_the_players_command_and_goes_right_after_it() -> None:
     group = started()
     # the player selects marine 1 (a hotkey may follow: A, a cursor) as marine 2 comes
     assert group.step(snap(1, 2, time=12.5, selected=(1,))) == ([], None)
@@ -422,7 +422,7 @@ def test_right_after_means_within_after_command_s() -> None:
     assert actions and record is not None and record["moment"] == "quiet"
 
 
-def test_after_quiet_s_with_no_action_of_his_it_goes() -> None:
+def test_after_quiet_s_with_no_player_action_it_goes() -> None:
     group = started()
     assert group.step(snap(1, 2, time=12.5, selected=(1,))) == ([], None)  # a selection
     assert group.step(snap(1, 2, time=15.4, selected=(1,))) == ([], None)  # 2.9 s
@@ -431,7 +431,7 @@ def test_after_quiet_s_with_no_action_of_his_it_goes() -> None:
     assert record["waited_s"] == 3.1 and record["waited_for"] == [PAUSE]
 
 
-def test_a_queued_command_is_not_the_end_of_his_action() -> None:
+def test_a_queued_command_is_not_the_end_of_the_players_action() -> None:
     group = started()
     group.step(snap(1, time=11.0, selected=(1,)))
     group.note_human(loop_at(11.9), queued=True)  # Shift: a waypoint, more may follow
@@ -448,7 +448,7 @@ def test_a_selection_and_a_command_in_one_step_is_a_command() -> None:
     assert actions and record is not None and record["moment"] == "after_command"
 
 
-def test_deaths_and_the_update_itself_are_no_action_of_his() -> None:
+def test_deaths_and_the_update_itself_are_no_player_action() -> None:
     group = started()
     group.step(snap(1, 2, 3, time=10.2, selected=(1, 2)))  # 1 and 2 selected (an action)
     activity = group.activity
@@ -465,7 +465,7 @@ def test_deaths_and_the_update_itself_are_no_action_of_his() -> None:
     assert group.activity == activity
 
 
-def test_his_command_through_the_pipeline_is_his_action() -> None:
+def test_a_player_command_through_the_pipeline_is_a_player_action() -> None:
     game = Game()
     game.add(*marines(1, 2))
     game.tick()

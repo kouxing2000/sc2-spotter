@@ -327,7 +327,7 @@ def test_after_loop_it_goes_round_again_without_where_it_was_shot() -> None:
 # ---------------------------------------------------------------- taking it back
 
 
-def test_any_command_of_his_takes_it_back() -> None:
+def test_any_player_command_takes_it_back() -> None:
     g = game(worker())
     press(g, 1)
     g.tick()
@@ -357,7 +357,7 @@ def test_the_key_again_calls_it_back() -> None:
     assert scout_of(g).runs and sent[0][1].ability_id == MOVE_MOVE
 
 
-def test_the_first_request_is_asked_so_his_last_command_does_not_hold_it() -> None:
+def test_the_first_request_is_asked_so_the_players_last_command_does_not_hold_it() -> None:
     """LeaseRequest.asked: the key is the player's newest order; the player's take-back cooldown
     (rule 2), the cooldown (3) and the player's last command (4) do not hold it back. The rest still
     do."""

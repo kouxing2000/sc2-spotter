@@ -81,7 +81,7 @@ NOT_IN_WINDOW = {
     "game.behavior_errors": "play isolates a broken behavior, tests raise: chosen by who runs",
     "game.opponent.controller": "an opponent is always SC2's Computer",
     "game.opponents.*.controller": "an opponent is always SC2's Computer",
-    "teammate.role": "auto is Steven's 一个主防一个主攻 (Terran holds, Protoss attacks); "
+    "teammate.role": "auto is one holding, one attacking (Terran holds, Protoss attacks); "
     "attack and defend are a --config file's",
     "voice.keys_rate": "how slowly the voice spells a hotkey (B B); set once in the config",
     "telemetry.log_level": "the log's detail, for debugging",
@@ -91,8 +91,7 @@ NOT_IN_WINDOW = {
     "macro.auto_repair.repair_structures": "which buildings SCVs repair: the config's",
     "macro.auto_deploy.units.*.place": "where each unit sets up: the config's",
     # lineups (`--mode`) the side cards do not make
-    "4v4": "our side has three at most (Steven, 2026-12-17: 3v3 first; deviation 357); "
-    "--mode 4v4 is refused too",
+    "4v4": "our side has three at most; --mode 4v4 is refused too",
 }
 
 

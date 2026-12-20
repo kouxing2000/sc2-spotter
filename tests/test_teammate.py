@@ -108,7 +108,7 @@ def test_the_bank_markers_show_the_bank() -> None:
     assert bank_marker(BANK_LIFE + 4) == "signal"  # S10w
 
 
-def test_it_may_spend_stevens_money_over_borrow_above() -> None:
+def test_it_may_spend_the_players_money_over_borrow_above() -> None:
     """It may spend the human player's minerals over borrow_above (400); only with the markers (an
     estimate too high would take the player's money unseen)."""
     assert allowance(650, 400, exact=True) == 250
@@ -401,9 +401,9 @@ def test_the_teammate_ledger_commands_only_its_units() -> None:
 def test_the_copilot_does_not_see_the_teammates_commands() -> None:
     """Player 2's commands show up in player 1's observation (shared control): the copilot's intent
     detection and ledger would take them for the human player's."""
-    steven = ActionRawUnitCommand(1, 877, [10], False, Point2((59.5, 33.4)))
+    human = ActionRawUnitCommand(1, 877, [10], False, Point2((59.5, 33.4)))
     mate = ActionRawUnitCommand(1, 877, [20, 21], False, Point2((40.0, 40.0)))
-    bot = fake_bot([steven, mate])
+    bot = fake_bot([human, mate])
     bot.state.action_errors = [ActionError(1, 10, 9), ActionError(1, 20, 9)]
     builder = SnapshotBuilder()
     both = builder.take(bot, 3, OpenTerrain())
@@ -876,13 +876,13 @@ class Front(Base):
         self.tanks = [self.add(UnitTypeId.SIEGETANK, 36.0 + i, 40.0) for i in range(tanks)]
         # 12 marines and 2 tanks out: 18 supply, attack_min_supply 16 (a join attacks)
         self.marines = [self.add(UnitTypeId.MARINE, 40.0, 36.0 + i * 0.5) for i in range(12)]
-        self.steven: list[Unit] = []
+        self.player_army: list[Unit] = []
         self.enemy: list[Unit] = []
 
-    def steven_at_their_base(self) -> None:
+    def player_at_their_base(self) -> None:
         """The human player's 10 marines at an enemy hatchery with 2 zerglings: out and winning (a
         join)."""
-        self.steven = [
+        self.player_army = [
             self.add(UnitTypeId.MARINE, 100.0 + i * 0.5, 100.0, alliance=raw_pb2.Self)
             for i in range(10)
         ]
@@ -921,7 +921,7 @@ def test_with_a_join_its_tanks_go_out_but_the_home_ones() -> None:
     assert f.mate.cfg.terran.home_tanks == 4
     f.look(0.0)  # at home: every tank to its spot at the front, no attack
     assert not f.mate.out
-    f.steven_at_their_base()
+    f.player_at_their_base()
     sent = f.look(2.0)
     assert f.mate.joined and f.mate.out and f.mate.plan is not None
     target = f.mate.plan.target
@@ -934,7 +934,7 @@ def test_with_a_join_its_tanks_go_out_but_the_home_ones() -> None:
     assert field <= attacks and not attacks & f.mate.home_tank_tags
     assert {u.tag for u in f.marines} <= attacks
     assert f.mate.stats["tanks_out"] == 1 and f.mate.stats["tank_moves_out"] == 2
-    for u in f.steven:  # the player's army went home: the join ends, the tanks come back
+    for u in f.player_army:  # the player's army went home: the join ends, the tanks come back
         f.bot.all_units.remove(u)
     sent = f.look(4.0)
     assert not f.mate.joined and not f.mate.out and f.mate.stats["tanks_home"] == 1

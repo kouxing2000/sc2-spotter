@@ -285,7 +285,7 @@ def reports(s: Any, times: dict[float, list[UnitView]], end: float) -> list[tupl
     return out
 
 
-def test_stevens_game_says_each_new_building_type_once_and_nothing_else() -> None:
+def test_a_played_game_says_each_new_building_type_once_and_nothing_else() -> None:
     """The zerg buildings of that game, first seen when its reports grew (5:07 their natural and
     pool, then the roach warren, gas, evolution chamber and hydralisk den...; later only more of the
     same, gas and crawlers): seven short lines, the last at 13:03."""

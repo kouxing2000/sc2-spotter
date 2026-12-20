@@ -275,7 +275,7 @@ def launch(k: Kite, s: Snapshot) -> Snapshot:
 
 
 def test_a_carrier_with_interceptors_out_backs_off_slower_anti_air() -> None:
-    """Deviation 301: interceptors out, an enemy to shoot within the leash (14), a queen (off
+    """Interceptors out, an enemy to shoot within the leash (14), a queen (off
     creep: slower) within its air range 7 + carrier_margin 1 (edge to edge): a step back."""
     k = kite()
     c = carrier(1, (50.0, 50.0))
@@ -726,7 +726,7 @@ def test_a_kited_flyer_shoots_anti_air_first_while_air_focus_is_on() -> None:
 
 
 def test_the_carrier_scenarios_fail_on_refusals_and_air_focus_plays_topup() -> None:
-    """Deviation 362 in the game: air_focus's topup kind (carriers building as their leases
+    """Seen in a game: air_focus's topup kind (carriers building as their leases
     start and end), and a refused command fails each carrier scenario."""
     from types import SimpleNamespace
 

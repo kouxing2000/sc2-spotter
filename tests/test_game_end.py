@@ -97,7 +97,7 @@ def test_burnysc2_still_asks_where_the_wrapper_expects() -> None:
     assert field.type == field.TYPE_UINT32
 
 
-def test_burnysc2_alone_fails_as_in_stevens_game() -> None:
+def test_burnysc2_alone_fails_as_in_a_real_game() -> None:
     """Without the wrapper: the ValueError a real game hit (so the tests above test it)."""
     client = FakeClient()
     real = inspect.unwrap(Client.observation)

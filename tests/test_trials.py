@@ -171,7 +171,7 @@ class Recorder(Spec):
 
 
 def test_no_refusals_fails_on_the_games_unexpected_refusals_while_it_ran() -> None:
-    """Deviation 362: a restore the game refused (NotSupported) passed `copilot scenario`. With
+    """A restore the game refused (NotSupported) once passed `copilot scenario`. With
     `no_refusals` a refusal while the spec ran fails it, but one config/refusals.yaml expects
     (blink_back's Cooldown) and one from before it began."""
 

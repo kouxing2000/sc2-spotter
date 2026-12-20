@@ -188,7 +188,7 @@ def test_the_buildings_wait_while_a_worker_or_two_unit_types_are_selected_then_f
     assert group.buildings_due.waited == {WORKER: 1, TAB: 1, PAUSE: 1}
 
 
-def test_the_buildings_go_right_after_his_command() -> None:
+def test_the_buildings_go_right_after_the_players_command() -> None:
     group = AutoGroup(ON.auto_group)
     assert frame(group, 10.0, (7,))[0]  # barracks 1, at the first step (no action yet)
     assert frame(group, 11.0, (CC,)) == ([], None)  # the CC selected

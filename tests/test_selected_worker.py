@@ -78,7 +78,7 @@ def tags(sent: list[tuple[int, Command]]) -> set[int]:
 # ---------------------------------------------------------------- idle_worker
 
 
-def test_a_selected_idle_scv_is_left_until_he_selects_something_else() -> None:
+def test_a_selected_idle_scv_is_left_until_the_player_selects_something_else() -> None:
     game = idle_game()
     idle_s = game.cfg.macro.idle_worker.idle_s
     sent = run(game, idle_s + 1.0)
@@ -101,7 +101,7 @@ def test_switched_off_the_selected_scv_is_sent_as_before() -> None:
     assert not game.copilot.manager.left_alone
 
 
-def test_a_selected_unit_that_is_not_a_worker_is_not_his_by_this_rule() -> None:
+def test_a_selected_unit_that_is_not_a_worker_is_not_the_players_by_this_rule() -> None:
     manager = idle_game().copilot.manager
     snap = snapshot([cc(), scv(1), unit(5, "MARINE"), unit(6, "MULE")], selected={1, 5, 6})
     assert manager.selected_worker(1, snap)
@@ -149,7 +149,7 @@ def group_order_on_the_three(game: Game, ability: int) -> None:
     game.selected = {1, 2, 3}
 
 
-def test_his_group_amove_on_the_selected_builder_is_answered_once_he_lets_go() -> None:
+def test_a_group_amove_on_the_selected_builder_is_answered_once_the_player_lets_go() -> None:
     """The group-order rule (the build order sent again; tests/test_macro.py; for a group a-move on
     the ground only) waits while the player has the builder selected: sent once the player selects
     something else, while the lease lasts (auto_supply: 8 s)."""
@@ -163,7 +163,7 @@ def test_his_group_amove_on_the_selected_builder_is_answered_once_he_lets_go() -
     assert sent == [(builder, Command(DEPOT, target_point=(34.0, 34.0)))]
 
 
-def test_his_group_move_takes_the_selected_builder_back() -> None:
+def test_the_players_group_move_takes_the_selected_builder_back() -> None:
     """A group move is the player's at once (a right-click gives the units back): the builder's
     lease ends, and nothing is sent to the three while the player holds them."""
     game, builder = builder_game()
@@ -240,7 +240,7 @@ def split_then_select(leave: bool) -> tuple[Game, list[tuple[int, Command]]]:
     return game, later
 
 
-def test_a_leased_scv_he_selects_gets_nothing_more_and_no_restore() -> None:
+def test_a_leased_scv_the_player_selects_gets_nothing_more_and_no_restore() -> None:
     """The lease is not ended (it runs out as before), but its behavior's step is not asked while
     the player holds the SCV, and its end sends no restore."""
     game, later = split_then_select(leave=True)
@@ -254,7 +254,7 @@ def test_a_leased_scv_he_selects_gets_nothing_more_and_no_restore() -> None:
     assert [c.ability_id for t, c in old if t == 2] == [move, move, GATHER]
 
 
-def test_the_scout_key_still_takes_his_selected_worker() -> None:
+def test_the_scout_key_still_takes_the_players_selected_worker() -> None:
     """scout_run asks for the worker the player selected (the key is the player's order):
     selected_ok."""
     from copilot.micro.behaviors.scout_run import ScoutRun

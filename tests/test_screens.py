@@ -36,7 +36,7 @@ from copilot.screens import (
 # 2560x1440 one to its left
 LAPTOP = Monitor("DISPLAY1", Rect(0, 0, 2880, 1800), Rect(0, 0, 2880, 1720), primary=True)
 LEFT = Monitor("DISPLAY2", Rect(-2560, 0, 2560, 1440), Rect(-2560, 0, 2560, 1400), primary=False)
-STEVENS = [LAPTOP, LEFT]
+PAIR = [LAPTOP, LEFT]
 
 
 # ---------------------------------------------------------------- Windows' monitor list
@@ -83,7 +83,7 @@ class FakeUser32:
         return self.info_result
 
 
-STEVENS_ANSWER = [  # what that Windows answers, per-monitor DPI aware, the external one first
+PAIR_ANSWER = [  # what that Windows answers, per-monitor DPI aware, the external one first
     ("\\\\.\\DISPLAY2", (-2560, 0, 0, 1440), (-2560, 0, 0, 1400), 0),
     ("\\\\.\\DISPLAY1", (0, 0, 2880, 1800), (0, 0, 2880, 1720), 1),
 ]
@@ -92,10 +92,10 @@ STEVENS_ANSWER = [  # what that Windows answers, per-monitor DPI aware, the exte
 def test_the_monitors_from_windows_answer() -> None:
     """Device names without \\\\.\\, bounds and work area as left, top, width, height, the
     primary flag; the primary first, then from the left."""
-    user32 = FakeUser32(STEVENS_ANSWER)
-    assert monitors(user32) == STEVENS
+    user32 = FakeUser32(PAIR_ANSWER)
+    assert monitors(user32) == PAIR
     third = ("\\\\.\\DISPLAY3", (2880, 0, 4800, 1080), (2880, 0, 4800, 1040), 0)
-    assert [m.device for m in monitors(FakeUser32([*STEVENS_ANSWER, third]))] == [
+    assert [m.device for m in monitors(FakeUser32([*PAIR_ANSWER, third]))] == [
         "DISPLAY1",
         "DISPLAY2",
         "DISPLAY3",
@@ -105,32 +105,32 @@ def test_the_monitors_from_windows_answer() -> None:
 def test_the_list_is_read_per_monitor_dpi_aware_and_set_back() -> None:
     """In the screen's own pixels: the thread per-monitor aware (v2, else v1) while Windows
     answers, then its own context again; an older Windows without either: the list anyway."""
-    user32 = FakeUser32(STEVENS_ANSWER)
+    user32 = FakeUser32(PAIR_ANSWER)
     monitors(user32)
     assert user32.calls == [-4, 17] and user32.enumerated_in == [-4]
-    v1 = FakeUser32(STEVENS_ANSWER, contexts={-3: 9})  # Windows 10 1607: no v2
-    assert monitors(v1) == STEVENS and v1.calls == [-4, -3, 9]
-    neither = FakeUser32(STEVENS_ANSWER, contexts={})
-    assert monitors(neither) == STEVENS and neither.calls == [-4, -3]  # nothing to set back
-    fake = FakeUser32(STEVENS_ANSWER)  # a Windows before 1607: no SetThreadDpiAwarenessContext
+    v1 = FakeUser32(PAIR_ANSWER, contexts={-3: 9})  # Windows 10 1607: no v2
+    assert monitors(v1) == PAIR and v1.calls == [-4, -3, 9]
+    neither = FakeUser32(PAIR_ANSWER, contexts={})
+    assert monitors(neither) == PAIR and neither.calls == [-4, -3]  # nothing to set back
+    fake = FakeUser32(PAIR_ANSWER)  # a Windows before 1607: no SetThreadDpiAwarenessContext
     older = SimpleNamespace(
         EnumDisplayMonitors=fake.EnumDisplayMonitors, GetMonitorInfoW=fake.GetMonitorInfoW
     )
-    assert monitors(older) == STEVENS
+    assert monitors(older) == PAIR
 
 
 def test_a_failed_call_is_no_monitors(monkeypatch: pytest.MonkeyPatch) -> None:
     """Windows says no, a monitor's information cannot be read, the call raises, or this is not
     Windows: [] (only sc2 can be chosen). The thread's DPI context is set back either way."""
-    refused = FakeUser32(STEVENS_ANSWER, enum_result=0)
+    refused = FakeUser32(PAIR_ANSWER, enum_result=0)
     assert monitors(refused) == [] and refused.calls == [-4, 17]
-    assert monitors(FakeUser32(STEVENS_ANSWER, info_result=0)) == []
+    assert monitors(FakeUser32(PAIR_ANSWER, info_result=0)) == []
 
     class Broken(FakeUser32):
         def EnumDisplayMonitors(self, *_: Any) -> int:
             raise OSError("no")
 
-    broken = Broken(STEVENS_ANSWER)
+    broken = Broken(PAIR_ANSWER)
     assert monitors(broken) == [] and broken.calls == [-4, 17]
     assert monitors(SimpleNamespace()) == []  # no such functions
     monkeypatch.setattr(screens.sys, "platform", "darwin")
@@ -200,16 +200,16 @@ def test_is_value_takes_only_strings() -> None:
 
 
 def test_each_monitor_has_a_value_that_finds_it_again() -> None:
-    assert [m.value for m in STEVENS] == ["primary", "DISPLAY2@-2560,0,2560x1440"]
-    for m in STEVENS:
-        assert normalize(m.value) == m.value and find(m.value, STEVENS) == m
+    assert [m.value for m in PAIR] == ["primary", "DISPLAY2@-2560,0,2560x1440"]
+    for m in PAIR:
+        assert normalize(m.value) == m.value and find(m.value, PAIR) == m
 
 
 def test_a_remembered_monitor_is_found_again() -> None:
     """The device at its place; else a monitor at that place (Windows numbered it again); else
     the device wherever it is now (its resolution changed); else gone (None). sc2: None."""
     remembered = LEFT.value
-    assert find(remembered, STEVENS) == LEFT
+    assert find(remembered, PAIR) == LEFT
     renumbered = Monitor("DISPLAY3", LEFT.bounds, LEFT.work, primary=False)
     elsewhere = Monitor("DISPLAY2", Rect(2880, 0, 1920, 1080), Rect(2880, 0, 1920, 1040), False)
     assert find(remembered, [LAPTOP, renumbered, elsewhere]) == renumbered  # its place first
@@ -218,9 +218,9 @@ def test_a_remembered_monitor_is_found_again() -> None:
     assert find(remembered, [LAPTOP]) is None  # unplugged
     assert find(remembered, []) is None
     assert find("DISPLAY2", [LAPTOP, smaller]) == smaller  # a device wherever it is
-    assert find("display1", STEVENS) == LAPTOP
+    assert find("display1", PAIR) == LAPTOP
     assert find(PRIMARY, [LEFT, LAPTOP]) == LAPTOP and find(PRIMARY, [LEFT]) is None
-    assert find(SC2, STEVENS) is None
+    assert find(SC2, PAIR) is None
 
 
 def test_the_side_of_the_main_screen() -> None:
@@ -260,23 +260,23 @@ def variables(tmp_path: Path, text: str) -> Path:
     return path
 
 
-STEVENS_WINDOW = "windowheight=1413\nwindowwidth=2514\nwindowx=-2560\nwindowy=0\ndisplaymode=1\n"
+PAIR_WINDOW = "windowheight=1413\nwindowwidth=2514\nwindowx=-2560\nwindowy=0\ndisplaymode=1\n"
 
 
 def test_sc2s_window_and_its_monitor(tmp_path: Path) -> None:
     """The centre of SC2's saved window (its corner without a size); the monitor it is on.
     Read, never written."""
-    path = variables(tmp_path, STEVENS_WINDOW)
+    path = variables(tmp_path, PAIR_WINDOW)
     before = (path.read_bytes(), path.stat().st_mtime_ns)
     assert sc2_window(path) == (-2560 + 1257, 706)
-    assert sc2_monitor(STEVENS, path) == LEFT
+    assert sc2_monitor(PAIR, path) == LEFT
     assert sc2_monitor([LAPTOP], path) is None  # on no monitor there is now
     assert (path.read_bytes(), path.stat().st_mtime_ns) == before
     corner = variables(tmp_path, "WindowX=0\nwindowy=0\n")
-    assert sc2_window(corner) == (0, 0) and sc2_monitor(STEVENS, corner) == LAPTOP
+    assert sc2_window(corner) == (0, 0) and sc2_monitor(PAIR, corner) == LAPTOP
     for text in ("windowx=0\n", "windowx=a\nwindowy=0\n", "displaymode=1\n", ""):
         assert sc2_window(variables(tmp_path, text)) is None, text
-    assert sc2_window(tmp_path / "none.txt") is None and sc2_monitor(STEVENS, tmp_path) is None
+    assert sc2_window(tmp_path / "none.txt") is None and sc2_monitor(PAIR, tmp_path) is None
 
 
 # ---------------------------------------------------------------- one game's screen
@@ -285,21 +285,21 @@ def test_sc2s_window_and_its_monitor(tmp_path: Path) -> None:
 def test_the_screen_a_game_gets(tmp_path: Path) -> None:
     """sc2: nothing sent (and which screen that is); a monitor: its arguments; a monitor that is
     gone, or no monitor list: sc2 again, the reason in the console line."""
-    path = variables(tmp_path, STEVENS_WINDOW)
-    own = resolve_screen(SC2, "borderless", STEVENS, path)
+    path = variables(tmp_path, PAIR_WINDOW)
+    own = resolve_screen(SC2, "borderless", PAIR, path)
     assert (own.monitor, dict(own.arguments)) == (None, {})
     assert own.describe() == (
         "sc2, SC2's own window position, nothing sent (Variables.txt's windowx/windowy: DISPLAY2)"
     )
-    unknown = resolve_screen(SC2, "windowed", STEVENS, tmp_path / "none.txt")
+    unknown = resolve_screen(SC2, "windowed", PAIR, tmp_path / "none.txt")
     assert unknown.describe().endswith("nothing sent (where SC2 keeps it)")
-    left = resolve_screen(LEFT.value, "windowed", STEVENS, path)
+    left = resolve_screen(LEFT.value, "windowed", PAIR, path)
     assert left.monitor == LEFT and dict(left.arguments) == window_arguments(LEFT, "windowed")
     assert left.describe() == (
         "DISPLAY2 2560x1440 at -2560,0 (chosen, its work area): "
         "-windowx -2560 -windowy 0 -windowwidth 2560 -windowheight 1400"
     )
-    main = resolve_screen("PRIMARY", "fullscreen", STEVENS, path)
+    main = resolve_screen("PRIMARY", "fullscreen", PAIR, path)
     assert main.choice == PRIMARY and main.monitor == LAPTOP
     assert main.describe() == (
         "DISPLAY1 2880x1800 at 0,0 (primary, the whole screen): "
@@ -311,7 +311,7 @@ def test_the_screen_a_game_gets(tmp_path: Path) -> None:
     nothing = resolve_screen(PRIMARY, "windowed", [], path)
     assert nothing.monitor is None and NO_MONITORS in nothing.describe()
     with pytest.raises(ValueError, match="screen"):
-        resolve_screen("left", "windowed", STEVENS, path)
+        resolve_screen("left", "windowed", PAIR, path)
 
 
 def test_an_unattended_game_sends_nothing(tmp_path: Path) -> None:
@@ -321,8 +321,8 @@ def test_an_unattended_game_sends_nothing(tmp_path: Path) -> None:
         cfg = config({"game": {"screen": value}})
         unattended = screen_for_game(cfg, False, "windowed", found=None)
         assert (unattended.monitor, dict(unattended.arguments)) == (None, {})
-        played = screen_for_game(cfg, True, "windowed", STEVENS, tmp_path / "none.txt")
-        assert played == resolve_screen(value, "windowed", STEVENS, tmp_path / "none.txt")
+        played = screen_for_game(cfg, True, "windowed", PAIR, tmp_path / "none.txt")
+        assert played == resolve_screen(value, "windowed", PAIR, tmp_path / "none.txt")
 
 
 def test_the_monitors_are_listed_when_not_given(
@@ -417,8 +417,8 @@ def test_copilot_screens_lists_them(
 ) -> None:
     """Each monitor's value for --screen, its place and work area, its side; sc2 last, with the
     screen SC2's window is on. No monitors: says only sc2 can be chosen. ASCII only."""
-    monkeypatch.setattr(screens, "monitors", lambda: STEVENS)
-    monkeypatch.setattr(display, "variables_path", lambda: variables(tmp_path, STEVENS_WINDOW))
+    monkeypatch.setattr(screens, "monitors", lambda: PAIR)
+    monkeypatch.setattr(display, "variables_path", lambda: variables(tmp_path, PAIR_WINDOW))
     assert cli.main(["screens"]) == 0
     out = capsys.readouterr().out
     lines = out.splitlines()

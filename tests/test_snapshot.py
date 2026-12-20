@@ -36,7 +36,7 @@ def test_observed_commands_keep_tags_ability_loop_and_target() -> None:
 
 
 def test_a_units_order_is_the_one_it_was_given() -> None:
-    """Deviation 362: SELF_ORDERS (rule 3: burnysc2's names) are passed over. A carrier building
+    """SELF_ORDERS (rule 3: burnysc2's names) are passed over. A carrier building
     interceptors with your a-move after it has your a-move as its order; building and nothing
     else, no order, though not idle (`orders` keeps the build)."""
     from sc2.ids.ability_id import AbilityId
@@ -266,7 +266,7 @@ def test_the_fast_view_is_the_reference_view() -> None:
 
 
 def test_enemies_out_of_our_vision_are_marked() -> None:
-    """Deviation 104: a roach shooting down from high ground is in the observation but its
+    """A roach shooting down from high ground is in the observation but its
     spot is not in our vision (the grid cell, floored as burnysc2's is_visible reads it);
     SC2 does not carry out an attack ordered on it. Off the grid counts as out of vision; a
     stand-in bot without a visibility grid marks nothing."""

@@ -1,6 +1,6 @@
-"""2v3 and 2v4: you and the copilot's teammate against three or four Computers (deviations
-330-333): the modes, the maps that place our team, the Terran teammate's kit and plan, and the
-defender's army (hold, join), without SC2."""
+"""2v3 and 2v4: you and the copilot's teammate against three or four Computers: the modes,
+the maps that place our team, the Terran teammate's kit and plan, and the defender's army (hold,
+join), without SC2."""
 
 from __future__ import annotations
 
@@ -90,8 +90,8 @@ def test_a_2v3_script_moves_nobody() -> None:
 
 
 def test_make_a_2v3_map(tmp_path: Path) -> None:
-    """A 2v3 or 2v4 map keeps the source's start locations (the launch pins them: deviation
-    359); a 2v4 needs four start locations across, so eight (seats_problem)."""
+    """A 2v3 or 2v4 map keeps the source's start locations (the launch pins them); a 2v4
+    needs four start locations across, so eight (seats_problem)."""
     source = tmp_path / "Ladder" / "Slowdive.SC2Map"
     mpq.write(source, eight_files())
     made = make_team_map(source, "2v3", tmp_path)  # always a teammate map

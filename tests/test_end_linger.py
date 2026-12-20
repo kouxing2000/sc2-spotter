@@ -317,7 +317,7 @@ def test_a_failed_replay_still_leaves_and_quits(
         assert ("Victory: no replay; SC2 stays open 60 s" in out) is interactive
 
 
-def test_he_leaves_the_game_unwatched(
+def test_the_player_leaves_the_game_unwatched(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -363,7 +363,7 @@ def test_closing_sc2_ends_the_wait_and_the_run(
     assert not private_game_lock.exists()
 
 
-def test_he_leaves_the_game_and_sc2_closes_at_once(
+def test_the_player_leaves_the_game_and_sc2_closes_at_once(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],

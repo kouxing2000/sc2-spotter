@@ -844,23 +844,23 @@ def test_a_saved_choice_opens_on_the_new_rows(tmp_path: Path) -> None:
         last.write_text(json.dumps(saved), encoding="utf-8")
         return initial_choices(CFG, maps, LIBRARY, load_last(last), atlas=atlas)
 
-    steven = {
+    last_game = {
         "race": "terran", "vs": "zerg", "difficulty": "Hard", "ai_build": "Macro",
         "map": "Slowdive_2v4", "mode": "2v4", "teammate": False,
         "allies": [{"race": "protoss", "difficulty": "Medium", "ai_build": "Macro"}],
         "more_opponents": [{"race": "protoss", "difficulty": "Hard", "ai_build": "Macro"}] * 3,
     }  # fmt: skip
-    first = opened(steven)
+    first = opened(last_game)
     assert (first.mode, first.map, first.allies[0].race) == ("2v4", "Slowdive_2v4", "protoss")
     assert first.play_argv()[:3] == ["play", "--mode", "2v4"]
     assert opened({"race": "zerg", "map": "Flat64"}).mode == "1v1"
-    three = opened({**steven, "mode": "3v3", "map": "Slowdive"})
+    three = opened({**last_game, "mode": "3v3", "map": "Slowdive"})
     assert (three.mode, three.map) == ("1v1", "Slowdive")  # its base map's 1v1
-    mate = opened({**steven, "mode": "2v2", "map": "Flat64_2v2", "teammate": True})
+    mate = opened({**last_game, "mode": "2v2", "map": "Flat64_2v2", "teammate": True})
     assert (mate.mode, mate.map, mate.teammate) == ("2v2", "Flat64_2v2_teammate", True)
-    computer = opened({**steven, "mode": "2v2", "map": "Flat64_2v2_teammate"})
+    computer = opened({**last_game, "mode": "2v2", "map": "Flat64_2v2_teammate"})
     assert (computer.map, computer.teammate) == ("Flat64_2v2", False)
-    other = opened({**steven, "mode": "2v3", "map": "FearandFaithLE_2v2"})
+    other = opened({**last_game, "mode": "2v3", "map": "FearandFaithLE_2v2"})
     assert other.map == "Slowdive_2v3"  # the base map has no 2v3: the lineup's default
 
 
