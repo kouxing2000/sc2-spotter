@@ -1,41 +1,41 @@
-"""auto_repair: SCVs repair damaged machines, and townhalls (Steven: "auto fix").
+"""auto_repair: SCVs repair damaged machines, and townhalls.
 
 Two parts:
 
 1. Autocast. Each SCV gets one short macro lease whose only command turns on SC2's repair
    autocast (raw `toggle_autocast`, ability EFFECT_REPAIR_SCV 316); it does not interrupt
    mining. The CommandLedger records it and BurnySink.flush sends it. SC2 then lets idle SCVs
-   repair on their own (macro scenario 2026-11-22: an idle SCV started within 3.6 s), which is
-   what escort SCVs near the tanks need. The game picks what an autocasting SCV repairs (any
+   repair on their own (macro scenario: an idle SCV started within 3.6 s), which is what
+   escort SCVs near the tanks need. The game picks what an autocasting SCV repairs (any
    damaged machine or building near it); the copilot cannot filter those targets. An SCV the
-   human toggled himself is never touched again.
+   human toggled is never touched again.
 
-2. Repair leases (Steven, 2026-11-22: "Pull a miner to repair"; autocast never uses mining SCVs).
-   What gets one (Steven, 2026-11-25: buildings are not urgent unless it is a base; what he
-   means by auto repair is our machines. His words: config/default.yaml): a machine (the game
-   data's Mechanical attribute: tanks, thors, cyclones, hellions, mines, vikings, medivacs,
-   ravens, liberators, banshees, battlecruisers... not a structure), and of the buildings only
+2. Repair leases: a miner is pulled to repair (autocast never uses mining SCVs).
+   What gets one (machines first; a building is not urgent unless it is a base; see
+   config/default.yaml): a machine (the game data's Mechanical attribute: tanks, thors,
+   cyclones, hellions, mines, vikings, medivacs, ravens, liberators, banshees,
+   battlecruisers... not a structure), and of the buildings only
    what `repair_structures` names: `townhalls` (the default: command center, orbital, planetary
    fortress), `townhalls+defense` (also bunkers and missile turrets), `all`, or `none`. Worst
    first within each group, the groups in this order: a machine in or near a fight (an enemy
    within `fight_radius`), a townhall under attack, the rest. Not a Battlecruiser in the middle
    of its Tactical Jump (its first order is the jump): the game refuses a repair on it from
    about 1.2 s after the order until the order goes (5.5 s), and takes one in the step it goes
-   (scenario terran_repair; Steven's game 2026-12-10: 12 refusals; deviation 251).
-   How many SCVs (Steven, 2026-12-13: a BC at 27% took 31 s to reach 74% with one SCV;
-   deviation 250): enough to finish in about `repair_target_s`. One SCV repairs a whole unit
-   in its build time (the game data's; scenario terran_repair: a BC's 550 life in 64.4 s, its
-   build time 64.3 s), so n = ceil(missing share x build time / repair_target_s), at least 1,
-   at most `repairers_max`; a form by its unit's time (a sieged tank's own is the siege, 3 s).
-   One, as before, when the type has no build time, or while the bank does not pay for the
-   rest of the repair above `repair_stop_minerals` (a whole repair costs `repair_cost_share` of
-   the unit: several SCVs spend it faster, would all stop at the floor at once, then start
+   (scenario terran_repair; a played game had 12 refusals).
+   How many SCVs (with one SCV, a BC at 27% took 31 s to reach 74%): enough to finish in
+   about `repair_target_s`. One SCV repairs a whole unit in its build time (the game data's;
+   scenario terran_repair: a BC's 550 life in 64.4 s, its build time 64.3 s), so
+   n = ceil(missing share x build time / repair_target_s), at least 1, at most
+   `repairers_max`; a form by its unit's time (a sieged tank's own is the siege, 3 s).
+   One when the type has no build time, or while the bank does not pay for the rest of the
+   repair above `repair_stop_minerals` (a whole repair costs `repair_cost_share` of the
+   unit: several SCVs spend it faster, would all stop at the floor at once, then start
    again). The SCVs already on it count: those whose order is to repair it (autocast too) and
    ours. All targets together get at most `repairers_total` repair leases (the macro lease cap
    keeps room for a depot, an SCV, gas). While minerals >= `repair_min_minerals` (it stops
    below `repair_stop_minerals`), for each target short of its n:
      - escort SCVs first: those not mining and not on their way to build, within
-       `escort_radius` of the target (pulled out with the tanks, Steven), nearest first;
+       `escort_radius` of the target (pulled out with the tanks), nearest first;
        restore "keep", so they stay with the army
      - then, only if the target is within `home_radius` of a finished townhall, the nearest
        mining SCVs (not carrying first); restore "prior": back to mining. Never pull a miner
@@ -44,8 +44,8 @@ Two parts:
    `repaired_above`, gone, jumping, or minerals drop below the floor; a pulled miner's also
    when the target is no longer within `home_radius` (the army moved out: the miner went after
    a hellion across the map until repair_max_s, four of them at once, and took every macro
-   lease slot; value run 2026-11-25, v-t-1v1-on-s1 8:40); at most `repair_max_s`, after which
-   it re-checks and continues.
+   lease slot in a value run); at most `repair_max_s`, after which it re-checks and
+   continues.
 
 Switching auto_repair off later leaves the autocast it already turned on.
 remind mode: the "repair" line when such a target (the same ones) has nobody repairing it.
@@ -69,9 +69,9 @@ from copilot.unit_forms import base_form
 EFFECT_REPAIR_SCV = AbilityId.EFFECT_REPAIR_SCV.value  # Terran only (copilot/races/terran.py)
 # A unit whose first order is one of these is not repaired while it lasts: the game refuses
 # (NotSupported). Tactical Jump (2358): from ~1.2 s after the order until the order goes, 5.5 s
-# (scenario terran_repair, deviation 251)
+# (scenario terran_repair)
 NO_REPAIR_ORDERS = frozenset({AbilityId.EFFECT_TACTICALJUMP.value})
-# An SCV on its way to build is no escort, however near (up to four are taken now: 250)
+# An SCV on its way to build is no escort, however near (up to four are taken per target)
 BUILDS = frozenset(a.value for a in AbilityId if a.name.startswith("TERRANBUILD_"))
 # repair_structures: townhalls+defense adds these (UnitTypeId names, checked in tests)
 DEFENSE_STRUCTURES = frozenset({"BUNKER", "MISSILETURRET"})
@@ -104,8 +104,7 @@ class AutoRepair(MacroBase):
         self.build_time: Callable[[str], float | None] | None = None
 
     def wire(self, services: Services) -> None:
-        """No repair that costs gas while there is none (test audit, 2026-11-25); how many SCVs
-        by the build time (deviation 250)."""
+        """No repair that costs gas while there is none; how many SCVs by the build time."""
         super().wire(services)
         self.costs = services.cost_of
         self.build_time = services.build_time
@@ -161,8 +160,8 @@ class AutoRepair(MacroBase):
     def payable(self, target: UnitView, snap: Snapshot) -> bool:
         """With no gas, only what costs no gas (the game data): repairing a machine that cost
         gas takes gas, and the game refused it (NotEnoughVespene, 36 times: stalkers in the
-        kite scenario, a siege tank; test audit, 2026-11-25). The bot reads every machine's
-        cost (copilot/bot.py); a type without one is repaired as before."""
+        kite scenario, a siege tank). The bot reads every machine's cost (copilot/bot.py); a
+        type without one is repaired anyway."""
         if snap.vespene > 0 or self.costs is None:
             return True
         cost = self.costs(target.type_name)
@@ -178,7 +177,7 @@ class AutoRepair(MacroBase):
         return found if found else read(name)
 
     def crew_size(self, target: UnitView, snap: Snapshot) -> int:
-        """SCVs for `target` (the module docstring, deviation 250): enough to finish in about
+        """SCVs for `target` (the module docstring): enough to finish in about
         repair_target_s, at least 1, at most repairers_max; 1 without a build time, or while
         the bank does not pay for the rest of the repair above repair_stop_minerals."""
         cfg = self.repair
@@ -239,8 +238,8 @@ class AutoRepair(MacroBase):
         crews = self.crews(snap)
         busy = set(self.repairing).union(*crews.values())  # ours, and those repairing already
         scvs = [u for u in self.workers(snap) if u.tag not in busy]
-        # the miners by tag, once a step (deviation 280: `u not in mining`, a list of frozen
-        # dataclasses compared field by field, was 5 ms a target in Steven's late game)
+        # the miners by tag, once a step (`u not in mining`, a list of frozen dataclasses
+        # compared field by field, took 5 ms a target in a late game)
         mining_tags = {
             u.tag for u in scvs if u.order is not None and u.order.ability_id in self.mining
         }
@@ -264,7 +263,7 @@ class AutoRepair(MacroBase):
                 ),
                 key=lambda u: distance(u.position, target.position),
             )
-            # an SCV he has selected is passed over for the next one (deviation 348)
+            # an SCV the player has selected is passed over for the next one
             picked: list[tuple[UnitView, RestoreMode]] = [
                 (u, "keep") for u in self.first_free(escorts, snap, need)
             ]
@@ -293,7 +292,7 @@ class AutoRepair(MacroBase):
         requests += [
             self.request(u.tag, reason="turn on repair autocast")
             for u in self.workers(snap)
-            if u.tag not in skip and not self.left_alone(u, snap)  # selected: later (348)
+            if u.tag not in skip and not self.left_alone(u, snap)  # selected: later
         ]
         return requests
 
@@ -317,7 +316,7 @@ class AutoRepair(MacroBase):
                 target is None
                 or target.health_percentage >= self.repair.repaired_above
                 or snap.minerals < self.repair.repair_stop_minerals
-                # the player jumped it away: the game refuses the repair (deviation 251)
+                # the player jumped it away: the game refuses the repair
                 or out_of_reach(target)
                 # a pulled miner (back to mining after) stays at home: never across the map
                 or (lease.restore == "prior" and not self.near_home(target, snap))

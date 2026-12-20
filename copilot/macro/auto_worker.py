@@ -1,5 +1,5 @@
-"""auto_worker: an idle townhall trains an SCV, up to the worker target (Steven, 2026-11-22, after
-game 3: the command center sat idle, 20 "补农民" reminders; he chose "Auto SCV production").
+"""auto_worker: an idle townhall trains an SCV, up to the worker target (in a played game the
+command center sat idle through 20 "补农民" reminders).
 
 Trigger: a finished townhall (command center, orbital, planetary fortress), not flying, with no
 orders for `idle_s`; fewer SCVs (alive plus in production) than the target, the same rule as
@@ -12,44 +12,43 @@ The lease is on the townhall itself (it leases a building: `structures`);
 one train command (the ability from burnysc2's TRAIN_INFO), done on the next step, restore
 "keep". One SCV at a time and nothing queued: no minerals are locked up in a queue, and the
 human can still queue an orbital or planetary upgrade behind it. A townhall the human ordered
-within `min_human_quiet_ms` is left alone (rule 4), e.g. one he just cancelled.
+within `min_human_quiet_ms` is left alone (rule 4), e.g. one the player just cancelled.
 remind mode: auto_worker says nothing itself; the coach's worker_idle speaks whenever
 auto_worker is not on auto (as with auto_supply and supply_soon), with this behavior's
-`target` and `worker_count` (the pipeline gives them to the coach; deviation 200).
+`target` and `worker_count` (the pipeline gives them to the coach).
 The townhalls that train the worker and the gas buildings are the race's
 (`worker_trainers`, `gas_buildings`); a race without such townhalls (Zerg: larva) subclasses
 this one (copilot/races/zerg_macro.LarvaDrones) and keeps the rules below.
 
-Every race (Steven, 2026-11-26: "我们很多逻辑不是只在同一个种族上起作用"; Zerg's Z37 and Z39,
-made shared; deviation 188):
+Every race:
   building   a townhall being built counts in the target once it is done within
              idle_worker.lookahead_s (120 s): 2 workers a mineral field it will have
              (`BaseMinerals.future_ideal`, as idle_worker sends workers to it). Its build time
              is the game data's (`build_time`, the coach's GameFacts); unknown: done.
              `count_building` false: finished townhalls only
-  gas        (deviation 212) a gas building being built (the race's `gas_buildings`, the rich
-             ones too) counts the same way, once it is done within the look-ahead: what
-             `gas_count` gives it once done (auto_gas's plan for a new one, workers_per_gas;
-             without auto_gas SC2's ideal, 3). Steven's 3rax game (runs/20261206-210858):
-             no SCV from 0:55 to 1:10, the 3 for the refinery came only once it was done.
+  gas        a gas building being built (the race's `gas_buildings`, the rich ones too)
+             counts the same way, once it is done within the look-ahead: what `gas_count`
+             gives it once done (auto_gas's plan for a new one, workers_per_gas; without
+             auto_gas SC2's ideal, 3). Without it, a played 3-rax game had no SCV from 0:55 to
+             1:10: the 3 for the refinery came only once it was done.
              A Zerg drone that morphs into an extractor is gone (worker_count drops by one)
              and the extractor is the unit being built: nothing counted twice.
              `count_gas_building` false: finished gas buildings only
   next step  the build's current step (copilot.pipeline `_build_step`, NextStep): workers up
-             to its supply as before; from there (a step by time: at its time) its minerals are
+             to its supply as usual; from there (a step by time: at its time) its minerals are
              yours, a worker only from the minerals above them; while they come in, and
              `build_react_s` (6 s) once they are there (you start it); never more than
              `build_yield_s` (20 s) after it is due (you are not following the build); not a
              step waiting for its gas; not one another assist makes itself (`copilot_makes`:
              Zerg's queen while auto_queens is on auto). `build_yield_s` 0: never
-  opening    (Z46, deviation 203) a structure the race's worker builds (burnysc2's
-             TRAIN_INFO), due by a supply no more than the game's first step's (the 12 pool:
-             NextStep.at_start), keeps its minerals from the first frame with no
-             build_yield_s, while the game time is within `opening_hold_s` (40 s): at 12
-             workers the 200 take about 17 s, and Z39 counted its 20 s from 0:00, so drones
-             came at 0:00 and 0:20 and the pool at 0:42. build_react_s still applies. The
-             supply building waits for the minerals above them too (`opening_keep`, read by
-             auto_supply, which looks first); it does not save up meanwhile
+  opening    a structure the race's worker builds (burnysc2's TRAIN_INFO), due by a supply
+             no more than the game's first step's (the 12 pool: NextStep.at_start), keeps its
+             minerals from the first frame with no build_yield_s, while the game time is
+             within `opening_hold_s` (40 s): at 12 workers the 200 take about 17 s, and the
+             next step's 20 s counted from 0:00 alone had drones come at 0:00 and 0:20 and the
+             pool at 0:42. build_react_s still applies. The supply building waits for the
+             minerals above them too (`opening_keep`, read by auto_supply, which looks first);
+             it does not save up meanwhile
 """
 
 from __future__ import annotations
@@ -90,7 +89,7 @@ class AutoWorker(MacroBase):
             if (a := train_ability(t, race.worker)) is not None
         }
         self._train_ids = set(self.trains.values())
-        # the structures the race's worker builds (Z46: an opening step is one of them)
+        # the structures the race's worker builds (an opening step is one of them)
         self.worker_builds = frozenset(t.name for t in TRAIN_INFO.get(UnitTypeId[race.worker], {}))
         # wire(): the build's current step, the assists' modes, build times
         self.build_step: Callable[[], NextStep | None] | None = None
@@ -104,7 +103,7 @@ class AutoWorker(MacroBase):
 
     def wire(self, services: Services) -> None:
         """The build's next step keeps its minerals for a while; a townhall being built
-        counts by its build time (deviation 188); a step another assist makes itself."""
+        counts by its build time; a step another assist makes itself."""
         super().wire(services)
         self.build_step = services.build_step
         self.assist_mode = services.assist_mode
@@ -124,13 +123,12 @@ class AutoWorker(MacroBase):
     def target(self, snap: Snapshot) -> int:
         """The finished townhalls' and gas buildings' ideal_harvesters (0 once mined out), a
         drying base counted at its need idle_worker.lookahead_s from now (one worker per
-        idle_worker.minerals_per_worker minerals left then, copilot/macro/bases.py; Steven,
-        2026-11-24: "不用补过多的农民"; deviations 98, 162), a gas building at auto_gas's plan
-        (`gas_count`, deviation 163), and a townhall or a gas building being built that is
-        done within the look-ahead (module docstring, Z37, deviation 212). per_base / per_gas
-        only when the game gives none
-        of that: SC2's ideal is 0 everywhere and no mineral field is known (tests). A
-        mined-out base counts 0, its need 0 too (deviation 160). At most max_workers."""
+        idle_worker.minerals_per_worker minerals left then, copilot/macro/bases.py: no more
+        workers than the bases can use), a gas building at auto_gas's plan (`gas_count`), and
+        a townhall or a gas building being built that is done within the look-ahead (module
+        docstring). per_base / per_gas only when the game gives none of that: SC2's ideal is 0
+        everywhere and no mineral field is known (tests). A mined-out base counts 0, its need
+        0 too. At most max_workers."""
         c, gas, halls = self.worker_cfg, self.gas_buildings, self.race.townhalls
         need = reported = 0
         for u in snap.own.values():
@@ -151,7 +149,7 @@ class AutoWorker(MacroBase):
         gases = sum(1 for u in done if u.type_name in gas)
         return min(c.max_workers, c.per_base * bases + c.per_gas * gases)
 
-    # ------------------------------------------------------------ every race (Z37, Z39)
+    # ------------------------------------------------------------ every race
 
     def remaining_s(self, hall: UnitView) -> float:
         """Seconds until a structure being built (a townhall, a gas building) is done (0 once
@@ -175,14 +173,13 @@ class AutoWorker(MacroBase):
         ]
 
     def building(self, snap: Snapshot) -> list[UnitView]:
-        """Townhalls being built that are done within idle_worker.lookahead_s (Z37)."""
+        """Townhalls being built that are done within idle_worker.lookahead_s."""
         if not self.worker_cfg.count_building:
             return []
         return self._done_ahead(snap, self.race.townhalls)
 
     def gas_building(self, snap: Snapshot) -> list[UnitView]:
-        """Gas buildings being built that are done within idle_worker.lookahead_s
-        (deviation 212)."""
+        """Gas buildings being built that are done within idle_worker.lookahead_s."""
         if not self.worker_cfg.count_gas_building:
             return []
         return self._done_ahead(snap, self.gas_buildings)
@@ -197,13 +194,13 @@ class AutoWorker(MacroBase):
         return False
 
     def step_hold(self, snap: Snapshot) -> tuple[int, int] | None:
-        """Z39: (workers before the build's current step is due, its minerals) while that
+        """(workers before the build's current step is due, its minerals) while that
         step keeps its money: a step by supply is due once the supply gets there (the workers
         before it are free), a step by time at its time; for build_yield_s after it is due (you
         may not follow the build), and only once its gas is there (before that you cannot
         start it: the workers would only wait); once its minerals are there, for
         build_react_s more (you start it, or the workers go on). None without a build step,
-        with a free step, or build_yield_s 0. An opening step (Z46) has no build_yield_s."""
+        with a free step, or build_yield_s 0. An opening step has no build_yield_s."""
         step = self.next_step()
         if step is None or step.minerals <= 0:
             return None
@@ -224,7 +221,7 @@ class AutoWorker(MacroBase):
         return 0, step.minerals
 
     def opening_step(self, step: NextStep, snap: Snapshot) -> bool:
-        """Z46: a structure the race's worker builds, due from the game's first step (its
+        """A structure the race's worker builds, due from the game's first step (its
         supply at most the start's: the 12 pool), while the game time is within
         opening_hold_s (0: never)."""
         hold_s = self.worker_cfg.opening_hold_s
@@ -233,9 +230,9 @@ class AutoWorker(MacroBase):
         )
 
     def opening_keep(self, snap: Snapshot) -> int:
-        """Z46: the minerals the build's opening structure keeps from the supply building this
+        """The minerals the build's opening structure keeps from the supply building this
         step (auto_supply asks: it looks before auto_worker); 0: none, or not an opening
-        step (the 13 overlord before a 17 hatch is as before)."""
+        step (the 13 overlord before a 17 hatch is not held back)."""
         step = self.next_step()
         if step is None or not self.opening_step(step, snap):
             return 0
@@ -262,9 +259,9 @@ class AutoWorker(MacroBase):
 
     def worker_count(self, snap: Snapshot) -> int:
         """Workers alive plus in production. A worker inside a gas building is not in the
-        observation (protoss_build 2026-11-24: 2-3 of the 8 on gas at any moment, and 43
+        observation (scenario protoss_build: 2-3 of the 8 on gas at any moment, and 43
         probes trained for a target of 41): SC2's own worker supply (`food_workers`, without
-        the ones in production) counts it, so the larger of the two (deviation 105)."""
+        the ones in production) counts it, so the larger of the two."""
         seen = sum(
             1 for u in snap.own.values() if u.type_name in self.worker_types and snap.alive(u.tag)
         )
@@ -283,8 +280,8 @@ class AutoWorker(MacroBase):
         missing = self.target(snap) - self.worker_count(snap)
         cost = max(1, self.worker_cfg.min_minerals)
         affordable = self.budget.left(snap, self.id)[0] // cost  # after auto_supply's (Budget)
-        # A townhall whose base has room trains first (Steven, 2026-11-23, "27/16 workers": a
-        # new worker mines where it is trained); a full one only when no base with room can,
+        # A townhall whose base has room trains first (a new worker mines where it is
+        # trained: a full base reached 27/16 workers); a full one only when no base with room can,
         # and idle_worker's balancing moves its surplus on.
         ready = sorted(
             (not self.has_room(snap.own[tag], snap), since, tag)

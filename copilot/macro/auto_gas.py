@@ -1,10 +1,9 @@
-"""auto_gas: finished gas buildings get their workers (Steven, 2026-11-23, after a Protoss game:
-"the miner/worker auto build/assign seems not works for gas"). Shared by every race: the gas
-buildings (refinery, assimilator, extractor) and the worker are the race's RaceProfile
-(deviation 83).
+"""auto_gas: finished gas buildings get their workers. Shared by every race: the gas buildings
+(refinery, assimilator, extractor) and the worker are the race's RaceProfile.
 
-auto_worker already trains 3 workers per finished gas building, but nothing sent them there:
-the surplus stayed on minerals (a 23/16 base next to 0/3 assimilators in his game).
+auto_worker trains 3 workers per finished gas building, but without this nothing sends them
+there: the surplus stays on minerals (a played game had a 23/16 base next to 0/3
+assimilators).
 
 Trigger: a finished gas building with gas left (ideal_harvesters > 0) within GAS_BASE_RADIUS of
 a finished townhall, with fewer workers than `workers_per_gas` (and the game's ideal, 3). A
@@ -27,20 +26,19 @@ The human comes first:
     taking it off: its place is filled at once
   - !gas off|remind|auto (chat), and workers_per_gas 0-3 in config/default.yaml
 With `fix_overfill`, a gas building with more workers than the game's ideal (3) sends the extra
-back to the minerals of its base (Steven's game had a 6/3 assimilator for ten minutes).
+back to the minerals of its base (a played game had a 6/3 assimilator for ten minutes).
 remind mode: "气矿缺农民" while a gas building is short.
 
-How many (Steven, 2026-11-24: "根据现在剩余气的情况, 你来决定安排多少个农民. 哪怕我把他拖走了,
-但是你发现气不够了, 你就把他拖进去", then "如果发现气矿总是不够用的, 就多拖; 如果发现气满了用不了了,
-就少拖"; deviation 163): a target per gas building, from how the gas is used, watched every
-PLAN_S over the last `watch_s`:
+How many (more workers while gas is always short, fewer while it piles up unused, and a gas
+building you emptied is filled again once gas runs short): a target per gas building, from
+how the gas is used, watched every PLAN_S over the last `watch_s`:
   - short: in at least `waiting_share` of that time something waited on gas (Coach.gas_wait:
     the build's due step, or a gas unit of the army mix a finished producer could make, that
     the minerals would pay for and the gas would not): one worker more (up to workers_per_gas
     a gas building); a gas building you took workers off is filled again first, at once,
     `short_hold_s` after your order (rule 4 holds the worker itself for min_human_quiet_ms),
-    however long ago that was (simtest 2026-11-24: pulled at 3:13, the 60 s hold over, gas
-    short at 4:40 and only one a min_change_s came back; deviation 166)
+    however long ago that was (a simtest: pulled at 3:13, the 60 s hold over, gas short at
+    4:40 and only one a min_change_s came back)
   - piling up: the bank stayed at `bank_high` or more all that time, was not spent, nothing
     waited, and minerals are short (below `minerals_short`): one worker less, the one on the
     emptiest gas building; it goes to the minerals of its base (the overfill path). Not while
@@ -49,13 +47,13 @@ PLAN_S over the last `watch_s`:
     not lowered for human_hold_s
 One change at most every `min_change_s`; one more (gas short) every `min_change_up_s` (5 s),
 but not within min_change_s of taking one off, so a flapping signal changes nothing faster
-(simtest round 2, 2026-11-25: a Lair waited on gas 15 s with an extractor empty while the
-plan put one back every 15 s; deviation 171).
+(a simtest: a Lair waited on gas 15 s with an extractor empty while the plan put one back
+every 15 s).
 
-The spending (value runs 2026-11-25, deviation 176: with the copilot on the player waited on
-gas longer than alone, Protoss 1v1 44 s against 0 a 10 minutes, Zerg 2v2 27 against 0; the
-bank sat at ~250 unspent, workers came off, then the build's colossus or a roach wave spent it
-and everything waited): gas spent a second is measured, what came in (the game's income, a
+The spending (in value runs the player waited on gas longer with the copilot on than alone,
+Protoss 1v1 44 s against 0 a 10 minutes, Zerg 2v2 27 against 0; the bank sat at ~250
+unspent, workers came off, then the build's colossus or a roach wave spent it and everything
+waited): gas spent a second is measured, what came in (the game's income, a
 minute's rate) less what the bank grew, over `spend_window_s` and over its last 30 s (a
 burst); the pace wanted is the most of those and the army mix's production (Coach.gas_soon,
 which leaves Zerg larva out). With the build's gas in the window to pay first:
@@ -63,12 +61,13 @@ which leaves Zerg larva out). With the build's gas in the window to pay first:
     worker's share: the income over the workers on gas)
   - one more as soon as the bank would not last `window_s` with what is on gas now (before
     anything waits), or something waited waiting_share of the last `short_watch_s`
-  - none less for `up_hold_s` after one more With nothing to watch (no build step and no army mix
-unit that costs gas): workers_per_gas each, one less each time while the bank piles up, one
-more below `bank_low`; your take-off holds human_hold_s as before. auto_worker counts the gas
-buildings at these targets (no worker trained for a gas place left empty on purpose). remind
-mode: "气不够了, 派农民去采气" / "气太多了, 可以拉几个去采矿", and the numbers on screen
-(`screen`). `plan: false` is the old way.
+  - none less for `up_hold_s` after one more
+With nothing to watch (no build step and no army mix unit that costs gas): workers_per_gas
+each, one less each time while the bank piles up, one more below `bank_low`; your take-off
+holds human_hold_s as above. auto_worker counts the gas buildings at these targets (no worker
+trained for a gas place left empty on purpose). remind mode: "气不够了, 派农民去采气" /
+"气太多了, 可以拉几个去采矿", and the numbers on screen (`screen`). `plan: false`: no plan,
+workers_per_gas on every gas building.
 """
 
 from __future__ import annotations
@@ -142,10 +141,10 @@ class AutoGas(MacroBase):
         self._gas_seen: set[int] = set()  # every gas building tag seen (your orders to them)
         self._plan: dict[int, int] = {}  # this step's requests: worker -> target tag
         self._observed = -1
-        # the plan (deviation 163)
+        # the plan
         self.demand: GasDemand | None = None  # wire(): Coach.gas_soon (a hint)
         self.watch: GasWait | None = None  # wire(): Coach.gas_wait
-        self.watching = False  # something to watch (else the old 3 each)
+        self.watching = False  # something to watch (else 3 each)
         self.waiting_for: str | None = None  # what waits on gas now (ASCII)
         self.before: dict[int, int] = {}  # gas building -> its target before you took one off
         self._seen: deque[tuple[float, int, bool]] = deque()  # (time, bank, something waited)
@@ -164,7 +163,7 @@ class AutoGas(MacroBase):
         self._next_plan = -1
         self._acting = -1  # loop the plan was last used on auto
         self._supply: deque[tuple[float, float]] = deque()  # (game seconds, supply used)
-        # the spending (deviation 176): (game seconds, bank, the game's gas income a minute)
+        # the spending: (game seconds, bank, the game's gas income a minute)
         self._flow: deque[tuple[float, int, float]] = deque()
         self.spend_s = 0.0  # gas a second spent lately (the most of the long and short views)
         self.need_s = 0.0  # gas a second wanted: that, or the army mix's production
@@ -177,7 +176,7 @@ class AutoGas(MacroBase):
         self.short_hold_loops = seconds_to_loops(cfg.short_hold_s)
 
     def wire(self, services: Services) -> None:
-        """What waits on gas, with the build's coming gas as a hint (deviation 163)."""
+        """What waits on gas, with the build's coming gas as a hint."""
         super().wire(services)
         self.demand = services.gas_soon
         self.watch = services.gas_wait
@@ -272,9 +271,9 @@ class AutoGas(MacroBase):
 
     def slots(self, gas: UnitView, snap: Snapshot) -> int:
         """auto_worker's count for this gas building: the plan's target while auto_gas acts on
-        it (on auto, within ACTING_S), else the game's ideal (deviation 163: no worker trained
-        for a gas place left empty on purpose). One being built (SC2's ideal 0 until it is
-        done; deviation 212): what it will have once done, the plan's start for a new one
+        it (on auto, within ACTING_S), else the game's ideal (no worker trained for a gas
+        place left empty on purpose). One being built (SC2's ideal 0 until it is done): what
+        it will have once done, the plan's start for a new one
         (`plan`: the cap, workers_per_gas) while acting, else the game's ideal then (3)."""
         acting = self._acting >= 0 and snap.loop - self._acting <= seconds_to_loops(ACTING_S)
         if gas.build_progress < 1.0:
@@ -335,7 +334,7 @@ class AutoGas(MacroBase):
         room = sum(self.target.values()) < sum(caps.values())
         if watched:
             long_wait = span >= MIN_WATCH_S and waits >= c.waiting_share * len(self._seen)
-            # the last short_watch_s alone (value runs 2026-11-25: 30 % of 30 s came late)
+            # the last short_watch_s alone (value runs: 30 % of 30 s came late)
             watched_lately = len(lately) * PLAN_S >= c.short_watch_s - PLAN_S
             short_wait = watched_lately and sum(lately) >= c.waiting_share * len(lately)
             short = long_wait or short_wait or (self.runs_dry and room)
@@ -376,7 +375,7 @@ class AutoGas(MacroBase):
         return max(0.0, came - grew) / (points[-1][0] - points[0][0])
 
     def _weigh_spending(self, snap: Snapshot, have: int, soon: GasSoon | None) -> None:
-        """The spending against the income (deviation 176). The bank at the pace wanted (the
+        """The spending against the income. The bank at the pace wanted (the
         most of the spending over spend_window_s, over its last 30 s, and the army mix's
         production), with the build's gas in the window to pay too:
           runs_dry  it does not last window_s with what is on gas now: one more
@@ -483,7 +482,7 @@ class AutoGas(MacroBase):
 
     def _refill_now(self, gas: UnitView, snap: Snapshot) -> bool:
         """Gas short with a build: a gas building you took workers off is filled again
-        short_hold_s after your order (Steven: "哪怕我把他拖走了...你就把他拖进去")."""
+        short_hold_s after your order: gas short puts the workers back."""
         at = self.took_at.get(gas.tag, snap.loop)
         return self.watching and self.gas_short and snap.loop - at >= self.short_hold_loops
 
@@ -525,7 +524,7 @@ class AutoGas(MacroBase):
         # any takes the nearest from elsewhere
         pool = [u for u in (home or [u for u, _ in miners]) if self.free(u, snap, taken)]
         pool.sort(key=lambda u: (u.is_carrying, distance(u.position, gas.position), u.tag))
-        # one he has selected is his: the next one (deviation 348)
+        # one the player has selected is theirs: the next one
         return next(iter(self.first_free(pool, snap)), None)
 
     def overfilled(
@@ -544,7 +543,7 @@ class AutoGas(MacroBase):
                 if g == gas.tag and t in snap.own and t not in taken and t not in self.last_human
             ]
             visible.sort(key=lambda u: (u.is_carrying, -distance(u.position, gas.position), u.tag))
-            out += [(u, gas, hall) for u in self.first_free(visible, snap, extra)]  # 348
+            out += [(u, gas, hall) for u in self.first_free(visible, snap, extra)]  # not selected
         return out
 
     # ------------------------------------------------------------ the behavior
@@ -612,7 +611,7 @@ class AutoGas(MacroBase):
     def remind(self, snap: Snapshot) -> str | None:
         """ "气太多了..." while the bank piles up and workers are on gas; with something to
         watch, "气不够了..." while gas is short and the gas buildings are not full; with
-        nothing to watch, the old "气矿缺农民"."""
+        nothing to watch, "气矿缺农民"."""
         self.plan(snap)
         sites = [gas for gas, _ in self.sites(snap)]
         have = sum(self.count(g) for g in sites)

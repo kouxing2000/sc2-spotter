@@ -1,4 +1,4 @@
-"""idle_worker: an SCV idle for `idle_s` is sent to mine (Steven: "no idle farmer").
+"""idle_worker: an SCV idle for `idle_s` is sent to mine.
 
 Target: the nearest finished townhall with free mineral slots (assigned < ideal harvesters, the
 counts burnysc2's `distribute_workers` also uses), else the nearest townhall; then the mineral
@@ -6,25 +6,22 @@ field nearest to the SCV among those within MINERAL_RADIUS of that townhall. One
 (the race's `gather`, HARVEST_GATHER_SCV) per lease; restore "keep" (it carries on mining).
 The worker, the townhalls and `quick_return_after` are the race's (copilot/races/<race>.py).
 
-An SCV the human ordered within `min_human_quiet_ms` (5 s) is left alone (rule 4): it may be
-parked on purpose. Constructing SCVs are never idle (rule 0). An SCV within `escort_radius` of
-an own mechanical army unit is on repair duty, not idle (Steven, 2026-11-22: miners pulled out
-with the tanks focus on repairing); its repair autocast (auto_repair) does the work.
-An SCV the human parked himself (his last order to it was a move or right-click to the ground,
-stop, hold, patrol or attack-move) is left alone for `human_park_s` (60 s) after that order:
-Steven's game 2026-11-22 showed SCVs moved to a build spot being pulled to mine just before he
-placed the building. An SCV that went idle on its own (finished a building, new without a
-rally) gets a job after `idle_s` (6 s), except a builder that just finished one of
-`quick_return_after` (a supply depot): it goes back at once (Steven, G3 game 2026-11-22: "the
-scv after build the supply should go back immediately"). "Just finished": idle within
-QUICK_GRACE_S of the last step it had that build order (it keeps the order while it builds).
-A newly trained SCV that is idle (no rally: auto_worker sets none) goes at once too (review
-2026-11-22: otherwise every auto-trained SCV stood 6 s).
-remind mode: "有农民闲着" while any SCV has been idle for `idle_s`.
+An SCV the human ordered within `min_human_quiet_ms` (5 s) is left alone (rule 4): it may be parked
+on purpose. Constructing SCVs are never idle (rule 0). An SCV within `escort_radius` of an own
+mechanical army unit is on repair duty, not idle (miners pulled out with the tanks focus on
+repairing); its repair autocast (auto_repair) does the work. An SCV the human parked (the last order
+to it was a move or right-click to the ground, stop, hold, patrol or attack-move) is left alone for
+`human_park_s` (60 s) after that order: without it, SCVs moved to a build spot were pulled to mine
+just before the player placed the building. An SCV that went idle on its own (finished a building,
+new without a rally) gets a job after `idle_s` (6 s), except a builder that just finished one of
+`quick_return_after` (a supply depot): it goes back at once. "Just finished": idle within
+QUICK_GRACE_S of the last step it had that build order (it keeps the order while it builds). A newly
+trained SCV that is idle (no rally: auto_worker sets none) goes at once too (otherwise every
+auto-trained SCV stood 6 s). remind mode: "有农民闲着" while any SCV has been idle for `idle_s`.
 
-Bases running dry (Steven, 2026-11-24: "主矿矿快干了, 就把农民拖到副矿, 不用补过多的农民";
-deviation 98): the balancing counts each base at its need (copilot/macro/bases.py: SC2's ideal,
-at most one worker per `minerals_per_worker` minerals left), so a drying base sends its extra on.
+Bases running dry (a drying main sends its workers to the natural): the balancing counts each
+base at its need (copilot/macro/bases.py: SC2's ideal, at most one worker per
+`minerals_per_worker` minerals left), so a drying base sends its extra on.
 Pre-transfer: a townhall being built with at most `pre_transfer_s` left (from its build progress
 over the last second) takes the extra of the finished bases (more mineral workers than their
 need), up to 2 a field it will have. Each worker gets a move to one of its fields when its walk
@@ -33,7 +30,7 @@ early and gets its gather order as the townhall finishes (a gather earlier would
 minerals back to the old base). Your order to it ends that (rule 4); a build that stalls (an SCV
 pulled off) lets a waiting worker go back to mining. balance_per_step counts both. `report()`:
 how many workers it moved between bases (the post-game summary).
-Each worker's real path (deviation 363, `pre_transfer_ask_path`): the first time a worker
+Each worker's real path (`pre_transfer_ask_path`): the first time a worker
 could go to a townhall being built, the game is asked how far it walks to its field there
 (bot_query: one pathing query for all asked that step, read-only, after the pipeline; at most
 PATH_ASKS a step). From the next step its walk is that path less how far it has moved since
@@ -81,7 +78,7 @@ QUICK_GRACE_S = 1.0
 RATE_WINDOW_S = 1.0  # a townhall's build rate: its progress over at least this long
 WORKER_SPEED = 3.94  # an SCV's speed at faster (2.8125 x 1.4), when the view has none
 MOVE = AbilityId.MOVE_MOVE.value
-# deviation 363: a worker's path to its field at a townhall being built, asked of the game.
+# A worker's path to its field at a townhall being built, asked of the game.
 # The path's end: the field's spot this far towards that townhall (a field's middle is not
 # pathable; a field is 2x1). At most PATH_ASKS workers in a step's query (the rest the next);
 # a worker asked again once it is PATH_MOVE map units from where it was asked
@@ -116,7 +113,7 @@ class IdleWorker(MacroBase):
         self._rate: dict[int, float] = {}  # townhall being built -> progress per loop
         self._pre_to: dict[int, tuple[int, tuple[float, float]]] = {}  # this step: -> (hall, spot)
         self._arriving: dict[int, int] = {}  # worker sent ahead -> the townhall being built
-        # deviation 363: each worker's path to a townhall being built, as the game answered
+        # each worker's path to a townhall being built, as the game answered
         # (bot_query; None: no path, pre_transfer_path); the ones to ask this step: -> (from,
         # to); the loop each was first asked at (no answer by a later step: None)
         self._path: dict[Way, Path | None] = {}
@@ -201,7 +198,7 @@ class IdleWorker(MacroBase):
     def _field_at(hall: UnitView, unit: UnitView, snap: Snapshot) -> int | None:
         """The mineral field at that base nearest the worker, a visible one when there is
         one: a snapshot (out of vision) gets a new tag when seen, and the gather's echo then
-        names another target (Protoss session, 2026-11-23: three gathers read as human)."""
+        names another target (three gathers were read as human orders)."""
         near = [
             (distance(p, unit.position), tag)
             for tag, p in snap.mineral_fields.items()
@@ -223,7 +220,7 @@ class IdleWorker(MacroBase):
         self._track_building(snap)
         found = self.arrived_requests(snap)
         for unit in self.idle_workers(snap):
-            if self.left_alone(unit, snap):  # he has it selected: left idle until he does not
+            if self.left_alone(unit, snap):  # selected by the player: left idle until it is not
                 continue
             mineral = self.mineral_for(unit, snap)
             if mineral is not None:
@@ -267,7 +264,7 @@ class IdleWorker(MacroBase):
         return (1.0 - hall.build_progress) / rate / LOOPS_PER_SECOND
 
     def walk_s(self, unit: UnitView, spot: Point, path: Path | None = None) -> float:
-        """Seconds the worker walks to `spot`: with the game's path (deviation 363), that
+        """Seconds the worker walks to `spot`: with the game's path, that
         path less how far the worker is from where it was asked (a lower bound), at least the
         straight line to the path's end; without, the straight line x pre_transfer_path."""
         speed = unit.speed if unit.speed > 0 else WORKER_SPEED
@@ -295,7 +292,7 @@ class IdleWorker(MacroBase):
                 self._ask[way] = (unit.position, self.path_end(spot, new))
             return True, path
         at = self._asked_at.get(way)
-        if at is not None and at < snap.loop:  # never answered (no bot_query): as before
+        if at is not None and at < snap.loop:  # never answered (no bot_query): the straight line
             self._path[way] = None
             return True, None
         if at is None and len(self._ask) < PATH_ASKS:
@@ -316,7 +313,7 @@ class IdleWorker(MacroBase):
         )
 
     async def bot_query(self, bot: BotAI) -> None:
-        """Deviation 363: the workers asked about this step (known_path), each's path length
+        """The workers asked about this step (known_path), each's path length
         from the game in one pathing query (read-only, never a command); nothing to ask: at
         once. No path (0), or the game would not answer: pre_transfer_path, unless an earlier
         answer is there."""
@@ -353,7 +350,7 @@ class IdleWorker(MacroBase):
                 del self._arriving[tag]  # gone, or the worker has another order
                 continue
             if hall.build_progress >= 1.0:
-                if self.left_alone(unit, snap):  # selected: its gather once he lets it go
+                if self.left_alone(unit, snap):  # selected: its gather once the player lets it go
                     continue
                 self._balance_to[tag] = hall_tag
                 out.append(self.request(tag, reason=f"pre-transfer: base {hall_tag} finished"))
@@ -457,16 +454,15 @@ class IdleWorker(MacroBase):
         return out
 
     def balance_requests(self, snap: Snapshot, taken: set[int]) -> list[LeaseRequest]:
-        """Steven, 2026-11-23 ("27/16 workers"): once a base has more mineral workers than its
-        need + balance_slack (than its need, while another base has balance_min_room or more),
-        its surplus moves to bases with room (need - count), at most balance_per_step a step,
-        until it is down to its need. The need is SC2's ideal, less for a base running dry
-        (copilot/macro/bases.py; Steven, 2026-11-24). Only workers gathering minerals
-        there (never gas), not carrying if possible, not parked by the human; rule 4
-        (min_human_quiet_ms) still applies in the lease manager. Flying, unfinished and
-        mined-out-only bases have no room (townhalls() is finished and landed; a mined-out
-        base has ideal 0). What balance_per_step leaves goes to a townhall being built
-        (pre_transfer)."""
+        """Once a base has more mineral workers than its need + balance_slack (than its need,
+        while another base has balance_min_room or more), its surplus moves to bases with room
+        (need - count), at most balance_per_step a step, until it is down to its need (a full
+        base reached 27/16 workers). The need is SC2's ideal, less for a base running dry
+        (copilot/macro/bases.py). Only workers gathering minerals there (never gas), not
+        carrying if possible, not parked by the human; rule 4 (min_human_quiet_ms) still applies
+        in the lease manager. Flying, unfinished and mined-out-only bases have no room
+        (townhalls() is finished and landed; a mined-out base has ideal 0). What balance_per_step
+        leaves goes to a townhall being built (pre_transfer)."""
         c = self.idle_cfg
         halls = self.townhalls(snap)
         if not halls:
@@ -498,9 +494,9 @@ class IdleWorker(MacroBase):
         room = {h.tag: need[h.tag] - counts[h.tag] for h in halls if self._seen_minerals(h, snap)}
         room = {tag: n for tag, n in room.items() if n > 0}
         # A base starts sending past need + slack and keeps sending until it is at its need
-        # (expand scenario 2026-11-23: without that it stopped at 18/16, the natural at 4/16).
+        # (expand scenario: without that it stopped at 18/16, the natural at 4/16).
         # With a base well short (balance_min_room: a new base), it starts once over its need
-        # at all (Steven's game 2026-11-23: the main at 17-18/16, the natural at 3/16).
+        # at all (a played game: the main at 17-18/16, the natural at 3/16).
         big_room = c.balance_min_room > 0 and any(n >= c.balance_min_room for n in room.values())
         for h in halls:
             limit = need[h.tag] + (0 if big_room else c.balance_slack)
@@ -509,8 +505,8 @@ class IdleWorker(MacroBase):
             elif counts[h.tag] <= need[h.tag]:
                 self._draining.discard(h.tag)
         self._draining &= {h.tag for h in halls}
-        # by (surplus, tag): two bases over by as much must not compare UnitViews (TypeError,
-        # the Protoss session's protoss_build crashed at 3:00 with 8940bac)
+        # by (surplus, tag): two bases over by as much must not compare UnitViews (TypeError:
+        # scenario protoss_build crashed at 3:00)
         full = sorted(
             ((counts[h.tag] - need[h.tag], h) for h in halls if h.tag in self._draining),
             key=lambda pair: (pair[0], pair[1].tag),
@@ -531,7 +527,7 @@ class IdleWorker(MacroBase):
                 and not self.parked(u.tag, snap)
             ]
             movers.sort(key=lambda u: (u.is_carrying, u.tag))
-            for unit in self.first_free(movers, snap, min(surplus, left)):  # 348
+            for unit in self.first_free(movers, snap, min(surplus, left)):  # not selected
                 if not room:
                     break
                 dest = max(room, key=lambda t: (room[t], -t))  # the base with the most room
@@ -582,7 +578,7 @@ class IdleWorker(MacroBase):
         return self.reminder("idle_worker", snap) if self.idle_workers(snap) else None
 
     def report(self) -> dict[str, Any]:
-        """The post-game summary: workers it moved to another base (Steven, 2026-11-24)."""
+        """The post-game summary: workers it moved to another base."""
         balance, ahead = self.moved["balance"], self.moved["pre_transfer"]
         return {
             "moved": balance + ahead,

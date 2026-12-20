@@ -1,5 +1,5 @@
-"""Minerals left at each base, from the mineral fields' contents (Steven, 2026-11-24: "主矿矿快干了,
-就把农民拖到副矿, 不用补过多的农民" and "考虑到每个矿的资源情况, 需要一些农民调度"; deviation 98).
+"""Minerals left at each base, from the mineral fields' contents: a base running dry needs fewer
+workers, and its workers can move to a base with more left.
 
 A base's fields are the mineral fields within MINERAL_RADIUS of its townhall that are nearer to it
 than to any other own townhall, finished or not (a macro hatchery or an in-base command center
@@ -66,12 +66,12 @@ class BaseMinerals:
     """Each base's fields, minerals left and need, worked out once a step (cached per
     snapshot: every macro behavior reads the same one in a step).
 
-    Look-ahead (Steven, 2026-11-24: "如果考虑到有三矿, 我们就不需要造满三矿的农民, 主矿的农民可以
-    少一点, 毕竟快要挖光了. 然后把农民挪到三矿"; deviation 162): `need_ahead` is the base's need
-    `lookahead_s` from now. Each field is taken as mined at `field_rate_s` (two workers on
-    it); a field that would be empty by then counts 0, and the minerals_per_worker cap is on
-    what is left then. A fresh base is unchanged; a base whose small fields are nearly done
-    counts as half a base. auto_worker's target uses it. `need` (the balancing, a base with
+    Look-ahead (with a third base coming, a nearly mined-out main needs fewer new workers: its
+    workers move to the new base): `need_ahead` is the base's need `lookahead_s` from now.
+    Each field is taken as mined at `field_rate_s` (two workers on it); a field that would be
+    empty by then counts 0, and the minerals_per_worker cap is on what is left then. A fresh
+    base is unchanged; a base whose small fields are nearly done counts as half a base.
+    auto_worker's target uses it. `need` (the balancing, a base with
     room) stays the need now: a field's workers stay until it is done, else it is never done
     (scenario mineout_moves: minerals left behind). `lookahead_moves` uses the look-ahead
     there too. 0: the need now everywhere."""

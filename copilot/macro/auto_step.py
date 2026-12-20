@@ -1,7 +1,7 @@
-"""auto_step: the copilot makes the build's current step for you when it is left behind (Steven,
-2026-11-27: "先知 is critical? 想我肯定是漏过了, 我一直没有听到他说这个 如果我听不到, 可不可以让他
-自己给我造一个?"; he chose "加, 可开关"; docs/design.md's non-goals, 2c4c40d). Off by default
-(macro.auto_step.mode); `!step auto` / `!step off` in game.
+"""auto_step: the copilot makes the build's current step for you when it is left behind (a key
+step such as an oracle is easy to miss when you do not hear the coach). It goes beyond the
+coach's advice, so it is a switch, off by default (macro.auto_step.mode); `!step auto` /
+`!step off` in game.
 
 On auto, the build's current step (copilot.pipeline `_build_step`, NextStep) is made once:
   - it has been due for wait_s (30 s), and for at most late_s (90 s): past that its moment is
@@ -17,8 +17,8 @@ Only that step, nothing of its own choosing. Where: research and units at the bu
 warp-in at a spot by a pylon, a building at a spot from copilot/macro/placement.py (the bot
 answers `wanted` after the pipeline, as it does for auto_supply: the grid with lanes near the
 main, a Protoss one by a pylon), a gas building on a free geyser at a finished base, a townhall
-at the next expansion. Not made (the coach skips them as before): the supply building
-(auto_supply's), an add-on, a unit morphed from a unit (a baneling, an archon).
+at the next expansion. Not made (the coach skips them as with auto_step off): the supply
+building (auto_supply's), an add-on, a unit morphed from a unit (a baneling, an archon).
 At most max_tries orders a step (one the game refused: once more), RETRY_S apart. Through a
 lease and the
 CommandLedger (rule 4): a unit the human ordered within min_human_quiet_ms is left alone (the
@@ -26,8 +26,8 @@ lease manager), and the human takes a lease back as usual. The coach says "帮�
 step is done after its order (Coach.helpers), and "Spotter made: Oracle" on screen.
 remind: nothing of its own; the coach's build lines are the reminders.
 
-Its own half-built buildings (Steven, 2026-12-15, asked whether a half-built barracks whose SCV
-died should be finished: "Only the copilot's"; deviation 303; `finish_abandoned`), Terran only.
+Its own half-built buildings (`finish_abandoned`; only the ones it placed, never the player's),
+Terran only.
 A building whose SCV died stood half-built; the coach's build tracker counts it as there (an
 unfinished one is a unit: the step is done, and stays done), so auto_step never made it again
 and nobody finished it. Which buildings are its own: when it sends an SCV to build (a building,
@@ -36,7 +36,7 @@ a structure of that type, being built, that stands within SAME_SPOT of that spot
 PLACED_WAIT_S of the order is its own from then on, by its tag, until it is finished or gone. A
 building the human placed is never one (no order of auto_step's names its spot), nor one of
 auto_supply's. One of its own is abandoned and safe or not as in copilot/macro/abandoned.py
-(auto_supply's depots, deviation 299; its `abandoned_after_s`, 3 s):
+(as auto_supply's depots; its `abandoned_after_s`, 3 s):
   safe     the nearest mining SCV (not carrying, if one is) right-clicks it (SMART) and builds
            it on; the lease ends once the SCV builds. Not a try of the step and no "帮你造了"
            again: the step was made when the building was placed
@@ -71,13 +71,13 @@ ORDER_SETTLE_S = 2.0  # a builder's order that never shows within this long is g
 ASK_AGAIN_S = 3.0  # the bot found no spot: ask again this much later
 # after an order for a step, not that step again for this long: the build's step it reads is
 # the coach's last update (up to coach.interval_s old), and an SCV's lease ends as soon as it
-# has the order (the Terran scenario, 2026-11-27: two engineering bays, then +1 twice)
+# has the order (a Terran scenario made two engineering bays, then +1 twice)
 RETRY_S = 5.0
 LARVA = "LARVA"
 WARPGATE = "WARPGATE"
 GAS_BASE_RADIUS = 10.0  # a geyser this near a finished townhall is that base's
-# its own buildings (deviation 303): a structure placed at a spot it sent an SCV to within this
-# long of the order (the walk: a townhall at the next base is the farthest) is its own
+# its own buildings: a structure placed at a spot it sent an SCV to within this long of the
+# order (the walk: a townhall at the next base is the farthest) is its own
 PLACED_WAIT_S = 45.0
 
 
@@ -115,7 +115,7 @@ class AutoStep(MacroBase):
         self.settle_loops = seconds_to_loops(ORDER_SETTLE_S)
         self.ask_after = 0  # the loop from which a spot may be asked for again (no_spot)
         self._loop = 0
-        # its own buildings (deviation 303): builder tag -> (the item's names, the spot, the loop
+        # its own buildings: builder tag -> (the item's names, the spot, the loop
         # of the order) until a structure stands there; then the structures' tags, unfinished
         self._placing: dict[int, tuple[frozenset[str], Point, int]] = {}
         self.placed: set[int] = set()
@@ -153,7 +153,7 @@ class AutoStep(MacroBase):
         self, snap: Snapshot, spot: Point, taken: set[int] | frozenset[int] = frozenset()
     ) -> UnitView | None:
         """A mining worker (not carrying, when one is) nearest the spot, not one in `taken`, nor
-        one he has selected (the next one then; deviation 348)."""
+        one the player has selected (the next one then)."""
         mining = [
             u
             for u in self.workers(snap)
@@ -180,7 +180,7 @@ class AutoStep(MacroBase):
         return self.build_step() if self.build_step is not None else None
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
-        """SCVs to finish its own abandoned buildings (deviation 303), then the build's step."""
+        """SCVs to finish its own abandoned buildings, then the build's step."""
         self._loop = snap.loop
         self.claim(snap)
         resume = self.resume_requests(snap) if self.finishes() else []
@@ -330,7 +330,7 @@ class AutoStep(MacroBase):
         self.wanted = None
         self.ask_after = loop + seconds_to_loops(ASK_AGAIN_S)
 
-    # ------------------------------------------------------------ its own buildings (303)
+    # ------------------------------------------------------------ its own buildings
 
     def finishes(self) -> bool:
         """finish_abandoned is on and the race's worker builds all along (Terran's SCV)."""

@@ -1,22 +1,19 @@
 """The army's brain, shared by the simulated player (scenarios/simtest.py) and the copilot's 2v2
-teammate (copilot/teammate/; moved here from scenarios/sim_army.py on 2026-12-13, so
-copilot/ never imports the test rig). The simulated player's description follows.
+teammate (copilot/teammate/; it lives here so copilot/ never imports the test rig). The
+simulated player's description follows.
 
-The simulated player's army: it fights (2026-11-25, step 3 of the simulated player; Steven
-on the 2v2 losses: "要么就是我们模拟主控的 AI 太弱了").
-
-Before, the army only gathered at the natural and attack-moved onto enemies near our bases, so
-a game the copilot cannot win alone (2v2 against two Medium AIs) was lost with 6-12 army
-supply. `ArmyBrain.decide` is one decision a look (every army.every_s), pure, so it is tested
-without SC2 (tests/test_sim_army.py); scenarios/simtest.py turns it into the player's orders
-through the SyntheticHuman (attack-move, move), so the copilot's micro (kite, dodge, blink,
-low_hp_retreat, unseen_fire) gets real fights:
+The simulated player's army: it fights. An army that only gathered at the natural and
+attack-moved onto enemies near our bases lost a game the copilot cannot win alone (2v2 against
+two Medium AIs) with 6-12 army supply. `ArmyBrain.decide` is one decision a look (every
+army.every_s), pure, so it is tested without SC2 (tests/test_sim_army.py); scenarios/simtest.py
+turns it into the player's orders through the SyntheticHuman (attack-move, move), so the
+copilot's micro (kite, dodge, blink, low_hp_retreat, unseen_fire) gets real fights:
 
   retreat  attacking, in a fight (enemy army within engage_radius of any of ours) while our
            units near them are worth less than retreat_below of theirs (minerals + gas): move
            back to the rally, and stay out for regroup_s. Not while defending a base: the rally
            is at home, and a Protoss 2v2 army that retreated from its own base 8 times let it
-           die (2026-11-25); an attack on a base ends the regroup too
+           die; an attack on a base ends the regroup too
   defend   enemy army within defend_radius of a base of ours or of the ally's (2v2): attack-move
            onto it
   attack   army supply at attack_supply, or attack_time_s passed with attack_min_supply: attack-
@@ -25,17 +22,16 @@ low_hp_retreat, unseen_fire) gets real fights:
            target is attacked until it is gone; a place is done once our nearest unit is within
            arrive_radius and no enemy army is left there. Then the next: the nearest known
            enemy building, else an enemy start not looked at yet, else a base of the map not
-           looked at yet (`hunt`). Steven, 2026-12-14: "why did we stop attacking? the medivacs
-           and the marines are stuck together": the army stood at the enemy main 7 minutes while the
-           Computer kept a hatchery and 6 buildings (replay): the army's center, pulled back by
-           tanks the copilot sieged at home, never came within arrive_radius, and nothing told
-           it where the rest was
+           looked at yet (`hunt`). Without this, an army stood at the enemy main 7 minutes while
+           the Computer kept a hatchery and 6 buildings: the army's center, pulled back by tanks
+           the copilot sieged at home, never came within arrive_radius, and nothing told it
+           where the rest was
   gather   else: idle army to the rally (the natural, toward the map center)
-  hold     (the teammate as defender, `hold`; deviation 332) it attacks only while `join`
-           (the ally's army is out and winning, copilot/teammate/teammate.py), toward the enemy
-           base nearest the ally's army, or while `push` (near max supply, `pushing`; deviation
-           351, Steven 2026-12-16: "跟我打+满人口自己推"), with attack_min_supply or more, and
-           comes back to the rally once neither holds. Defending a base still comes first
+  hold     (the teammate as defender, `hold`) it attacks only while `join` (the ally's army
+           is out and winning, copilot/teammate/teammate.py), toward the enemy base nearest the
+           ally's army, or while `push` (near max supply, `pushing`), with attack_min_supply or
+           more, and comes back to the rally once neither holds. Defending a base still comes
+           first
 
 Orders go to every army unit when the plan changes (a new phase or target); otherwise only to
 idle units, so a unit the copilot is micro-managing in a fight is not taken back every look.
@@ -123,9 +119,8 @@ def army_orders(plan: Plan, ours: list[Seen], support: list[bool]) -> list[Order
     only those beyond GATHER_NEAR of the rally). In an attack the support units (`support`:
     copilot.config.SUPPORT_TYPES, medivacs, prisms, observers...) are not attack-moved at the
     target; they move to the fighters' center, and the next look moves the idle ones again
-    (Steven, 2026-12-01: "运输机自己一个人冲到了敌方阵营里, 没有跟着自己的兵种一起走": a
-    medivac flies straight and was first at the enemy base every time). No fighters: no order
-    for them."""
+    (a medivac flies straight, and attack-moved it reached the enemy base alone, first every
+    time). No fighters: no order for them."""
     if not plan.kind or plan.target is None:
         return []
     far = GATHER_NEAR if plan.phase == "gather" else 0.0
@@ -150,8 +145,8 @@ def army_orders(plan: Plan, ours: list[Seen], support: list[bool]) -> list[Order
 def front(ours: list[Seen], support: list[bool], target: Point) -> Point | None:
     """Where the support units go in an attack: the center of the half of the fighters nearest
     the target (None: no fighters). Not all of them: tanks the copilot sieged at home and units
-    just made at home pulled the center back, and the medivacs stayed at home the whole attack
-    (Steven, 2026-12-14: "运输机从来都不动", "就躲在家里 躲在后方")."""
+    just made at home pulled the center back, and the medivacs stayed at home the whole
+    attack."""
     fighters = [s for s, sup in zip(ours, support, strict=True) if not sup]
     fighters.sort(key=lambda s: distance(s.position, target))
     return center(fighters[: (len(fighters) + 1) // 2])
@@ -176,8 +171,8 @@ def produce_order(
     """The mix's types to try, the one furthest below its share of `total` first. A support
     unit (`support`: observers, prisms, medivacs...) only while below its share, at least one:
     the player makes the first type it can, so while warp-ins never came and colossi waited for
-    the robotics bay an idle robotics facility made observer after observer (2026-12-01:
-    blinkcolossus, 4 with the count fixed; the mix has 1 of 20)."""
+    the robotics bay an idle robotics facility made observer after observer (blinkcolossus,
+    4 with the count fixed; the mix has 1 of 20)."""
     weight = sum(mix.values()) or 1.0
     share = {name: mix[name] / weight * total for name in mix}
     names = [
@@ -190,9 +185,9 @@ def count_mix(
     types: list[str], mix: list[str], same_as: Callable[[str], frozenset[str]]
 ) -> defaultdict[str, float]:
     """Our units by type; each of the army mix's types with its aliases (the race's same_as:
-    a sieged tank is a SIEGETANK, an observer in surveillance mode an OBSERVER). Before, the
-    simulated player counted OBSERVERSIEGEMODE apart and made another observer each time
-    auto_deploy switched one (2026-12-01: 6 in blinkcolossus, 7 in robo; the mix has 1)."""
+    a sieged tank is a SIEGETANK, an observer in surveillance mode an OBSERVER). Counted
+    apart, each OBSERVERSIEGEMODE made the simulated player train another observer when
+    auto_deploy switched one (6 in blinkcolossus, 7 in robo; the mix has 1)."""
     each = Counter(types)
     have: defaultdict[str, float] = defaultdict(float, {k: float(n) for k, n in each.items()})
     for name in mix:
@@ -203,9 +198,9 @@ def count_mix(
 def pushing(
     was: bool, supply_used: float, army_supply: float, push_supply: float, push_until: float
 ) -> bool:
-    """(the defender; deviation 351) Whether it attacks on its own: from push_supply of supply
-    used (near max: Steven's 2v4 of 2026-12-16 ended at 200/200 with 47 tanks trained and every
-    one sieged at home) until its army out is below push_until supply (home to rebuild)."""
+    """(the defender) Whether it attacks on its own: from push_supply of supply used (near max:
+    a 2v4 game ended at 200/200 with 47 tanks trained and every one sieged at home) until its
+    army out is below push_until supply (home to rebuild)."""
     if was:
         return army_supply >= push_until
     return supply_used >= push_supply and army_supply >= push_until
@@ -292,7 +287,7 @@ class ArmyBrain:
         ready = supply >= c.attack_supply or (
             c.attack_time_s is not None and t >= c.attack_time_s and supply >= c.attack_min_supply
         )
-        if hold:  # the defender: with the ally's winning army (deviation 332), or near max (351)
+        if hold:  # the defender: with the ally's winning army, or near max
             ready = (join or push) and supply >= c.attack_min_supply
             if self.phase == "attack" and not (join or push):
                 why = "the ally went home" if self.why_out == "with the ally" else "rebuild"
@@ -328,7 +323,7 @@ class ArmyBrain:
         """The attack's target is done: a building there is gone, our nearest unit is within
         arrive_radius, and no enemy army (worth anything: not broodlings or larvae) is left
         within engage_radius of it. The nearest unit, not the army's center: tanks sieged at
-        home kept the center out of reach (2026-12-14)."""
+        home kept the center out of reach."""
         c, target = self.cfg, self.target
         if target is None:
             return True

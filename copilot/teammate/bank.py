@@ -1,22 +1,22 @@
-"""The teammate's money, estimated (spike S10d, 2026-12-13): player 2's minerals and gas are not
-in player 1's observation, but what its probes take from the fields is.
+"""The teammate's money, estimated: player 2's minerals and gas are not in player 1's
+observation, but what its probes take from the fields is.
 
   minerals = 50 (the start) + what the fields near its town halls lost
              - 5 a probe carrying minerals (7 from a rich field: taken, not yet returned)
              - what it spent + the correction
   gas      = what its assimilators lost - 4 a probe carrying gas - what it spent + correction
 
-Since S10m (2026-12-14) a teammate map shows player 2's bank itself: two marker units whose life
-the map script sets to its minerals + 1 and gas + 1 every game loop (copilot/team_maps.py).
-`see_bank` takes those; while it has them, `minerals` and `gas` are the bank as it is, and the
-estimate below is only kept for a map without them. The estimate went wrong when Steven spent
-from player 2's bank (S10j: the game pays his order from it when his own is short), which the
-markers show at once.
+A teammate map shows player 2's bank itself: two marker units whose life the map script sets
+to its minerals + 1 and gas + 1 every game loop (copilot/team_maps.py). `see_bank` takes those;
+while it has them, `minerals` and `gas` are the bank as it is, and the estimate below is only
+kept for a map without them. The estimate went wrong when the human player spent from player
+2's bank (the game pays the player's order from it when their own is short), which the markers
+show at once.
 
-`allowance`: what the teammate may spend of Steven's money (teammate.borrow_above; the map lets
-it, S10k: the game pays its order from its own bank first, the rest from his).
+`allowance`: what the teammate may spend of the human player's money (teammate.borrow_above;
+the map lets it: the game pays its order from its own bank first, the rest from the player's).
 
-S10d checked the estimate against the game: one below a price the game answered
+A spike checked the estimate against the game: one below a price the game answered
 NotEnoughMinerals, at the price Success, at 75, 100 and 400, before and after spending.
 Spending is counted when the game takes the money: a unit or research when the order is
 accepted (`spend`, `refund` when it comes back refused), a building when it appears (the probe
@@ -48,7 +48,7 @@ class Bank:
     fix_gas: int = 0
     reserved_minerals: int = 0  # buildings ordered, not placed yet
     reserved_gas: int = 0
-    seen_minerals: int | None = None  # the bank markers this step (S10m); None: none
+    seen_minerals: int | None = None  # the bank markers this step; None: none
     seen_gas: int | None = None
     _fields: dict[int, int] = field(default_factory=dict)  # field tag -> its last contents
     _geysers: dict[int, int] = field(default_factory=dict)  # assimilator tag -> last contents
@@ -103,7 +103,7 @@ class Bank:
         """The game refused an order costing `price` for want of `resource` ("minerals" or
         "gas") while the estimate was `estimate`: the bank is below the price, so the
         estimate drops to one trip under it. Nothing with the markers: the bank they show
-        is right, and someone else (Steven) spent it."""
+        is right, and someone else (the human player) spent it."""
         if self.exact:
             return
         trip = TRIP_MINERALS if resource == "minerals" else TRIP_GAS
@@ -115,8 +115,8 @@ class Bank:
 
 
 def allowance(theirs: int, above: int, exact: bool) -> int:
-    """What it may spend of Steven's `theirs`: what is over `above` (0: nothing), and only with
-    the markers (an estimate too high would take his money unseen)."""
+    """What it may spend of the human player's `theirs`: what is over `above` (0: nothing), and
+    only with the markers (an estimate too high would take the player's money unseen)."""
     if above <= 0 or not exact:
         return 0
     return max(0, theirs - above)

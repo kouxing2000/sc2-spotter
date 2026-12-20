@@ -1,37 +1,36 @@
-"""auto_supply: build a supply depot before supply runs out (Steven: "avoid life limit").
+"""auto_supply: build a supply depot before supply runs out.
 
 Trigger (all of them): supply_cap < 200; minerals >= `min_minerals` (100); a placement is known;
 and, by phase:
   - the opening (supply_cap below `late_from_cap`, 31, before it first got there: a cap
-    that drops back after losses is not the opening, deviation 171): the old rule. One
-    depot at a time, when supply_left <= `early_supply_left` (3).
+    that drops back after losses is not the opening): one depot at a time, when
+    supply_left <= `early_supply_left` (3).
   - after it: fewer than `max_depots` (3) on the way, and
         supply_left + depot_supply x (on the way) <= max(late_supply_left, rate x lead_s + margin)
     i.e. at the rate seen, keep `margin` (2) free when a depot ordered now would land
     (`lead_s` 25 s: 21 s to build plus walking). Every depot on the way lands before that.
     Supply below what is used (supply buildings lost): as many on the way as the deficit plus
-    that need, more than max_depots if it takes more (round 2, 2026-11-25: pylons killed,
-    36/46 -> 29/23 with 5000 banked, one pylon at a time).
+    that need, more than max_depots if it takes more (pylons killed in a game, 36/46 ->
+    29/23: one pylon at a time left 5000 banked).
 rate is how fast supply_used rose: the larger of the last `rate_window_s` (30 s) and its last
 third (10 s), so a jump in production counts at once; and, with `production_rate`, at least the
 supply a second the production buildings take while they keep making what they make now
-(Coach.production_rate: a unit's supply over its build time; deviation 169), so a ramp counts
-before the supply rises (simtest 2026-11-24: 48 -> 53 of 54 in 5 s at 4:50, blocked 8 s).
-Urgent holds (Steven, 2026-11-24: "Yes, hold longer"; deviation 170): when the supply left
-(and on the way) is less than the production will use before a supply building ordered now
-gives its supply (the rate above x its build time from the game data, plus `urgent_walk_s`
-for a builder; an overlord has no walk), a block is coming whatever happens next. Then the
-money is saved up for it (held, even below the cost) with no max_hold_s limit, until the
-supply building is ordered (or placed), at most `urgent_hold_max_s` (20 s) so it cannot stick;
-the screen says `Save 100: Supply Depot (urgent)`, and money you spend from it brings the
-coach's money_taken line. Not urgent: the holds are as before (max_hold_s). Not in the opening
-(supply_cap below late_from_cap): there a depot's 24 s against an SCV every 12 s calls 2 left
-urgent, and holding the money from 0:05 only kept auto_worker from training the SCVs
-(scenario money, 2026-11-24); the opening keeps its own rule.
+(Coach.production_rate: a unit's supply over its build time), so a ramp counts before the
+supply rises (a simtest: 48 -> 53 of 54 in 5 s at 4:50, blocked 8 s).
+Urgent holds: when the supply left (and on the way) is less than the production will use before a
+supply building ordered now gives its supply (the rate above x its build time from the game data,
+plus `urgent_walk_s` for a builder; an overlord has no walk), a block is coming whatever happens
+next. Then the money is saved up for it (held, even below the cost) with no max_hold_s limit, until
+the supply building is ordered (or placed), at most `urgent_hold_max_s` (20 s) so it cannot stick;
+the screen says `Save 100: Supply Depot (urgent)`, and money you spend from it brings the coach's
+money_taken line. Not urgent: the holds last at most max_hold_s. Not in the opening (supply_cap
+below late_from_cap): there a depot's 24 s against an SCV every 12 s calls 2 left urgent, and
+holding the money from 0:05 only kept auto_worker from training the SCVs (scenario money); the
+opening keeps its own rule.
 A build order the game dropped (you spent the money in the same step: no error, the SCV never
-gets the order) ends the lease after ORDER_SETTLE_S, and the depot is asked for again; before,
-the SCV was held for the whole max_duration_s (8 s) with nothing built.
-Why (Steven's game 2026-11-22): one depot at a time, 5 blocks and 32 s from minute 5 on. The
+gets the order) ends the lease after ORDER_SETTLE_S, and the depot is asked for again;
+otherwise the SCV would be held for the whole max_duration_s (8 s) with nothing built.
+Why: with one depot at a time, a played game had 5 blocks and 32 s blocked from minute 5 on. The
 macro scenario's load part (production ramping up to 0.5 supply/s) then showed: with margin 1
 the rate seen ran a little behind a ramp and left short blocks, so margin 2; a projection
 that also ordered for gaps before the depots on the way land only over-ordered (3 depots at
@@ -44,14 +43,14 @@ pipeline, near the main base, `base_offset` from the start location away from bo
 and the mineral line: a grid of spots with a lane of free ground around each supply building,
 out of the mining paths and the add-on spots; spots of depots ordered but not yet started are
 `reserved` and count as taken. None within `placement_distance`: a wider ring in the main out
-to `placement_distance_max` (deviation 285). Depots are never lowered: with the lanes nothing
-is walled in, and a lowered depot is no wall (Steven may build one on purpose).
+to `placement_distance_max`. Depots are never lowered: with the lanes nothing is walled in,
+and a lowered depot is no wall (the player may build one on purpose).
 
 The lease takes a mining SCV (not carrying, if possible) nearest the spot and sends one
 TERRANBUILD_SUPPLYDEPOT. It ends as soon as the SCV is constructing (a Terran SCV builds for the
 whole build time, much longer than a lease), with restore "keep"; when the depot is done the SCV
 goes idle and idle_worker sends it back to mining.
-remind mode (Phase 3): auto_supply says nothing itself; the coach's supply_soon /
+remind mode: auto_supply says nothing itself; the coach's supply_soon /
 supply_blocked rules speak whenever auto_supply is not on auto (copilot/coach/rules.py).
 
 The building, its order and the worker are the race's (`supply_item`, `supply_build`,
@@ -61,27 +60,25 @@ lease once the order is taken (the building stands unfinished at the spot, or th
 build order is gone after it was seen, or never showed within ORDER_SETTLE_S), restore "prior":
 back to mining. A race whose supply is made differently (larva) subclasses this in its module.
 
-A human group a-move on the ground with the builder in it (Steven's rule: "No, keep helping";
-2026-11-23, the Protoss session's protoss_cocontrol): the lease is kept, the build order is sent
-again, and the lease is not done until the building is placed. Then the a-move is restored: a
-probe follows it at once; an SCV, which must stay for the whole build, gets it queued behind the
-build and goes when the depot is done (not back to mining). Any other group order with the
-builder in it (a right-click, a move: Steven, 2026-12-17, "Right-click gives back"; deviation
-355) takes it back, as an order to it alone: the lease ends, the worker is his, and the depot is
-asked for again once the order is given up (ORDER_SETTLE_S); the next builder is another mining
-worker (a worker he has selected is passed over: deviation 348).
+A human group a-move on the ground with the builder in it does not stop the help: the lease is kept,
+the build order is sent again, and the lease is not done until the building is placed. Then the
+a-move is restored: a probe follows it at once; an SCV, which must stay for the whole build, gets it
+queued behind the build and goes when the depot is done (not back to mining). Any other group order
+with the builder in it (a right-click, a move) takes it back, as an order to it alone: the lease
+ends, the worker is the player's, and the depot is asked for again once the order is given up
+(ORDER_SETTLE_S); the next builder is another mining worker (a worker the player has selected is
+passed over).
 
-Abandoned depots (Steven, 2026-12-15: "两个都修"; deviation 299; `finish_abandoned`), Terran
-only: a Protoss building finishes alone, a Zerg drone becomes the building. A depot being built
-whose SCV died or was pulled away stood half-built, counted as on the way, so no new depot came
-and nobody finished it: a supply block in a fight (seen in safe_placement's run -214603). Now a
-depot being built (whoever placed it) is abandoned when no SCV has an order on it (a build order
-at its spot, as a new one has, or on its tag, as a resumed one has; a right-click on it) and its
-build progress has not risen for `abandoned_after_s` (3 s). The detection, the safety check and
-the resume are copilot/macro/abandoned.py's, shared with auto_step's own buildings (deviation
-303). Then, by macro.placement's checks on its spot (copilot/macro/danger.py: no building of
-ours lost near it lately, no visible enemy in reach; with macro.placement.safe off too), and
-not hit within danger.HURT_S:
+Abandoned depots (`finish_abandoned`), Terran only: a Protoss building finishes alone, a Zerg drone
+becomes the building. A depot being built whose SCV died or was pulled away would stand half-built,
+counted as on the way, so no new depot came and nobody finished it: a supply block in a fight (seen
+in the safe_placement scenario). So a depot being built (whoever placed it) is abandoned when no SCV
+has an order on it (a build order at its spot, as a new one has, or on its tag, as a resumed one
+has; a right-click on it) and its build progress has not risen for `abandoned_after_s` (3 s). The
+detection, the safety check and the resume are copilot/macro/abandoned.py's, shared with auto_step's
+own buildings. Then, by macro.placement's checks on its spot (copilot/macro/danger.py: no building
+of ours lost near it lately, no visible enemy in reach; with macro.placement.safe off too), and not
+hit within danger.HURT_S:
   safe     still on the way; the nearest mining SCV (not carrying, if one is) is sent to finish
            it: a right-click (SMART) on it, as a player resumes one. The lease ends once the
            SCV builds (restore keep, as a new depot's); one that never got there is asked
@@ -119,11 +116,11 @@ from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView, distanc
 ORDER_SETTLE_S = 2.0  # a just-sent build order counts as "on the way" this long, seen or not
 RESERVE_S = 15.0  # a depot spot is held this long for an SCV walking to it
 MIN_RATE_SPAN_S = 5.0  # less history than this: no rate yet
-# Abandoned depots (deviation 299): SMART, TERRAN_BUILDS, RESUME_RETRY_S and TERRAN_WORKER are
-# copilot/macro/abandoned.py's now (shared with auto_step, deviation 303), named here as before
+# Abandoned depots: SMART, TERRAN_BUILDS, RESUME_RETRY_S and TERRAN_WORKER are
+# copilot/macro/abandoned.py's (shared with auto_step), still importable from here
 __all__ = ["RESUME_RETRY_S", "SMART", "TERRAN_BUILDS", "TERRAN_WORKER", "AutoSupply"]
-# SPENDING (now in copilot/lease/ledger.py, which also uses it): orders that cost money (rule 3:
-# burnysc2's names): build, train (warp-ins and larva too), research, upgrade-to and morph
+# SPENDING (in copilot/lease/ledger.py, which also uses it): orders that cost money (burnysc2's
+# names): build, train (warp-ins and larva too), research, upgrade-to and morph
 SPEND_SLACK_LOOPS = 4  # the human's order may show up a step before the money is seen gone
 
 
@@ -145,7 +142,8 @@ class AutoSupply(MacroBase):
         self._sent: dict[int, tuple[int, Point]] = {}  # builder tag -> (loop, spot) just ordered
         self._history: deque[tuple[float, float]] = deque()  # (time, supply_used)
         self._past_opening = False  # the cap once reached late_from_cap
-        self.save_supply_left = cfg.save_supply_left  # P10 (0: never; Protoss sets its own)
+        # the opening's save (0: never; Protoss sets its own)
+        self.save_supply_left = cfg.save_supply_left
         self._history_loop = -1
         # wire(): Coach.production_rate (supply a second the production takes)
         self.production: Callable[[Snapshot], float] | None = None
@@ -157,25 +155,24 @@ class AutoSupply(MacroBase):
         self._urgent_capped = False  # it ran urgent_hold_max_s: not again until it ends
         self.urgent_now = False  # this step (the coach's money_taken, the summary)
         self.urgent_holds = 0  # urgent holds begun (the summary)
-        # money the human spent (Steven, 2026-11-24): see _watch_money
+        # money the human spent: see _watch_money
         self._human_spent_at: int | None = None
         self._occasion: int | None = None  # loop the current occasion began (building wanted)
         self._taken = False  # in this occasion the human spent money held for it
         self._last_loop = -1  # the loop of the last find_triggers
         self.money_short: tuple[int, str] | None = None  # (occasion, item) for the coach
         # wire(): auto_worker's opening_keep, the minerals the build's opening structure keeps
-        # (Z46: the 12 pool before the 13 overlord)
+        # (the 12 pool before the 13 overlord)
         self.build_keep: Callable[[Snapshot], int] | None = None
-        # abandoned depots (deviation 299; copilot/macro/abandoned.py): this step's, and the
+        # abandoned depots (copilot/macro/abandoned.py): this step's, and the
         # SCVs sent to finish them
         self.finisher = Finisher(TERRAN_WORKER)
         self.danger: Callable[[], Danger] | None = None  # wire(): Copilot.danger
 
     def wire(self, services: Services) -> None:
-        """It looks ahead at what the production buildings take (deviation 169) and could
-        start now (172), with its supply building's build time (170); the build's opening
-        structure goes first (Z46, auto_worker's opening_keep); an abandoned depot is finished
-        only where it is safe (299)."""
+        """It looks ahead at what the production buildings take and could start now, with its
+        supply building's build time; the build's opening structure goes first (auto_worker's
+        opening_keep); an abandoned depot is finished only where it is safe."""
         super().wire(services)
         self.danger = services.danger
         self.production = services.production_rate
@@ -189,7 +186,7 @@ class AutoSupply(MacroBase):
             self.build_keep = worker.opening_keep
 
     def opening_first(self, snap: Snapshot, have: int) -> bool:
-        """Z46: the build's opening structure (the 12 pool) keeps its minerals: the supply
+        """The build's opening structure (the 12 pool) keeps its minerals: the supply
         building waits for money above them, and saves up none of them meanwhile (what it
         held, the simulated player keeps whole: 300 for the pool and an overlord). Not while
         a block is urgent (never in the opening)."""
@@ -241,11 +238,10 @@ class AutoSupply(MacroBase):
         return self.urgent_now
 
     def saving(self, snap: Snapshot) -> bool:
-        """P10, every race (Protoss's since 2026-11-23; shared 2026-11-26): the opening,
-        supply left at most `save_supply_left`, the supply building wanted and not affordable
-        yet: every mineral is held for it, once it can be paid within max_hold_s (Steven,
-        2026-11-24: hold money as short as possible). Without it the worker production spent
-        each 50 first (Protoss: the first pylon at 17-19 s, 15 s blocked at 15/15)."""
+        """Every race: the opening, supply left at most `save_supply_left`, the supply building
+        wanted and not affordable yet: every mineral is held for it, once it can be paid within
+        max_hold_s (money is held as briefly as possible). Without it the worker production
+        spent each 50 first (Protoss: the first pylon at 17-19 s, 15 s blocked at 15/15)."""
         return (
             self.save_supply_left > 0
             and self.opening(snap)
@@ -290,7 +286,7 @@ class AutoSupply(MacroBase):
         (an SCV keeps the order while it builds, and `is_constructing` is set from the order, so
         walking and building look alike), plus orders just sent that the observation does not
         show yet. Also drops the reservation of a spot once a depot stands there. An abandoned
-        depot where it is not safe is not on the way (deviation 299)."""
+        depot where it is not safe is not on the way."""
         settle, keep = seconds_to_loops(ORDER_SETTLE_S), seconds_to_loops(RESERVE_S)
         standing = [
             u for u in snap.own.values() if u.type_name in self.depots and u.build_progress < 1.0
@@ -314,7 +310,7 @@ class AutoSupply(MacroBase):
         counted = sum(1 for u in standing if u.tag not in unsafe)
         return max(counted, ordered) + unseen
 
-    # ------------------------------------------------------------ abandoned depots (299)
+    # ------------------------------------------------------------ abandoned depots
 
     def finishes(self) -> bool:
         """finish_abandoned is on and the race's worker builds all along (Terran's SCV)."""
@@ -378,7 +374,7 @@ class AutoSupply(MacroBase):
         """After the opening: supply to have in hand (left + on the way) when a depot ordered now
         would land: rate x lead_s + margin, at least late_supply_left; with `idle_burst`, plus
         what the idle production could start right now with the money banked (Coach.idle_burst:
-        a rate cannot see production that has not started; deviation 172)."""
+        a rate cannot see production that has not started)."""
         s = self.supply
         need = self.rate(snap) * s.lead_s + s.margin
         if s.idle_burst and self.burst is not None and not self.opening(snap):
@@ -386,7 +382,7 @@ class AutoSupply(MacroBase):
         return max(self.threshold(snap), math.ceil(need - 1e-9))  # 3.0000000001 is 3
 
     def needed(self, snap: Snapshot) -> bool:
-        """See the module docstring: the old rule in the opening, keeping ahead after it."""
+        """See the module docstring: one at a time in the opening, keeping ahead after it."""
         s = self.supply
         if snap.supply_cap >= 200:
             return False
@@ -411,7 +407,7 @@ class AutoSupply(MacroBase):
         self, snap: Snapshot, spot: Point, taken: set[int] | frozenset[int] = frozenset()
     ) -> UnitView | None:
         """The mining worker nearest the spot, not carrying if one is (not one in `taken`, nor
-        one he has selected: the next one then; deviation 348)."""
+        one the player has selected: the next one then)."""
         mining = [
             u
             for u in self.workers(snap)
@@ -422,7 +418,7 @@ class AutoSupply(MacroBase):
         return next(iter(self.first_free(ranked, snap)), None)
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
-        """SCVs to finish the abandoned depots (deviation 299), then a new supply building."""
+        """SCVs to finish the abandoned depots, then a new supply building."""
         resume = self.resume_requests(snap) if self.finishes() else []
         found = self.new_supply(snap)
         if any(r.tag == f.tag for r in resume for f in found):
@@ -434,10 +430,10 @@ class AutoSupply(MacroBase):
     def new_supply(self, snap: Snapshot) -> list[LeaseRequest]:
         # The depot's minerals are held from the other macro behaviors (Budget) as soon as one
         # is wanted, also while the bot still looks for a spot: auto_worker runs after it. SC2
-        # takes the money when the worker gets the build order (scenario money, 2026-11-24),
-        # so nothing is held after that. A race's subclass may save up (hold less than the
-        # cost): only when it can be paid within max_hold_s (Steven, 2026-11-24: hold money
-        # as short as possible), and the spot is looked for meanwhile.
+        # takes the money when the worker gets the build order (scenario money), so nothing is
+        # held after that. A race's subclass may save up (hold less than the cost): only when
+        # it can be paid within max_hold_s (money is held as briefly as possible), and the spot
+        # is looked for meanwhile.
         cost = self.supply.min_minerals
         needed = self.needed(snap)
         self.urgent_step(snap, needed)
@@ -448,7 +444,7 @@ class AutoSupply(MacroBase):
         left = self.budget.left(snap, self.id)[0]
         if self.urgent_now:
             self.budget.mark_urgent(snap, self.id)
-        if self.opening_first(snap, left):  # Z46: the build's 12 pool (or 12 rax) first
+        if self.opening_first(snap, left):  # the build's 12 pool (or 12 rax) first
             self.placement_wanted = self.placement is None
             return []
         if left < cost and self.urgent_now:
@@ -462,7 +458,7 @@ class AutoSupply(MacroBase):
             eta = (cost - left) / self.income(snap)
             soon = self.supply.max_hold_s <= 0 or eta <= self.supply.max_hold_s
             self.budget.allow_saving(snap, self.id, soon)
-            if soon and self.saving(snap):  # P10: the opening's, paid within max_hold_s
+            if soon and self.saving(snap):  # the opening's save, paid within max_hold_s
                 self.budget.take(snap, self.id, max(0, left))  # nothing left for a worker
             if self.placement is None:
                 self.placement_wanted = soon  # the spot is ready by the time the money is
@@ -488,7 +484,7 @@ class AutoSupply(MacroBase):
 
     def note_human_command(self, tag: int, observed: ObservedCommand, loop: int) -> None:
         """The pipeline reports every human order to an own unit: a build, train, research or
-        morph spends money (Steven, 2026-11-24: "被我不小心花掉了")."""
+        morph spends money, maybe money held for the supply building (see _watch_money)."""
         if observed.ability_id in SPENDING:
             self._human_spent_at = loop
 
@@ -532,7 +528,7 @@ class AutoSupply(MacroBase):
 
     def reassert(self, unit: UnitView, lease: Lease) -> Command | None:
         """A human group a-move (>= group_order_min_units) took the builder along: the lease
-        is kept (Steven: "No, keep helping"), so send the same build order again; the a-move is
+        is kept (the copilot keeps helping), so send the same build order again; the a-move is
         restored when the lease ends. The builder finishes placing the building
         first, then follows it: a probe at once, an SCV (builder_stays) only once the depot
         is done (the restore is queued behind the build)."""

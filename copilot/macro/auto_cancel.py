@@ -1,6 +1,5 @@
-"""auto_cancel: cancel what is about to be destroyed before it is done (Steven, 2026-11-25: "我在想,
-我们有没有一种可以帮助取消的? 比如说马上被打爆了, Copilot 可以做吗"; deviation 150). Every race;
-mode off / remind / auto, default auto; `!cancel`.
+"""auto_cancel: cancel what is about to be destroyed before it is done. Every race; mode
+off / remind / auto, default auto; `!cancel`.
 
 What SC2 5.0.17 gives back (scenario cancel_refunds, all three races, measured):
 
@@ -142,7 +141,7 @@ class AutoCancel(MacroBase):
         """Seconds left at the damage of the last window_s, or of its last third when that is
         more (math.inf: none). Damage that just began: the whole window still starts at full
         health, so a burst read as slow, and a ravager cocoon under six roaches died before it
-        was cancelled (lean, 2026-11-26). Each rate is over at least its span, so one hit on a
+        was cancelled (in the lean suite). Each rate is over at least its span, so one hit on a
         unit just seen is not a burst. A building under construction gains hit points as it
         builds, counted back in."""
         q = self._seen.get(u.tag)

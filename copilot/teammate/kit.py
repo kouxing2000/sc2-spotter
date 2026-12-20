@@ -1,12 +1,12 @@
-"""What differs by the teammate's race (deviation 331): its worker, town hall, supply and gas
-buildings, what it builds and trains and with what ability, what each needs first. Protoss is
-T1's teammate; Terran is the defender of 2v3 and 2v4 (Steven, 2026-12-15: "人族架坦克好防守",
-"我用航母": tanks sieged behind a bunker hold the front while he attacks with carriers).
+"""What differs by the teammate's race: its worker, town hall, supply and gas buildings, what it
+builds and trains and with what ability, what each needs first. Protoss is the default teammate;
+Terran is the defender of 2v3 and 2v4: tanks sieged behind a bunker hold the front while the
+player attacks.
 
 copilot/teammate/teammate.py reads everything race-specific from its kit; copilot/teammate/
 plan.py decides what to build after the opening for each race (`after_opening`,
-`after_opening_terran`). Every id below is checked against the installed burnysc2 (rule 3,
-tests/test_teammate.py).
+`after_opening_terran`). Every id below is checked against the installed burnysc2
+(tests/test_teammate.py).
 """
 
 from __future__ import annotations

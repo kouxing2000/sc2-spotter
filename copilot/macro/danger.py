@@ -1,9 +1,9 @@
-"""Where a building should not go now (Steven, 2026-12-14: "如果我们的建筑能被敌人轻易打到, 我们的
-农民却一直孜孜不倦地在同一个位置修房子", then "三个都改"; deviation 295). copilot/macro/placement.py
-asks it about every spot it hands out: auto_supply's supply building, auto_step's buildings and
-townhall, Protoss's pylons (copilot/races/protoss_supply.py).
+"""Where a building should not go now: not where the enemy can easily hit it, so workers do not
+keep building in the same doomed spot. copilot/macro/placement.py asks it about every spot it
+hands out: auto_supply's supply building, auto_step's buildings and townhall, Protoss's pylons
+(copilot/races/protoss_supply.py).
 
-His game (runs/20261214-204641, Terran vs Zerg): from 8:32 to 12:00 auto_supply sent depots to
+Why (a played game, Terran vs Zerg): from 8:32 to 12:00 auto_supply sent depots to
 the same few spots again and again ((27, 54) 10 times, (27, 51) 9, (24, 54) 6); each was shot
 while being built and auto_cancel cancelled it ("SUPPLYDEPOT dies in 0.9 s; cancel keeps 75"),
 and the next one went to the same spot, more than 15 times.
@@ -148,7 +148,7 @@ class Danger:
 
     def hurt_lately(self, tag: int, now: float) -> bool:
         """An own structure lost hit points within HURT_S (auto_supply's half-built depot with
-        no SCV: not finished while something hits it, seen or not; deviation 299)."""
+        no SCV: not finished while something hits it, seen or not)."""
         seen = self._seen.get(tag)
         return seen is not None and now - seen[3] <= HURT_S
 

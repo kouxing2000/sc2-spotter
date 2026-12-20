@@ -1,10 +1,10 @@
-"""Half-built Terran buildings that no SCV builds, finished where it is safe (deviations 299,
-303). Terran only: a Protoss building finishes alone, a Zerg drone becomes the building.
+"""Half-built Terran buildings that no SCV builds, finished where it is safe. Terran only: a
+Protoss building finishes alone, a Zerg drone becomes the building.
 
 Two behaviors use it, each for its own buildings:
-  auto_supply  its depots, whoever placed them (Steven, 2026-12-15: "两个都修"; deviation 299)
-  auto_step    only the buildings it placed itself (Steven, 2026-12-15, asked whether a half-built
-               barracks whose SCV died should be finished: "Only the copilot's"; deviation 303)
+  auto_supply  its depots, whoever placed them
+  auto_step    only the buildings it placed itself (a half-built building the player placed is
+               the player's to finish or leave)
 
 Abandoned: being built, no SCV with an order on it (a build order at its spot, as a new one has,
 or on its tag, as a resumed one has; a right-click on it), and its build progress not risen for

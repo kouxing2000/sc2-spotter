@@ -1,4 +1,4 @@
-"""What the teammate builds next (T1, Protoss): pure decisions over counts, so they are tested
+"""What the teammate builds next (Protoss): pure decisions over counts, so they are tested
 without SC2 (tests/test_teammate.py). copilot/teammate/teammate.py counts and carries them out.
 
   opening   config teammate.opening: each step once its supply is reached, in order (a step
@@ -16,10 +16,10 @@ without SC2 (tests/test_teammate.py). copilot/teammate/teammate.py counts and ca
             base: workers_per_base on minerals and two assimilators)
   units     gateway units by teammate.army_mix (army.produce_order: the type furthest below
             its share first); stalkers need the core and gas
-No warp gate research in T1: gateways train their units (warp-ins need power fields and
-placement queries for each unit; later).
+No warp gate research: gateways train their units (warp-ins need power fields and placement
+queries for each unit).
 
-Terran (deviation 331; `after_opening_terran`): the same opening, supply (depots), gas
+Terran (`after_opening_terran`): the same opening, supply (depots), gas
 (refineries), worker and unit rules; after the opening a command center as above, a barracks
 and a factory if it has none, the bunkers at the front, a tech lab on each factory without
 one, two refineries a base from TERRAN_GAS_FROM workers (tanks need gas), factories up to
@@ -41,11 +41,11 @@ PYLON_SUPPLY = 8
 GAS_FROM_WORKERS = 20  # the after-opening assimilators wait for this many probes
 GATEWAY_SPARE = 250  # minerals left over before another gateway (after the opening)
 # gas banked: no more assimilators (gateway units are mostly minerals: a simulated game
-# banked 1200 gas with four assimilators full, 2026-12-13)
+# banked 1200 gas with four assimilators full)
 GAS_ENOUGH = 150
 # one probe an assimilator from GAS_SAVE_FROM banked, workers_per_gas again under
-# GAS_RESUME_BELOW: one rule at 400 switched back and forth as the bank went 360-430
-# (Steven's first game, 2026-12-14)
+# GAS_RESUME_BELOW: one rule at 400 switched back and forth as the bank went 360-430 in a
+# played game
 GAS_SAVE_FROM = 200
 GAS_RESUME_BELOW = 100
 GAS_ITEMS = frozenset({"ASSIMILATOR", "REFINERY"})
@@ -86,7 +86,7 @@ class Economy:
     mineral_workers: int
     mineral_room: int  # workers_per_base a finished nexus
     # finished and building nexuses, not one a probe only walks to: the probe target counts
-    # these (an expansion refused four times made probes for a base it never had, 2026-12-14)
+    # these (an expansion refused four times made probes for a base it never had)
     bases_started: int = 0
     # bases it could take (copilot.teams.free_bases); 0: no nexus is wanted
     free_bases: int = 1
@@ -105,8 +105,8 @@ def supply_needed(e: Economy, cfg: TeammateConfig) -> bool:
 
 
 def supply_blocked(e: Economy) -> bool:
-    """At its supply cap with no pylon coming: a pylon now, opening or not (S10r: its first
-    pylon given up, the opening past it waited at 15/15 all game)."""
+    """At its supply cap with no pylon coming: a pylon now, opening or not (with its first
+    pylon given up, an opening past it waited at 15/15 all game)."""
     return e.supply_used >= e.supply_cap and e.pylons_coming == 0 and e.supply_cap < SUPPLY_CAP
 
 
@@ -149,7 +149,7 @@ def after_opening(e: Economy, cfg: TeammateConfig) -> list[str]:
 
 
 def after_opening_terran(e: Economy, cfg: TeammateConfig) -> list[str]:
-    """The Terran teammate's buildings now, most wanted first (deviation 331)."""
+    """The Terran teammate's buildings now, most wanted first."""
     t = cfg.terran
     have, ready = e.have, e.ready
     out: list[str] = []
@@ -189,8 +189,7 @@ def after_opening_terran(e: Economy, cfg: TeammateConfig) -> list[str]:
 def worker_target(e: Economy, cfg: TeammateConfig) -> int:
     """How many probes it wants now: a full base (minerals and two assimilators) for each
     nexus it has, finished or building. Counting only the assimilators it had stopped the
-    opening at 16 supply: the 17 assimilator waited for probes that waited for it (first game,
-    2026-12-13)."""
+    opening at 16 supply: the 17 assimilator waited for probes that waited for it."""
     bases = max(e.bases_started, e.bases_ready, 1)
     room = (cfg.workers_per_base + 2 * cfg.workers_per_gas) * bases
     return min(cfg.max_workers, room)

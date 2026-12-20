@@ -1,13 +1,12 @@
-"""Where auto_supply's supply building goes: the shared placement. Moved here from copilot/bot.py
-and copilot/macro/auto_supply.py (code audit, refactor batch 2); what it does is unchanged.
+"""Where auto_supply's supply building goes: the shared placement.
 
 auto_supply asks for a spot (`placement_wanted`); after the pipeline the bot answers it
 (`answer_placement`, an awaited query, so it runs outside on_step's timing and only when
 wanted). The search point is `base_offset` from the start location, away from both the ramp and
-the mineral line (`search_point`; Steven: in the main, away from the ramp). The spots are a grid
+the mineral line (`search_point`: in the main, away from the ramp). The spots are a grid
 around it with SPOT_GAP (1 cell) of free ground between a supply building and every own
 structure, mineral field and geyser (`spaced_spots`): depots stand in rows with lanes between
-them, so they never close a pocket (2026-11-26: seven depots flush on a 2-cell grid walled an
+them, so they never close a pocket (seven depots flush on a 2-cell grid once walled an
 SCV in; it stood idle 11 times from 7:12 to 9:39 and idle_worker could not get it out), never
 stand in the path between a townhall and its minerals, and leave a production building's add-on
 spot free. The game answers which of them can be placed (one `can_place` query for all), and
@@ -15,28 +14,28 @@ the nearest one is taken. Spots of depots ordered but not yet started are auto_s
 `reserved`: they count as taken.
 
 The grid reaches `placement_distance` (12) from the search point; none placeable there, a wider
-ring out to `placement_distance_max` (24), one more query (deviation 285): only spots at the
-main's level (the start location's terrain height, give or take LEVEL_GAP: no depot below the
-cliff) and at least RAMP_CLEAR from the main ramp's top. 2026-12-14, r3-terran-111: the area
-within 12 held 12 depots (a building of the player's took 5 of the spots), from 7:12 every ask
-found none, money held from 7:18, supply blocked 8 s at 126 of 126; 23 Terran simtests since
-11-26 had run out the same way at 11 to 17 depots. No spot anywhere: the next ask ASK_AGAIN_S
-later (that game asked 544 times in 49 s, every step).
+ring out to `placement_distance_max` (24), one more query: only spots at the main's level
+(the start location's terrain height, give or take LEVEL_GAP: no depot below the cliff) and at
+least RAMP_CLEAR from the main ramp's top. Why: in one game the area within 12 held 12 depots
+(a building of the player's took 5 of the spots), from 7:12 every ask found none, money held
+from 7:18, supply blocked 8 s at 126 of 126; 23 Terran simtests had run out the same way at 11
+to 17 depots. No spot anywhere: the next ask ASK_AGAIN_S later (that game asked 544 times in
+49 s, every step).
 
 Race hook: an auto_supply with an async `find_spot(bot, near)` (`FindsSpot`) picks its own spot
 (Protoss spreads its pylons: copilot/races/protoss_supply.py, protoss_placement.py) and may
 fall back to the shared one, `CopilotBot.default_supply_spot`.
 
-auto_step (copilot/macro/auto_step.py, 2026-11-27) asks the same way (`wanted`), answered after
+auto_step (copilot/macro/auto_step.py) asks the same way (`wanted`), answered after
 auto_supply's (`answer_step`): a building on the same grid with lanes around the depot search
 point, its own size (the game data's footprint), the add-on spot of a barracks, factory or
 starport free too, a Protoss one within a finished pylon's power field; a townhall at the next
 expansion (burnysc2's get_next_expansion); a warp-in at a spot by a pylon with a warp gate whose
 warp-in the game offers now.
 
-Safe spots (deviation 295; Steven, 2026-12-14: "如果我们的建筑能被敌人轻易打到, 我们的农民却一直
-孜孜不倦地在同一个位置修房子"): every building spot above (the supply building's, both rings, a
-race's own, auto_step's building and townhall) is first put to the copilot's Danger
+Safe spots (not where the enemy can easily hit the building, so workers do not keep building in
+the same doomed spot): every building spot above (the supply building's, both rings, a race's
+own, auto_step's building and townhall) is first put to the copilot's Danger
 (copilot/macro/danger.py, `spot_check`): none within macro.placement.avoid_radius of a building
 of ours lost in the last avoid_lost_s, none within reach of a visible enemy that hits ground.
 Those are not asked of the game. No safe spot in the first ring: the wider ring (its safe
@@ -215,8 +214,8 @@ def mining_lines(bot: BotAI) -> list[tuple[Point, Point]]:
 async def default_supply_spot(bot: BotAI, supply: AutoSupply, near: Point) -> Point | None:
     """The shared placement: the nearest spot on a grid around `near` that keeps a lane to
     every own structure, mineral field and geyser, stays out of the mining paths and the
-    add-on spots, is not `reserved` (depots ordered but not started yet), is safe (`spot_check`,
-    deviation 295) and that the game says can be placed; none within placement_distance: the
+    add-on spots, is not `reserved` (depots ordered but not started yet), is safe
+    (`spot_check`) and that the game says can be placed; none within placement_distance: the
     wider ring (`wider_ring`), its safe spots."""
     size = supply.race.supply_footprint  # a depot is 2x2
     taken = footprints(bot)
@@ -325,7 +324,7 @@ async def answer_supply(bot: CopilotBot) -> None:
     """auto_supply's `placement_wanted`, answered after the pipeline: the race's `find_spot`
     when it has one, otherwise the shared `bot.default_supply_spot`, near
     `bot.depot_search_point`; a `placement` event with the time it took and the spots turned
-    away as unsafe (`unsafe`, deviation 295). Read-only queries. None found: not asked again
+    away as unsafe (`unsafe`). Read-only queries. None found: not asked again
     before ASK_AGAIN_S (`ask_after`)."""
     supply = bot.copilot.behaviors.get("auto_supply")
     if not isinstance(supply, AutoSupply) or not supply.placement_wanted:
@@ -351,8 +350,8 @@ async def answer_supply(bot: CopilotBot) -> None:
         loop=bot.state.game_loop,
         near=near,
         spot=spot,
-        wider=wider,  # the wider ring's (deviation 285)
-        unsafe=_unsafe(danger),  # spots turned away: {"lost": n, "enemy": m} (deviation 295)
+        wider=wider,  # the wider ring's
+        unsafe=_unsafe(danger),  # spots turned away: {"lost": n, "enemy": m}
         ms=round((time.perf_counter() - started) * 1000, 2),
     )
 
@@ -360,7 +359,7 @@ async def answer_supply(bot: CopilotBot) -> None:
 async def answer_step(bot: CopilotBot) -> None:
     """auto_step's `wanted` (module docstring): its `spot` (and for a warp-in `spot_unit`), or
     None, after which it waits a moment before it asks again; a `placement` event (`unsafe`:
-    the spots turned away, deviation 295). Read-only queries. The next expansion while it is
+    the spots turned away). Read-only queries. The next expansion while it is
     not safe: None (it waits)."""
     from copilot.macro.auto_step import AutoStep
 
@@ -404,9 +403,8 @@ def pylons(bot: BotAI) -> list[Point]:
 
 async def building_spot(bot: BotAI, item: str, reach: float) -> Point | None:
     """A spot for `item` on the grid with lanes (spaced_spots), its own size, near the depot
-    search point (Protoss: its pylons, each spot in one's power field), safe (`spot_check`,
-    deviation 295); a production building that takes an add-on keeps the add-on spot
-    placeable too."""
+    search point (Protoss: its pylons, each spot in one's power field), safe (`spot_check`); a
+    production building that takes an add-on keeps the add-on spot placeable too."""
     from sc2.ids.unit_typeid import UnitTypeId
     from sc2.position import Point2
 

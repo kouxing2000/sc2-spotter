@@ -1,40 +1,40 @@
-"""The copilot's 2v2 teammate, T1: player 2 plays its own Protoss game, commanded by the copilot
-(docs/2v2-proposal.md; Steven 2026-12-13: "做 B", "队友先用神族", "默认陪练").
+"""The copilot's 2v2 teammate: player 2 plays its own Protoss game, commanded by the copilot
+(docs/architecture.md, "The teammate").
 
 The teammate map (copilot/team_maps.py) gives player 1 control of player 2's units and turns
 player 2's own AI off. CopilotBot runs `Teammate.step(bot)` every step after the copilot's
 pipeline, and `answer(bot)` (placement queries) with the other awaited requests.
 
-What it sees is less than for our own units (spike S10b): positions, health, buffs, build
-progress, energy and `is_active` (a building producing), but no orders, no harvester counts,
-no money and no supply. So it keeps its own books:
-  - money: the teammate map's bank markers (S10m: two units of player 2 whose life is its
+What it sees is less than for our own units: positions, health, buffs, build progress, energy
+and `is_active` (a building producing), but no orders, no harvester counts, no money and no
+supply. So it keeps its own books:
+  - money: the teammate map's bank markers (two units of player 2 whose life is its
     minerals + 1 and gas + 1; left out of everything else); on a map without them the
-    estimate of copilot/teammate/bank.py (S10d). Steven's money over teammate.borrow_above
-    counts as its own (the map lets it spend his, S10k)
+    estimate of copilot/teammate/bank.py. The player's money over teammate.borrow_above
+    counts as its own (the map lets it spend the player's)
   - supply: the food of its units plus the units it ordered that are not out yet; the cap from
     its finished nexuses and pylons
   - who mines gas: the probes it sent there
-  - what it ordered: its own CommandLedger (rule 4), whose lease domain is every unit of player
-    2 and nothing else (`owns`). Steven cannot select or command player 2's units (the map's
-    deselect trigger, S10h), so no human takes one back: every command naming one of them in
+  - what it ordered: its own CommandLedger, whose lease domain is every unit of player 2 and
+    nothing else (`owns`). The player cannot select or command player 2's units (the map's
+    deselect trigger), so no human takes one back: every command naming one of them in
     the observation is the teammate's own echo, and the copilot's snapshot leaves them out
     (SnapshotBuilder.foreign_tags)
   - buildings: placed by a probe at a spot the game's placement query passed with that probe
-    as the placing unit (S10i: the query then checks player 2's power)
+    as the placing unit (the query then checks player 2's power)
 
 Decisions: copilot/teammate/plan.py (economy, pure) and copilot/teammate/army.py (ArmyBrain,
-shared with the simulated player): defend its bases and Steven's, attack at the enemy base
-nearest Steven's army when it is out, retreat when losing, else gather at the rally.
+shared with the simulated player): defend its bases and the player's, attack at the enemy base
+nearest the player's army when it is out, retreat when losing, else gather at the rally.
 
-Not in T1: coordination beyond that, guiding Steven, speech (T2-T4), warp gates, upgrades.
+Not done: coordination beyond that, guiding the player, speech, warp gates, upgrades.
 
-Its race (2v3, 2v4: Terran, the defender; deviation 331): everything race-specific comes from
+Its race (2v3, 2v4: Terran, the defender): everything race-specific comes from
 its kit (copilot/teammate/kit.py). As Terran an SCV stays with a building until it is done; the
 3x3 production buildings are placed with room for an add-on (both spots asked); depots are
 lowered; a factory gets a tech lab and trains siege tanks; marines fill the bunker at the front.
-Its role (teammate.role, deviation 332): attack (T1), or defend: tanks siege at the front of
-its newest base, and the rest joins Steven's attack only while his army is out and winning.
+Its role (teammate.role): attack, or defend: tanks siege at the front of its newest base, and
+the rest joins the player's attack only while the player's army is out and winning.
 """
 
 from __future__ import annotations
@@ -70,40 +70,40 @@ FIELD_NEAR = 12.0  # a mineral field this near its nexus is that base's
 GEYSER_NEAR = 10.0
 STILL = 0.3  # moved less than this since the last look: not moving
 IDLE_PROBE_S = 2.0  # a probe still this long, away from minerals and buildings: idle
-CHECK_AT_S = 240.0  # gate GT1's look: probes and supply at 4:00
+CHECK_AT_S = 240.0  # the teammate_check event: probes and supply at 4:00
 TICK_S = 30.0  # a teammate_tick event this often (its books, for the evidence)
 TRANSFER_PAUSE_S = 15.0  # between two moves of probes from base to base
-# a worker this far from every town hall of its own walks a long way with each load (Steven's
-# 2v4 of 2026-12-16: up to 22 SCVs mined the far main's fields, 170 cells off; spike S10aa):
-# sent to the base nearest it with minerals, and not again for FAR_RESEND_S (its orders are
-# not seen; the game drops the same order again without an echo, S10x). Our side's bases on
-# Slowdive are at most 60 apart, so a worker walking between two is within 30 of one
+# a worker this far from every town hall of its own walks a long way with each load (in a 2v4
+# game up to 22 SCVs mined the far main's fields, 170 cells off): sent to the base nearest it
+# with minerals, and not again for FAR_RESEND_S (its orders are not seen; the game drops the
+# same order again without an echo). Our side's bases on Slowdive are at most 60 apart, so a
+# worker walking between two is within 30 of one
 FAR_WORKER = 40.0
 FAR_RESEND_S = 60.0
 MAX_BUILDS_A_LOOK = 2
 # with the bank markers, a placed building's reservation is let go this many loops after it
 # shows, so the marker has surely taken its price (it is set once a loop)
 RELEASE_AFTER_LOOPS = 2
-# the gate (copilot/team_maps.py, S10p): its spending orders go only while the map shows at
+# the gate (copilot/team_maps.py): its spending orders go only while the map shows at
 # least this many loops left open; a signal not seen open is sent again after this many loops
 GATE_MIN_LOOPS = 2
 GATE_RESIGNAL_LOOPS = 6
 # a base whose nexus spot the game failed this often (placement queries) is left out: the money
-# saved for it held every building after it (autotest 2026-12-14: a base on Flat64 failed
+# saved for it held every building after it (an autotest: a base on Flat64 failed
 # CantBuildTooCloseToResources all game, after Zerg took its natural)
 BASE_FAILS = 3
 # a building spot the placement query failed this often is left out, so the next ones get
-# asked: the 24 nearest depot spots all failed from 9:20 on in Steven's 2v3 game of
-# 2026-12-16 (runs/20261216-105245), and it sat at 181/181 supply with 20,000 minerals
+# asked: the 24 nearest depot spots all failed from 9:20 on in a 2v3 game, and it sat at
+# 181/181 supply with 20,000 minerals
 SPOT_FAILS = 3
 SPOTS_ASKED = 24  # spots asked for one item at a time
 QUERY_EVERY_S = 6.0  # placement spots asked again this often (things get built on them)
-ALLY_OUT = 25.0  # Steven's army this far from his town halls is out (ArmyBrain.ally_army)
+ALLY_OUT = 25.0  # the player's army this far from their town halls is out (ArmyBrain.ally_army)
 AIR_IGNORED = frozenset({"OVERLORD", "OVERLORDTRANSPORT", "OVERSEER", "OBSERVER"})  # no turret
 TANKS = frozenset({UnitTypeId.SIEGETANK, UnitTypeId.SIEGETANKSIEGED})
 SIEGE_RANGE = 13.0
-JOIN_NEAR = 20.0  # Steven's army this near an enemy building or army: at it (join)
-HOME_BASE = 6.0  # a base of the map this near a town hall of ours or Steven's: not hunted
+JOIN_NEAR = 20.0  # the player's army this near an enemy building or army: at it (join)
+HOME_BASE = 6.0  # a base of the map this near a town hall of ours or the player's: not hunted
 
 # a Terran building's half size (its center to its edge); a production building's add-on
 # makes it 2 wider on the right (kit.ADDON_OFFSET)
@@ -222,11 +222,11 @@ class Teammate:
         self.gas_saving = False  # one probe an assimilator (plan.gas_saving)
         self.wait: dict[str, float] = {}  # item -> refused: not ordered again before then
         self.later: list[tuple[int, int, int]] = []  # (loop, minerals, gas) to release then
-        self.own: tuple[int, int] = (0, 0)  # its own money left this look (Steven's not in)
+        self.own: tuple[int, int] = (0, 0)  # its own money left this look (the player's not in)
         self.own_look: tuple[int, int] = (0, 0)  # ... at the start of the look
         self.mine: list[Any] = []  # its units this step, the bank markers left out
         self.gate: int | None = None  # loops the map lets it spend its money; None: no gate
-        self.signal_tag: int | None = None  # the unit whose STOP opens the gate (S10w)
+        self.signal_tag: int | None = None  # the unit whose STOP opens the gate
         self.want_open = False  # it has spending orders waiting for the gate
         self.signaled = -GATE_RESIGNAL_LOOPS  # the loop of its last signal
         self.base_fails: Counter[Point] = Counter()  # nexus spot -> placement queries failed
@@ -237,8 +237,8 @@ class Teammate:
         self.lowered: set[int] = set()  # depots told to lower
         self.bunkered: dict[int, set[int]] = {}  # bunker tag -> the marines sent into it
         self.air_seen = False
-        self.joined = False  # (a defender) with Steven's attack now
-        self.pushing = False  # (a defender) attacking on its own near max supply (deviation 351)
+        self.joined = False  # (a defender) with the player's attack now
+        self.pushing = False  # (a defender) attacking on its own near max supply
         self.out = False  # (a defender) its army out: a join or a push, the brain attacking
         self.home_tank_tags: frozenset[int] = frozenset()  # tanks kept at the front when out
         self.hold: Point | None = None  # (a defender) the front: tanks siege around it
@@ -263,7 +263,7 @@ class Teammate:
     def _ledger_event(self, kind: str, /, **fields: Any) -> None:
         if kind in ("command_refused", "command_send_failed", "command_dropped"):
             self.stats[kind] += 1
-        if kind == "echo_missing":  # the unit now: what the game did with it (S10x)
+        if kind == "echo_missing":  # the unit now: what the game did with it
             unit = next((u for u in self.mine if u.tag == fields.get("tag")), None)
             if unit is not None:
                 fields["unit"] = {
@@ -300,7 +300,7 @@ class Teammate:
         self.tags = frozenset((*(u.tag for u in mine), *signal))
         self._observe(bot, mine)
         # probes seen carrying gas since the last tick: those not on its gas lists were sent
-        # by someone else (Steven saw 6/3 on each assimilator, 2026-12-14)
+        # by someone else (6/3 was seen on each assimilator)
         self.gas_carriers.update(
             u.tag for u in mine if u.type_id == self.kit.worker and self.kit.gas_carry in u.buffs
         )
@@ -351,7 +351,7 @@ class Teammate:
                 queue=c.queue_command,
             )
             other, _ = self.ledger.split(observed)
-            if other:  # a command for its units that it did not send (S10x)
+            if other:  # a command for its units that it did not send
                 self._emit(
                     "teammate_echo_other",
                     tags=sorted(other),
@@ -443,7 +443,7 @@ class Teammate:
     @property
     def can_spend(self) -> bool:
         """Its spending orders may go now: the map lets the copilot spend its money for at
-        least GATE_MIN_LOOPS more loops, or the map has no gate (S10p)."""
+        least GATE_MIN_LOOPS more loops, or the map has no gate."""
         return self.gate is None or self.gate >= GATE_MIN_LOOPS
 
     def _gate_open(self) -> bool:
@@ -455,9 +455,9 @@ class Teammate:
 
     def gate_signal(self) -> int | None:
         """The signal unit's tag when the copilot should signal now (step gives it a STOP):
-        spending orders wait and no signal went out in the last few loops. Until 2026-12-16
-        the signal was the gate marker's life set with the debug API, and SC2 printed a
-        "CHEAT ... SetUnitValueByTag" line in the chat for each (S10w)."""
+        spending orders wait and no signal went out in the last few loops. A STOP, not the
+        gate marker's life set with the debug API: SC2 prints a "CHEAT ... SetUnitValueByTag"
+        line in the chat for each of those."""
         if not self.want_open or self.signal_tag is None:
             return None
         if self._loop - self.signaled < GATE_RESIGNAL_LOOPS:
@@ -468,7 +468,7 @@ class Teammate:
 
     def _signal_gate(self) -> None:
         """Spending orders wait: a STOP to the signal unit, through the ledger; the map opens
-        the gate in this loop and prints nothing (S10w)."""
+        the gate in this loop and prints nothing."""
         signal = self.gate_signal()
         if signal is not None:
             self._issue(signal, Command(AbilityId.STOP_STOP.value), "gate")
@@ -494,7 +494,7 @@ class Teammate:
             self.want_open = True
         else:
             # not again at once: the next look would ask the same (a pylon refused 5 times in
-            # a second while Steven had spent its money, 2026-12-14)
+            # a second while the player had spent its money)
             self.wait[charge.item] = self._loop / 22.4 + self.cfg.refused_wait_s
         if error.result == "NotEnoughMinerals":
             self.bank.too_high("minerals", charge.minerals, charge.bank_minerals)
@@ -541,9 +541,9 @@ class Teammate:
         return minerals, gas
 
     def lent(self, bot: Any) -> tuple[int, int]:
-        """(minerals, gas) of Steven's it may spend now (teammate.borrow_above). The map lets it
-        only while he has over LEND_ABOVE minerals (its gas too), so a lower borrow_above
-        counts as that."""
+        """(minerals, gas) of the player's it may spend now (teammate.borrow_above). The map
+        lets it only while the player has over LEND_ABOVE minerals (its gas too), so a lower
+        borrow_above counts as that."""
         above, exact = self.cfg.borrow_above, self.bank.exact
         if above <= 0 or int(bot.minerals) <= LEND_ABOVE:
             return 0, 0
@@ -592,7 +592,7 @@ class Teammate:
         gassers = {tag for ts in self.gas.values() for tag in ts}
         builders = {p.builder for p in self.pending}
         # probes inside an assimilator are out of the observation: the ones on its gas lists
-        # not in sight count too (it trained 1-2 too many for each base, 2026-12-14)
+        # not in sight count too (otherwise it trained 1-2 too many for each base)
         inside = len(gassers - {p.tag for p in probes})
         # marines inside a bunker too (their supply: one each)
         bunkered = sum(1 for ts in self.bunkered.values() for x in ts if x not in self.tags)
@@ -701,7 +701,7 @@ class Teammate:
                 done = self._build(bot, item, mine, probes, m, g, step)
             if not done:
                 # no spot or probe for it yet: its money stays saved too (the gateways spent
-                # the nexus' 400 while its spot was asked for, 2026-12-14)
+                # the nexus' 400 while its spot was asked for)
                 minerals -= m
                 gas -= g
                 break
@@ -846,9 +846,9 @@ class Teammate:
 
     def _give_up_late(self, t: float) -> None:
         """A building not seen build_timeout_s after its order is given up: its money back,
-        and an opening step done again. (The order can fail with no refusal seen: S10r, its
-        first pylon's money taken by an order of Steven's in the gate's window, and the
-        opening, past that step, waited at 15/15 supply all game.)"""
+        and an opening step done again. (The order can fail with no refusal seen: once its
+        first pylon's money was taken by an order of the player's in the gate's window, and
+        the opening, past that step, waited at 15/15 supply all game.)"""
         for p in list(self.pending):
             if t - p.t > self.cfg.build_timeout_s:
                 self.pending.remove(p)
@@ -864,7 +864,7 @@ class Teammate:
 
     def _pay(self, item: str, minerals: int, gas: int) -> None:
         """Its own money this look less this order's price; what that does not cover the game
-        takes from Steven's bank (teammate.borrow_above, S10k)."""
+        takes from the player's bank (teammate.borrow_above)."""
         own_m, own_g = self.own
         borrowed_m = max(0, minerals - max(0, own_m))
         borrowed_g = max(0, gas - max(0, own_g))
@@ -1001,8 +1001,7 @@ class Teammate:
     def _field_near(self, bot: Any, unit: Any) -> int | None:
         """The field nearest the hall of the town hall nearest `unit` that still has fields
         (within FIELD_NEAR); None if none of its finished ones has. A base mined out is passed
-        over: in Steven's 2v4 of 2026-12-16 its SCVs stood idle at the dry main from 18:20
-        (deviation 350)."""
+        over: in a 2v4 game its SCVs stood idle at the dry main from 18:20."""
         halls = [
             u for u in bot.all_units if is_its(u) and u.type_id in self.kit.halls and u.is_ready
         ]
@@ -1021,7 +1020,7 @@ class Teammate:
 
     def _spot(self, bot: Any, item: str, mine: list[Any], probes: list[Any]) -> Point2 | None:
         """A spot the game passed for `item`, else None (and the spots to ask are queued for
-        `answer`, with a probe as the placing unit: S10i)."""
+        `answer`, with a probe as the placing unit)."""
         ok = self.spots.get(item) or []
         if ok:
             return ok[0]
@@ -1162,27 +1161,28 @@ class Teammate:
         expansions = [(p.x, p.y) for p in getattr(bot, "expansion_locations_list", [])]
         taken = [_p(u) for u in bot.all_units if u.is_structure and u.type_id.name in TOWNHALLS]
         taken += [p.spot for p in self.pending if p.item == self.kit.hall]
-        # not Steven's bases either: nearer its own main than his start and the enemies'
+        # not the player's bases either: nearer its own main than the player's start and the
+        # enemies'
         enemies = [(p.x, p.y) for p in enemy_starts(bot)]
         steven = (bot.start_location.x, bot.start_location.y)
-        # a team game's enemy starts are the enemies' pinned ones (deviation 359): the empty
-        # starts by us (Steven takes them as bases; before, it never expanded: first 2v3 simtest
-        # with seed 12) are no longer in the list
+        # a team game's enemy starts are the enemies' pinned ones: the empty starts by us (the
+        # player takes them as bases) are not in the list (with them, a 2v3 simtest with seed
+        # 12 never expanded)
         expansions = [e for e in expansions if self.base_fails[e] < BASE_FAILS]
         free = free_bases(expansions, taken, self.main, [*enemies, steven])
         if not free:
-            # then one nearer Steven's start than its own, if nobody holds it: on Flat64 the
-            # bases between two corners can all be nearer someone else (Steven's second
-            # game, 2026-12-14: it never expanded)
+            # then one nearer the player's start than its own, if nobody holds it: on Flat64
+            # the bases between two corners can all be nearer someone else (in a played game
+            # it never expanded)
             free = free_bases(expansions, taken, self.main, enemies)
         return [Point2(p) for p in free]
 
     async def answer(self, bot: Any) -> None:
         """The placement queries `step` queued: one request, every spot asked. (Not a money
-        check: the query weighs player 1's bank, not player 2's: a try on 2026-12-13 raised the
-        estimate 77 times to what player 1 had, and the game refused 197 orders.)"""
+        check: the query weighs player 1's bank, not player 2's: a try raised the estimate 77
+        times to what player 1 had, and the game refused 197 orders.)"""
         t = float(bot.time)
-        if not self.ask:  # (placement queries work with the gate closed: autotest 2026-12-14)
+        if not self.ask:  # (placement queries work with the gate closed)
             return
         asks, self.ask = self.ask, {}
         placements = []
@@ -1270,7 +1270,7 @@ class Teammate:
         gassers = {tag for ts in self.gas.values() for tag in ts}
         miners = [p for p in probes if p.tag not in gassers and p.tag not in busy]
         # gas: workers_per_gas each finished assimilator (one while gas piles up); its own
-        # gas, not Steven's it may spend
+        # gas, not the player's it may spend
         self.gas_saving = P.gas_saving(self.own_look[1], self.gas_saving)
         per_gas = P.gas_workers(self.cfg.workers_per_gas, self.gas_saving)
         for tag in assimilators:
@@ -1288,7 +1288,7 @@ class Teammate:
             have = self.gas.setdefault(tag, set())
             while len(have) < per_gas and len(miners) > 8:
                 # one with empty hands: minerals in hand are dropped at the assimilator (the
-                # estimate drifted over by them, and an expansion was refused: 2026-12-13)
+                # estimate drifted over by them, and an expansion was refused)
                 probe = min(
                     miners,
                     key=lambda p: (
@@ -1330,9 +1330,9 @@ class Teammate:
                 self.stats["transferred"] += moved
         # idle probes: still, and away from minerals and buildings (a builder waits by its
         # spot). Not its town halls and gas buildings: a worker still for IDLE_PROBE_S by
-        # one is idle (Steven's 2v4, 2026-12-16: the dry main's SCVs stood by its refinery).
-        # On a 2v3 or 2v4 map player 2's campaign AI no longer sends idle workers to mine
-        # (team_maps.WORKERS_SCRIPT, S10aa: it sent them to its start across the map)
+        # one is idle (in a 2v4 game the dry main's SCVs stood by its refinery).
+        # On a 2v3 or 2v4 map player 2's campaign AI does not send idle workers to mine
+        # (team_maps.WORKERS_SCRIPT: it sent them to its start across the map)
         spots = [_p(f) for f in bot.mineral_field] + [
             _p(u)
             for u in mine
@@ -1361,8 +1361,8 @@ class Teammate:
 
     def _far_workers(self, bot: Any, t: float, mine: list[Any], miners: list[Any]) -> None:
         """A worker more than FAR_WORKER from every town hall of its own: back to the base
-        nearest it with minerals (spike S10aa: player 2's campaign AI sent SCVs to mine at its
-        start across the map; one it took the moment it appeared stays sent)."""
+        nearest it with minerals (player 2's campaign AI sent SCVs to mine at its start
+        across the map; one it took the moment it appeared stays sent)."""
         halls = [_p(u) for u in mine if u.type_id in self.kit.halls]
         alive = {p.tag for p in miners}
         self.far_sent = {k: v for k, v in self.far_sent.items() if k in alive}
@@ -1436,8 +1436,8 @@ class Teammate:
         ]
         if not army:
             return
-        # a defender's tanks hold the front (_tanks); out with the army (a join or a push,
-        # deviation 351) all but home_tanks go along (_field_tanks). The rest takes the brain's
+        # a defender's tanks hold the front (_tanks); out with the army (a join or a push)
+        # all but home_tanks go along (_field_tanks). The rest takes the brain's
         # orders
         tanks = sorted((u for u in army if u.type_id in TANKS), key=lambda u: u.tag)
         tanks = tanks if self.defends else []
@@ -1473,7 +1473,7 @@ class Teammate:
         targets = known + [(p.x, p.y) for p in enemy_starts(bot)]
         # every known enemy building and the map's other bases, as the simulated player's:
         # where an attack goes on once the targets are looked at (without them a push at the
-        # end of scenario teammate_attack went home and out again every look, 2026-12-16)
+        # end of scenario teammate_attack went home and out again every look)
         buildings = [
             _p(s) for s in bot.enemy_structures if not s.type_id.name.startswith("CREEPTUMOR")
         ]
@@ -1549,8 +1549,8 @@ class Teammate:
         return sorted(home, key=lambda u: u.tag)
 
     def _steven_out(self, bot: Any) -> tuple[list[Seen], Point | None]:
-        """Steven's army out of his bases (beyond ALLY_OUT of his town halls), and its center
-        once 3 or more units are out."""
+        """The player's army out of their bases (beyond ALLY_OUT of their town halls), and its
+        center once 3 or more units are out."""
         workers = {"SCV", "PROBE", "DRONE", "MULE"}
         homes = [_p(h) for h in bot.townhalls]
         out = [
@@ -1564,7 +1564,7 @@ class Teammate:
 
     def _push(self, bot: Any, army: list[Any]) -> None:
         """(a defender) Whether it attacks on its own now: near max supply (army.push_supply)
-        until its army out (all but the home tanks) is below army.push_until (deviation 351)."""
+        until its army out (all but the home tanks) is below army.push_until."""
         a, e = self.cfg.army, self.economy
         if e is None:
             return
@@ -1578,7 +1578,7 @@ class Teammate:
             )
 
     def _field_tanks(self, t: float, tanks: list[Any], target: Point, ground: list[Point]) -> None:
-        """(a defender, out with the army; deviation 351) Its tanks but the home ones go along:
+        """(a defender, out with the army) Its tanks but the home ones go along:
         one with an enemy on the ground (a unit or a building) within SIEGE_RANGE sieges where
         it is; sieged, it leaves siege mode once none is within terran.unsiege_at; otherwise it
         attack-moves to the target with the army."""
@@ -1599,9 +1599,9 @@ class Teammate:
     def _join(
         self, bot: Any, steven_out: list[Seen], steven_army: Point | None, enemies: list[Seen]
     ) -> bool:
-        """(a defender) Whether it goes with Steven's attack now: his army is out, at an enemy
-        base or in a fight, and worth join_above of the enemies there; it stays with it down to
-        join_until, and goes home when his army does (deviation 332)."""
+        """(a defender) Whether it goes with the player's attack now: the player's army is out,
+        at an enemy base or in a fight, and worth join_above of the enemies there; it stays
+        with it down to join_until, and goes home when the player's army does."""
         was = self.joined
         if steven_army is None:
             self.joined = False
@@ -1675,7 +1675,7 @@ class Teammate:
 
     def _tank_order(self, t: float, u: Any, here: Point, command: Command, behavior: str) -> None:
         """A tank's order, unless it has it: the game drops a move or an attack-move the tank
-        already has, with no echo (S10x: our orders to its units are not in the observation),
+        already has, with no echo (our orders to its units are not in the observation),
         so the same one again only once the tank stops coming TANK_PROGRESS nearer for
         TANK_REORDER_S (stuck, or the order lost); siege, unsiege again after TANK_REORDER_S."""
         key = (command.ability_id, command.target_point)
@@ -1751,7 +1751,7 @@ class Teammate:
         if e is None:
             return f"{self.cfg.label}: starting"
         phase = self.plan.phase if self.plan else "-"
-        if self.defends and phase == "attack":  # why a defender is out (deviation 351)
+        if self.defends and phase == "attack":  # why a defender is out
             phase += " (push)" if self.pushing else " (join)"
         return (
             f"{self.cfg.label}: {phase} | workers {e.workers} | supply {e.supply_used}/"
@@ -1762,7 +1762,7 @@ class Teammate:
 LANE = 1.0  # cells kept free between two Terran buildings (and an add-on's room)
 TANK_REORDER_S = 6.0  # a tank's same order again after this long (it did not take)
 TANK_PROGRESS = 1.0  # cells nearer its move's point: still on its way (no move again)
-# enemy ground units a tank out with the army does not siege for (deviation 351)
+# enemy ground units a tank out with the army does not siege for
 SKIP_GROUND = frozenset({"LARVA", "EGG", "BROODLING", "CREEPTUMORBURROWED", "CREEPTUMOR"})
 TANK_STATS = {
     AbilityId.SIEGEMODE_SIEGEMODE.value: "tank_sieges",
@@ -1823,7 +1823,7 @@ def _clear_of_lines(s: Point2, lines: list[tuple[Point, Point]], keep: float) ->
 
 
 def _name(u: Any) -> str:
-    """Its type's name; "" for a type burnysc2 does not know (2009 on Slowdive, S10t)."""
+    """Its type's name; "" for a type burnysc2 does not know (2009 on Slowdive)."""
     try:
         return str(u.type_id.name)
     except ValueError:
@@ -1846,14 +1846,14 @@ def _overlap(
 
 def is_its(u: Any) -> bool:
     """Player 2's: an ally's unit that is the teammate's, not a Computer ally's (3v3: player 3
-    is one; deviation 357)."""
+    is one)."""
     return bool(u.alliance == ALLY and u.owner_id == TEAMMATE_PLAYER)
 
 
 def split_bank(units: Any) -> tuple[list[Any], dict[str, int], dict[str, int]]:
-    """Player 2's units; what its markers show (copilot/team_maps.py: "minerals" and "gas",
-    S10m, and "gate", S10p: life - 1); and the markers' tags. The markers are left out of the
-    units, and so are a Computer ally's (deviation 357)."""
+    """Player 2's units; what its markers show (copilot/team_maps.py: "minerals", "gas" and
+    "gate": life - 1); and the markers' tags. The markers are left out of the units, and so are
+    a Computer ally's."""
     mine: list[Any] = []
     bank: dict[str, int] = {}
     tags: dict[str, int] = {}

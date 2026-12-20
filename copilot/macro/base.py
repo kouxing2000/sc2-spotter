@@ -1,4 +1,4 @@
-"""Shared parts of the auto-macro behaviors (Steven, 2026-11-22; docs/progress.md deviation 36).
+"""Shared parts of the auto-macro behaviors.
 
 A macro behavior is a Behavior (find_triggers / step / done, through leases and the ledger) with
 three differences:
@@ -24,15 +24,15 @@ from copilot.races.base import RaceProfile
 from copilot.snapshot import WORKERS, Point, Snapshot, UnitView, distance
 
 # SC2's ideal_harvesters of a finished gas building with gas left (a rich one too); it says 0
-# for one being built (deviation 212 counts that one at this)
+# for one being built, which gas_count counts at this instead
 GAS_IDEAL = 3
 
 
 @dataclass(frozen=True)
 class NextStep:
     """The build's current step as a behavior sees it (copilot.pipeline `_build_step`: the
-    coach's last update, a step old). Zerg's auto_worker leaves it its minerals (Z39) and keeps
-    your larva share while it is a larva unit (Z36)."""
+    coach's last update, a step old). Zerg's auto_worker leaves it its minerals and keeps your
+    larva share while it is a larva unit."""
 
     item: str  # UnitTypeId or UpgradeId name
     supply: int | None  # the step is due at this supply...
@@ -43,7 +43,7 @@ class NextStep:
     index: int = -1  # its index in the build (auto_step tells the coach which one it made)
     supply_cost: float = 0.0  # a unit's supply (the game data's)
     # by supply, at most the supply of the game's first step: due from the first frame (the
-    # 12 pool; auto_worker keeps its minerals from then, Z46)
+    # 12 pool; auto_worker keeps its minerals from then)
     at_start: bool = False
 
 
@@ -56,7 +56,7 @@ class Hold:
     cost: int  # what the item costs (minerals)
     held: int  # what is held this step (less than cost while saving up)
     since: float  # game seconds: when this hold began (it may last many steps)
-    urgent: bool = False  # a supply block is close: held until placed (deviation 170)
+    urgent: bool = False  # a supply block is close: held until placed
 
 
 class Budget:
@@ -64,15 +64,15 @@ class Budget:
     (build_behaviors gives them one). They look for triggers in priority order, auto_supply
     before auto_worker, so the depot's 100 is held before an SCV's 50 is counted: they can no
     longer both spend the same minerals in one step, which SC2 refused (the SCV order, never
-    echoed: autotest 2026-11-23, deviation 74). Each step starts from nothing; a race's own
-    behavior that spends (an overlord, a drone) takes from it too. Holds are per behavior: one
-    that asks again in the same step replaces its own hold.
+    echoed, in an autotest). Each step starts from nothing; a race's own behavior that spends
+    (an overlord, a drone) takes from it too. Holds are per behavior: one that asks again in the
+    same step replaces its own hold.
 
-    Steven, 2026-11-24 ("如果前面想预留的钱, 结果被我不小心花掉了怎么办"; deviation 97): what a
-    behavior's hold is for (`describe`: auto_supply's is the race's supply building), so the
-    screen can show it (`holds`) and each hold's length is kept (`end_step`, `finished`). A hold
-    below the item's cost is saving up; a behavior may forbid that for a step (`allow_saving`:
-    auto_supply when the money is further off than macro.auto_supply.max_hold_s)."""
+    So that the player can see money held for later before spending it by accident, the budget knows
+    what a behavior's hold is for (`describe`: auto_supply's is the race's supply building), the
+    screen shows it (`holds`) and each hold's length is kept (`end_step`, `finished`). A hold below
+    the item's cost is saving up; a behavior may forbid that for a step (`allow_saving`: auto_supply
+    when the money is further off than macro.auto_supply.max_hold_s)."""
 
     def __init__(self) -> None:
         self._loop = -1
@@ -166,9 +166,9 @@ class MacroBase(ModedBehavior):
     def __init__(self, cfg: MacroBehaviorConfig, race: RaceProfile) -> None:
         super().__init__(cfg)
         self.race = race
-        # the race's worker: workers() and the worker counts (code audit 2026-11-26: no longer
-        # the same attribute as what it leases, `lease_types`, which a behavior that leases
-        # other units sets for itself: larva, queens, a caster)
+        # the race's worker: workers() and the worker counts (not the same attribute as what it
+        # leases, `lease_types`, which a behavior that leases other units sets for itself:
+        # larva, queens, a caster)
         self.worker_types = frozenset({race.worker})
         self.lease_types = self.worker_types
         self.budget = Budget()  # its own; build_behaviors shares one among them
@@ -178,7 +178,7 @@ class MacroBase(ModedBehavior):
         # how many workers a gas building is counted for: auto_gas's plan (build_behaviors
         # gives every macro behavior auto_gas's `slots`); None: the game's ideal
         self.gas_slots: Callable[[UnitView, Snapshot], int] | None = None
-        # wire(): the lease manager's `leaves` (a worker he has selected; deviation 348)
+        # wire(): the lease manager's `leaves` (a worker the player has selected)
         self.leaves: Callable[[str, int, Snapshot], bool] | None = None
 
     def wire(self, services: Services) -> None:
@@ -194,15 +194,15 @@ class MacroBase(ModedBehavior):
         ]
 
     def left_alone(self, unit: UnitView, snap: Snapshot) -> bool:
-        """The copilot leaves this unit alone now (a worker he has selected; the lease manager
-        counts it for this behavior): pick another (deviation 348). False when not wired."""
+        """The copilot leaves this unit alone now (a worker the player has selected; the lease
+        manager counts it for this behavior): pick another. False when not wired."""
         return self.leaves is not None and self.leaves(self.id, unit.tag, snap)
 
     def first_free(
         self, units: Iterable[UnitView], snap: Snapshot, count: int = 1
     ) -> list[UnitView]:
         """The first `count` of `units`, in their order, not left alone (`left_alone`): a worker
-        he has selected is passed over for the next one, not given up on (deviation 348)."""
+        the player has selected is passed over for the next one, not given up on."""
         out: list[UnitView] = []
         for u in units:
             if len(out) >= count:
@@ -213,14 +213,14 @@ class MacroBase(ModedBehavior):
 
     def off_gas(self, units: list[UnitView], snap: Snapshot) -> list[UnitView]:
         """Those not gathering gas, when there are any: a gas worker pulled away (a depot, a
-        repair) makes auto_gas send another, and one back when it returns (deviation 83)."""
+        repair) makes auto_gas send another, and one back when it returns."""
         gas = {u.tag for u in snap.own.values() if u.type_name in self.race.gas_buildings}
         minerals = [u for u in units if u.order is None or u.order.target_tag not in gas]
         return minerals or units
 
     def gas_count(self, gas: UnitView, snap: Snapshot) -> int:
-        """Workers this gas building is counted for (auto_worker's target, deviation 163); one
-        being built at what it will have once done (deviation 212: SC2 says 0 until then)."""
+        """Workers this gas building is counted for (auto_worker's target); one being built at
+        what it will have once done (SC2 says 0 until then)."""
         if self.gas_slots is not None:
             return self.gas_slots(gas, snap)
         return gas.ideal_harvesters if gas.build_progress >= 1.0 else GAS_IDEAL
