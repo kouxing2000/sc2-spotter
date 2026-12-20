@@ -1,5 +1,5 @@
 """The optional hooks a behavior may have, which the pipeline calls during a step or at the end
-of the game (code audit, 2026-11-26: written down here instead of looked up by name each step).
+of the game (written down here instead of looked up by name each step).
 
 A behavior has a hook when it defines the method (or the attribute) of that name. The pipeline
 collects them once, when the copilot is built (`Hooks.collect`), in the behaviors' order (their
@@ -14,13 +14,13 @@ guard. The hook is called on the behavior as it is then, so a test that replaces
   remind(snap)                              a macro behavior on remind: a voice line's key
   notice(snap)                              a switched-on behavior's own line (unseen_fire)
   say_lines(snap)                           a switched-on behavior's own words, made up by it:
-                                            [(rule, text)] (scout_run's report, 2026-12-07)
+                                            [(rule, text)] (scout_run's report)
   reporting()                               scout_run: a scout of its is out and says what it
                                             sees (the coach's scout is quiet meanwhile)
   screen                                    the ASCII line shown with its remind or notice
   words                                     the words its remind says instead of the key's
                                             line, read when it speaks (auto_chrono: the
-                                            building and what for, deviation 340)
+                                            building and what for)
   labels(snap)                              [(tag, text)]: ASCII text the overlay shows on
                                             those units of ours, in its color (auto_chrono:
                                             "AI-chrono: Carrier" on the boosted building)

@@ -1,9 +1,9 @@
-"""How much a unit adds to a fight, for every race (auto_join's weighing, deviation 109; the
-coach's plan compares the armies with it too, deviation 178).
+"""How much a unit adds to a fight, for every race (auto_join's weighing; the coach's plan
+compares the armies with it too).
 
 A unit counts (`counts`) when it can shoot ground (a sieged tank, a burrowed lurker; not a
 burrowed roach: no weapon while burrowed; a type the game data gives no weapon at all by its
-ground range in `threats.weapon_ranges`: a carrier, a void ray, deviation 300) or is a support
+ground range in `threats.weapon_ranges`: a carrier, a void ray) or is a support
 unit (`support_types`: medivac, high templar, infestor, a burrowed mine...); a worker only when
 it was sent to attack (our own:
 enemy orders are not seen); never a structure (enemy defenses are counted apart) or
@@ -11,7 +11,7 @@ enemy orders are not seen); never a structure (enemy defenses are counted apart)
 from the game data (GameFacts.values; a unit that costs nothing `free_value`, a type the data
 lacks `unknown_value`) times what is left of its health and shields.
 
-Two ways to weigh our side (deviation 230: one implementation for auto_join and the plan):
+Two ways to weigh our side (one implementation for auto_join and the plan):
   going out  our army (`army`): what counts, but not `home_types` (queens) even when sent to
              attack, and no building: they do not go along (the plan's attack, hold, early and
              fall back)
@@ -21,7 +21,7 @@ Two ways to weigh our side (deviation 230: one implementation for auto_join and 
              ground_range for a ground enemy, air_range for a flying one (a spine, a spore
              against air, a cannon, a planetary fortress), a bunker when loaded (its cargo
              counted as CARGO_SLOT: the units inside are not in the observation). auto_join's
-             weighing (deviation 222) and the plan's home warnings (deviation 230)
+             weighing and the plan's home warnings
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ class Strength:
     ) -> None:
         self.support = expand(support)  # a base name: every form of it (copilot/unit_forms.py)
         # threats.weapon_ranges' ground range, for a type the game data gives no weapon (a
-        # carrier's interceptors, a void ray's beam: copilot/micro/air.py; deviation 300)
+        # carrier's interceptors, a void ray's beam: copilot/micro/air.py)
         self.ranges = {name: float(r[0]) for name, r in (ranges or {}).items()}
         self.air_ranges = {name: float(r[1]) for name, r in (ranges or {}).items() if len(r) > 1}
         self.uncounted = expand(uncounted)
@@ -117,7 +117,7 @@ class Strength:
         return unit.ground_range <= 0 and self.air_ranges.get(unit.type_name, 0.0) > 0
 
     def against_air(self, unit: UnitView) -> bool:
-        """One that adds to a fight against an army all in the air (deviation 305): it can
+        """One that adds to a fight against an army all in the air: it can
         shoot air (a marine, a stalker, a hydralisk, a queen), or a support unit
         (`support_types`: a medivac healing marines, a raven). Not a zealot, a zergling, a
         tank, a roach, a worker."""
@@ -147,7 +147,7 @@ class Strength:
 
     def defends(self, unit: UnitView, non_army: frozenset[str]) -> bool:
         """One of ours that adds to a fight at our base: as counts(), and home_types units that
-        can shoot ground, busy or not (deviation 222)."""
+        can shoot ground, busy or not."""
         if unit.type_name in self.home_types and not unit.is_structure and unit.ground_range > 0:
             return True
         return self.counts(unit, non_army)

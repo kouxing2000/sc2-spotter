@@ -1,38 +1,34 @@
-"""auto_join: idle army units near a fight join it (Steven, 2026-11-22: "let them join more 积极").
+"""auto_join: idle army units near a fight join it instead of standing by.
 
-Not in the design (deviation 51). A fight is a visible enemy army unit that can shoot ground
-(not a worker or structure; an overlord scouting near us is no fight) within `fight_range` of
-one of our units. An idle own army unit that can shoot ground, within `join_radius` of such an
-enemy, gets one ATTACK_ATTACK (attack-move) to that enemy's position; the lease ends the next
-step with restore "keep", so the unit carries on fighting on its own.
+A fight is a visible enemy army unit that can shoot ground (not a worker or structure; an
+overlord scouting near us is no fight) within `fight_range` of one of our units. An idle own
+army unit that can shoot ground, within `join_radius` of such an enemy, gets one ATTACK_ATTACK
+(attack-move) to that enemy's position; the lease ends the next step with restore "keep", so
+the unit carries on fighting on its own.
 
-The fight is weighed first (Steven, 2026-11-25: "auto join can be flexible, sometimes, if
-there are too many enemies, then avoid battle, but if this is an even or winning trend then can
-join battle soon"; deviation 109). The fighting enemies are grouped (within `weigh_radius` of
-each other); for each group, ours is our army and our allies' within `weigh_radius` of its
-center plus the idle units that would join (within `join_radius`), theirs the enemy army and
-defenses within it; each unit counts its minerals + gas (the game data) times what is left of
-its health and shields. The same for every race (Steven: "this can be a common practice for
-all races"): `counts` says which units add to a side (healers, casters and burrowed mines do,
-via `support_types`; workers only when sent to attack), `strength` how much.
+The fight is weighed first: an even or winning fight is joined sooner, one with too many
+enemies is avoided. The fighting enemies are grouped (within `weigh_radius` of each other); for
+each group, ours is our army and our allies' within `weigh_radius` of its center plus the idle
+units that would join (within `join_radius`), theirs the enemy army and defenses within it;
+each unit counts its minerals + gas (the game data) times what is left of its health and
+shields. The same for every race: `counts` says which units add to a side (healers, casters and
+burrowed mines do, via `support_types`; workers only when sent to attack), `strength` how much.
   - even or winning (ours / theirs at least `join_at`): idle units join from
     `even_join_radius`, and rule 4 holds a unit you ordered only `even_quiet_ms`
   - losing (below `hold_below`): nobody joins, and the coach says "too many enemies" once
     (at most every `notice_cooldown_s`) when that holds idle units back; not at home (below)
-  - in between: as before (join_radius, min_human_quiet_ms)
+  - in between: the plain rules (join_radius, min_human_quiet_ms)
 A group keeps its odds until the ratio is `hysteresis` past the line (matched to the last
 step's group within weigh_radius; one not seen for `forget_s` is forgotten).
 
 Never moved:
-  - units the human put on hold position (until his next order to them)
+  - units the human put on hold position (until the human's next order to them)
   - units the human gave any order within `min_human_quiet_ms` (rule 4): placed on purpose
   - units the human moved away from a fight (a move, a right-click on the ground, taking it
-    farther from the nearest enemy army unit) within `moved_hold_s`, a group order too: rule
-    4's quiet time left group orders out (since deviation 355 only a group a-move), so a
-    retreat ended with the units idle at home,
-    the enemy following, and auto_join attack-moving them straight back in (Protoss 2v2
-    simtests, 2026-11-25: the copilot side killed 350 to the 2250 it killed with the copilot
-    off). A move toward the fight is a plain order (rule 4).
+    farther from the nearest enemy army unit) within `moved_hold_s`, a group order too:
+    otherwise a retreat ended with the units idle at home, the enemy following, and auto_join
+    attack-moving them straight back in (Protoss 2v2 simtests: the copilot side killed 350 to
+    the 2250 it killed with the copilot off). A move toward the fight is a plain order (rule 4).
   - `skip_types` (sieged tanks, burrowed widow mines, sieged liberators)
   - units below `min_health` (low_hp_retreat just pulled them out; do not send them back)
   - workers, structures, ground units that cannot shoot ground, flying units without a weapon
@@ -44,40 +40,38 @@ her fight is over (or she is walked back, below); when both want an idle queen i
 step, auto_join asks first.
 
 Banelings (`threats.banelings`) are never a reason to join or a place to run to: attack-moving
-at them undid baneling_split (banelings scenario 2026-11-22: gain 3.8 -> 2.2 with auto_join);
+at them undid baneling_split (banelings scenario: gain 3.8 -> 2.2 with auto_join);
 units in range shoot them anyway. They count in the weighing.
 
 Nor is an enemy whose spot we have no vision of (Snapshot.enemy_unseen: a roach shooting down
 from high ground): our units cannot shoot it, and attack-moving at it walked the marines that
-unseen_fire had just pulled out of its reach straight back in (kite_amove cliff, 2026-11-25:
-lost 3.5 with unseen_fire, 3.0 without; deviation 106). It counts in the weighing.
+unseen_fire had just pulled out of its reach straight back in (kite_amove cliff: lost 3.5 with
+unseen_fire, 3.0 without). It counts in the weighing.
 
-At home (Steven, 2026-12-08: "我的虫族女王离得很近都不主动参加战斗", "附近兵自动加入附近战斗……
-女王应该也属于其中一种兵种啊"; copilot/micro/home.py, shared with Zerg's auto_creep):
+At home, where a queen close to a fight should join it too (copilot/micro/home.py, shared with
+Zerg's auto_creep):
   - a fight is at home when one of its enemies is within `home_radius` of a finished town hall
     of ours. Losing there holds nobody back: idle units join as in between, and the coach says
-    nothing (deviation 221)
+    nothing
   - `home_types` (queens) are not army (RaceProfile.non_army) but join a fight at home: the
     unit and the enemy it would attack-move to within `home_types_radius` of the same finished
     town hall, and, with `home_types_creep`, both standing on creep (Snapshot.ground, the
     game's creep grid this step: one lookup per queen and per fighting enemy), so a queen is
-    never sent off creep, nor across the map along a creep highway (Steven, 2026-12-08: "她和
-    敌人都在菌毯上"; deviation 231). Their leases are outside rule 5's
-    army share (the army count leaves them out too). With `home_types_return`, once nothing is
-    left for one to join, it walks back to where it stood (a MOVE; on creep: when the creep
-    there is gone, to beside the town hall nearest it): an inject queen is back in
-    reach of her hatchery (deviation 220). Not alone into a losing fight at home (Steven,
-    2026-12-08: "落单就别去"; deviation 224): with `home_types_alone` off, one goes only when
-    another of ours is in that fight or would join it (a unit, an ally's, another queen
-    going) or a defense of ours there can shoot it
+    never sent off creep, nor across the map along a creep highway. Their leases are outside
+    rule 5's army share (the army count leaves them out too). With `home_types_return`, once
+    nothing is left for one to join, it walks back to where it stood (a MOVE; on creep: when
+    the creep there is gone, to beside the town hall nearest it): an inject queen is back in
+    reach of her hatchery. Not alone into a losing fight at home: with `home_types_alone`
+    off, one goes only when another of ours is in that fight or would join it (a unit, an
+    ally's, another queen going) or a defense of ours there can shoot it
   - the weighing counts home_types units on our side wherever they are, and, with
     `count_defenses`, our finished defenses that can shoot the group's enemies: ground_range
     for a ground enemy, air_range for a flying one (a spine, a spore against air, a cannon, a
     planetary fortress), a bunker when loaded (its cargo counted as marines: the units inside
-    are not in the observation) (deviation 222). The counting is copilot/micro/strength.py's
-    (`defends`, `defenses`, `defense`), shared with the coach's plan (deviation 230)
+    are not in the observation). The counting is copilot/micro/strength.py's (`defends`,
+    `defenses`, `defense`), shared with the coach's plan
 
-Flying units (Steven, 2026-12-10; deviation 242), with `air`:
+Flying units, with `air`:
   - an idle flying army unit with a weapon (copilot/micro/air.py: the game data's ranges, or
     `threats.weapon_ranges` for a void ray or a carrier, which the data gives none) is
     eligible as a ground one is (quiet time, hold position, moved away, min_health,
@@ -87,7 +81,7 @@ Flying units (Steven, 2026-12-10; deviation 242), with `air`:
     viking: air units; a banshee: ground ones). Besides the fights above, enemy army units
     that shoot only air or have no weapon in the data (a viking, a corruptor, a phoenix; a void
     ray, a carrier) are a fight for our flyers when within fight_range of one of ours they can
-    shoot (`air_fights`); ground units never join those (as before). Such an enemy within
+    shoot (`air_fights`); ground units never join those. Such an enemy within
     weigh_radius of a fight above is weighed with it; the others make fights of their own
   - not into anti-air that out-ranges it (an enemy unit or structure within weigh_radius of
     the fight whose air range is longer than the flyer's longer range: thors, turrets and
@@ -96,10 +90,9 @@ Flying units (Steven, 2026-12-10; deviation 242), with `air`:
   - the weighing: on our side our units that shoot only air count (the shared Strength
     leaves them out: it counts ground weapons) when they can shoot an enemy within
     weigh_radius, idle flyers that would join too; on theirs such enemy units when they can
-    shoot one of ours counted there. Without such units the weighing is as before. A void ray
-    and a carrier (no weapon in the data) were weighed this way too until deviation 300; now
-    the shared Strength counts them by threats.weapon_ranges' ground range, as any ground
-    shooter
+    shoot one of ours counted there. Without such units the shared Strength alone weighs. A
+    void ray and a carrier (no weapon in the data) are the shared Strength's: it counts them by
+    threats.weapon_ranges' ground range, as any ground shooter
 """
 
 from __future__ import annotations
@@ -196,12 +189,12 @@ class AutoJoin(BehaviorBase):
             "held": 0,
             "far": 0,
             "retreats": 0,
-            "home": 0,  # units sent into a losing fight at home (deviation 221)
-            "queens": 0,  # home_types units sent into a fight at home (deviation 220)
+            "home": 0,  # units sent into a losing fight at home
+            "queens": 0,  # home_types units sent into a fight at home
             "back": 0,  # ...and walked back to where they stood afterwards
-            "alone": 0,  # home_types units kept out of a losing fight at home: alone (224)
-            "off_creep": 0,  # home_types units an enemy off creep did not draw out (231)
-            "air": 0,  # flying units sent into a fight (deviation 242)
+            "alone": 0,  # home_types units kept out of a losing fight at home: alone
+            "off_creep": 0,  # home_types units an enemy off creep did not draw out
+            "air": 0,  # flying units sent into a fight
             "outranged": 0,  # ...and flyers kept out of one by anti-air that out-ranges them
         }
         self.held_tags: set[int] = set()  # units a losing fight kept out (stats: how many)
@@ -211,11 +204,11 @@ class AutoJoin(BehaviorBase):
         self._outranged_now: set[int] = set()  # this step's
         self._weighed: tuple[Snapshot, dict[int, Odds]] | None = None  # this step's
         self._creep: tuple[Snapshot, dict[int, bool]] | None = None  # this step's: enemy on creep
-        self.air = Air.of_config(threats)  # flyers' ranges and the enemy's anti-air (242)
+        self.air = Air.of_config(threats)  # flyers' ranges and the enemy's anti-air
         self._air_fights: tuple[Snapshot, list[UnitView]] | None = None  # this step's
 
     def wire(self, services: Services) -> None:
-        """A fight is weighed by the game data's unit values (deviation 109)."""
+        """A fight is weighed by the game data's unit values."""
         self.value_of = services.value_of
 
     # ------------------------------------------------------------ your orders
@@ -235,7 +228,7 @@ class AutoJoin(BehaviorBase):
     def _note_moves(self, snap: Snapshot) -> None:
         """Each move: away from the fight if it takes the unit farther from the nearest enemy
         army unit than the spot it stood on just after your order. Decided at the first step
-        an enemy is in reach of that spot (join scenario 2026-11-25: the enemy was not in the
+        an enemy is in reach of that spot (join scenario: the enemy was not in the
         observation yet the step your order was; the move counted as none, and auto_join took
         2 of the 3 units back in)."""
         for tag, move in list(self.moves.items()):
@@ -268,12 +261,12 @@ class AutoJoin(BehaviorBase):
     # ------------------------------------------------------------ who and where
 
     def eligible(self, unit: UnitView, snap: Snapshot) -> bool:
-        if unit.type_name in self.home_types:  # a queen: at home (220), on creep (231)
+        if unit.type_name in self.home_types:  # a queen: at home, on creep
             if self.post_hall(unit, snap) is None or not self.on_creep(unit.position, snap):
                 return False
         elif unit.type_name in snap.non_army:
             return False
-        # a ground unit that shoots ground; a flyer with a weapon (deviation 242)
+        # a ground unit that shoots ground; a flyer with a weapon
         armed = (
             (self.join.air and self.air.armed(unit)) if unit.is_flying else unit.ground_range > 0
         )
@@ -325,7 +318,7 @@ class AutoJoin(BehaviorBase):
         return self.home.fighting(snap)
 
     def air_fights(self, snap: Snapshot) -> list[UnitView]:
-        """The fights of our flyers alone (deviation 242): visible enemy army units that
+        """The fights of our flyers alone: visible enemy army units that
         fighting_enemies leaves out, as they have no ground weapon in the game data, but that
         shoot (air only: a viking, a corruptor, a phoenix; or by threats.weapon_ranges: a void
         ray, a carrier), within fight_range of one of ours they can shoot. Once per step."""
@@ -357,7 +350,7 @@ class AutoJoin(BehaviorBase):
         return out
 
     def fights_for(self, unit: UnitView, snap: Snapshot) -> list[UnitView]:
-        """The fighting enemies this unit may go for: a ground unit every one (as before); a
+        """The fighting enemies this unit may go for: a ground unit every one; a
         flyer those its weapon hits, of both kinds of fight."""
         if not unit.is_flying:
             return self.fighting_enemies(snap)
@@ -369,7 +362,7 @@ class AutoJoin(BehaviorBase):
 
     def outranged(self, unit: UnitView, odds: Odds, snap: Snapshot) -> bool:
         """Enemy anti-air within weigh_radius of the fight shoots farther than this flyer's
-        longer range (deviation 242)."""
+        longer range."""
         mine = self.air.best(unit)
         r = self.join.weigh_radius
         return any(
@@ -400,7 +393,7 @@ class AutoJoin(BehaviorBase):
 
     def ours_counts(self, unit: UnitView, snap: Snapshot) -> bool:
         """One of ours that adds to our side: as counts(), and home_types units (queens) that
-        can shoot ground, wherever they are (Strength.defends; deviation 222)."""
+        can shoot ground, wherever they are (Strength.defends)."""
         return snap.alive(unit.tag) and self._weights.defends(unit, snap.non_army)
 
     def weigh(self, snap: Snapshot) -> dict[int, Odds]:
@@ -416,7 +409,7 @@ class AutoJoin(BehaviorBase):
                 groups.append([e])
             else:
                 home.append(e)
-        # our flyers' own fights (deviation 242): weighed with a fight above within weigh_radius
+        # our flyers' own fights: weighed with a fight above within weigh_radius
         # of it (its odds as they are), else fights of their own, after those above
         with_group: dict[int, int] = {}  # enemy tag -> the index of the group it goes with
         main = len(groups)
@@ -440,7 +433,7 @@ class AutoJoin(BehaviorBase):
         defenses = self._weights.defenses(snap) if groups else []
         allies = [a for a in snap.allies if self.counts(a, NON_ARMY_TYPES)]
         # units the shared counting leaves out (no ground weapon in the data) that shoot: ours,
-        # theirs (deviation 242); none without air units of that kind: the weighing as before
+        # theirs; none without air units of that kind: then only the shared counting
         air_ours = [u for u in snap.own.values() if self._air_only(u, snap.non_army, snap)]
         air_theirs = [e for e in snap.enemies if self._air_only(e, snap.enemy_non_army)]
         idle = [u for u in [*ours_all, *air_ours] if self.eligible(u, snap)]
@@ -496,7 +489,7 @@ class AutoJoin(BehaviorBase):
         """A unit that shoots but the shared counting leaves out: army, with a weapon by the
         game data or threats.weapon_ranges, but none against ground in the data (a viking, a
         corruptor, a phoenix); never an uncounted_types one (an interceptor). A void ray and a
-        carrier are counted by the shared Strength since deviation 300 (counts: not here).
+        carrier are counted by the shared Strength (counts: not here).
         `snap`: one of ours, alive in it."""
         if not self.join.air or u.is_structure or u.type_name in non_army or u.ground_range > 0:
             return False
@@ -512,7 +505,7 @@ class AutoJoin(BehaviorBase):
         air_theirs: list[UnitView],
         snap: Snapshot,
     ) -> float:
-        """A fight's _air_only units (deviation 242): ours within weigh_radius that can shoot an
+        """A fight's _air_only units: ours within weigh_radius that can shoot an
         enemy within it go into `near`; theirs within it that can shoot one of `near` are
         returned (their strength, for their side)."""
         r = self.join.weigh_radius
@@ -539,7 +532,7 @@ class AutoJoin(BehaviorBase):
 
     def _may_go(self, unit: UnitView, group: list[UnitView], snap: Snapshot) -> bool:
         """A home_types unit goes only for an enemy at its own base (post_hall), on creep; a
-        flyer only for one its weapon hits (deviation 242); others: any."""
+        flyer only for one its weapon hits; others: any."""
         if unit.is_flying:
             return any(self.air.against(unit, e) > 0 for e in group)
         if unit.type_name not in self.home_types:
@@ -552,7 +545,7 @@ class AutoJoin(BehaviorBase):
         fight we are losing away from home; from even_join_radius in one even or winning. A
         home_types unit (a queen) only an enemy within home_types_radius of its own base, on
         creep (home_types_creep). A flyer only an enemy its weapon hits, and not in a fight
-        with anti-air that out-ranges it unless even or winning (deviation 242)."""
+        with anti-air that out-ranges it unless even or winning."""
         weighed = self.weigh(snap)
         hall: UnitView | None = None
         if unit.type_name in self.home_types:
@@ -565,7 +558,7 @@ class AutoJoin(BehaviorBase):
             if odds.state == LOSING and not odds.home:
                 continue
             if hall is not None and self._alone(unit, odds):
-                continue  # a queen alone into a losing fight at home: not (deviation 224)
+                continue  # a queen alone into a losing fight at home: not
             if hall is not None and distance(e.position, hall.position) > (
                 self.join.home_types_radius
             ):
@@ -575,10 +568,10 @@ class AutoJoin(BehaviorBase):
             if d > reach:
                 continue
             if hall is not None and not self.enemy_on_creep(e, snap):
-                self._off_creep_now.add(unit.tag)  # off creep: never chased there (231)
+                self._off_creep_now.add(unit.tag)  # off creep: never chased there
                 continue
             if unit.is_flying and odds.state != EVEN and self.outranged(unit, odds, snap):
-                self._outranged_now.add(unit.tag)  # anti-air out-ranges it there (242)
+                self._outranged_now.add(unit.tag)  # anti-air out-ranges it there
                 continue
             if best is None or d < best[0]:
                 best = (d, e.position, odds)
@@ -587,7 +580,7 @@ class AutoJoin(BehaviorBase):
     def _alone(self, unit: UnitView, odds: Odds) -> bool:
         """A losing fight at home where nobody else of ours is or would be (no unit, no ally's,
         no other queen going, no defense that can shoot it): a home_types unit stays out
-        unless `home_types_alone` (Steven, 2026-12-08: "落单就别去")."""
+        unless `home_types_alone`."""
         return (
             odds.state == LOSING
             and odds.home
@@ -618,7 +611,7 @@ class AutoJoin(BehaviorBase):
         idle = [u for u in snap.own.values() if self.eligible(u, snap)]
         fights = self.fighting_enemies(snap) if idle else []
         if not fights and any(u.is_flying for u in idle):
-            fights = self.air_fights(snap)  # our flyers' own fights (deviation 242)
+            fights = self.air_fights(snap)  # our flyers' own fights
         found: list[tuple[float, LeaseRequest]] = []
         held = False
         for unit in idle if fights else ():
@@ -628,10 +621,10 @@ class AutoJoin(BehaviorBase):
                     self._alone(unit, o) for o in self.odds
                 )
                 self.stats["alone"] += alone
-                if unit.tag in self._off_creep_now:  # an enemy in reach, off creep (231)
+                if unit.tag in self._off_creep_now:  # an enemy in reach, off creep
                     self.off_creep_tags.add(unit.tag)
                     self.stats["off_creep"] = len(self.off_creep_tags)
-                if unit.tag in self._outranged_now:  # anti-air out-ranges it there (242)
+                if unit.tag in self._outranged_now:  # anti-air out-ranges it there
                     self.outranged_tags.add(unit.tag)
                     self.stats["outranged"] = len(self.outranged_tags)
                 if self._held_back(unit, snap):

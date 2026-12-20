@@ -1,10 +1,7 @@
-"""scout_run: one key sends units to scout (Steven, 2026-12-06/07: "派兵去探路能不能有一个更快捷、
-更省事的方式？我又不想盯着那一个兵，又不想直接 A 过去，也不想右键过去。能不能我们自创一个什么方式，
-设置某一个键，就能让这个兵去探路？"; "F9 is okay, make the key configurable, and cancel is just give
-it a new command?"; after the route: "make this configurable in option page", home by default).
-F9 alone also opens SC2's achievements panel, so the key became Ctrl+F9 ("加组合键 Ctrl+F9");
-SC2 opened it for Ctrl+F9 too, so Ctrl+E (2026-12-08, "other combined key, like ctrl+e?";
-deviation 217).
+"""scout_run: one key sends units to scout, so you need not watch the unit, nor a-move or
+right-click it there. The key is configurable; any new order to a scout cancels its run; what it
+does after the route is an option (home by default). The default is Ctrl+E: F9 alone, and
+Ctrl+F9 too, open SC2's achievements panel.
 
   the key      hotkeys.scout (Ctrl+E), or `!scout` alone in the chat: the own units selected go
                (raw `is_selected`: Snapshot.selected, there with auto_group's feature layer or
@@ -17,10 +14,10 @@ deviation 217).
                (!scoutrun on|off), priority 58 (above support_safety, low_hp_retreat and every
                macro behavior: no idle_worker or auto_supply takes the scouting worker; below
                the dodges, blink and auto_shade). Its first request is `asked`
-               (LeaseRequest.asked: the key is his newest order, so his take-back cooldown and
-               his last command do not hold it back). Not in the army share. A dodge may take
-               the unit for a moment: the run goes on after. Any order of his to it, a group
-               order too, takes it back for good: it carries out his order.
+               (LeaseRequest.asked: the key is your newest order, so your take-back cooldown
+               and your last command do not hold it back). Not in the army share. A dodge may
+               take the unit for a moment: the run goes on after. Any order of yours to it, a
+               group order too, takes it back for good: it carries out your order.
   the route    from the snapshot (the coach's rule for the map points, copilot/coach/plan.py
                read_map_points: a main's natural is the base nearest it): their natural, round
                their main (between the town hall and its minerals, then three points
@@ -49,10 +46,10 @@ deviation 217).
                buildings by kind, army ("探路：两个基地，两个气矿，三个兵营"). The coach's own
                scout report is quiet meanwhile (Coach.scout_quiet). Once every unit of the batch
                is done with its route (or went home hurt, or died on it): the whole of it,
-               "探路完：..." (also the summary's line, `report()`); none when he took every one
-               back first (he knows). A scout on watch says the army it sees as coming out
+               "探路完：..." (also the summary's line, `report()`); none when you took every one
+               back first (you know). A scout on watch says the army it sees as coming out
                ("对面出兵了：..."), once each.
-"""  # noqa: RUF002 (his words and the lines, full-width)
+"""  # noqa: RUF002 (the lines, full-width)
 
 from __future__ import annotations
 
@@ -269,8 +266,8 @@ def key_of(kind: str, p: Point) -> str:
 class ScoutRun(BehaviorBase):
     id = "scout_run"
     in_army_share = False  # a scout is not the army's (a worker would find no room in it)
-    # the key sends the units he has selected: a worker of them too, and on its whole run
-    # (lease.leave_selected_workers leaves the others alone; deviation 348)
+    # the key sends the units you have selected: a worker of them too, and on its whole run
+    # (lease.leave_selected_workers leaves the others alone)
     takes_selected = True
 
     def __init__(self, cfg: ScoutRunConfig) -> None:
@@ -388,9 +385,9 @@ class ScoutRun(BehaviorBase):
         return out
 
     def note_human_command(self, tag: int, observed: ObservedCommand, loop: int) -> None:
-        """Any order of his to a scouting unit (a group order too) takes it back: the run ends
-        (his order is carried out; a group a-move is the lease's restore, any other group order
-        takes the lease back: deviation 355)."""
+        """Any order of yours to a scouting unit (a group order too) takes it back: the run ends
+        (your order is carried out; a group a-move is the lease's restore, any other group order
+        takes the lease back)."""
         run = self.runs.get(tag)
         if run is None or observed.game_loop < run.start_loop:
             return
@@ -866,7 +863,7 @@ class ScoutRun(BehaviorBase):
 
     def _final_check(self, snap: Snapshot | None = None) -> None:
         """The batch's final line, once no scout of it is still on its first route; none when
-        every one was taken or called back before it was done (he knows)."""
+        every one was taken or called back before it was done (you know)."""
         if not self._final_due or any(
             r.phase == ROUTE and r.lap == 0 and not r.route_done for r in self.runs.values()
         ):

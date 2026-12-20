@@ -1,5 +1,5 @@
-"""support_safety: a support unit that cannot fight gets out of fire (Steven, 2026-11-26:
-"我发现有时候没有战斗力的运输机就在那瞎被别人打，他们怎么不知道躲一点啊？").
+"""support_safety: a support unit that cannot fight gets out of fire instead of sitting there
+being shot (a transport, say).
 
 Units  own `support_types` (medivac, warp prism and its phasing mode, observer and overseer and
        their siege modes, raven, a transport overlord), alive.
@@ -20,20 +20,20 @@ Where  behind the own army: from the army's center away from the threats' center
 Fixed  one in a fixed form (an observer's surveillance, an overseer's oversight, a phasing
        prism: they cannot move) is turned mobile first (MORPH_OBSERVERMODE 3739,
        MORPH_OVERSEERMODE 3745, MORPH_WARPPRISMTRANSPORTMODE 1530), then moved. auto_deploy
-       waits until it is safe to deploy it again (`exposed`, its wait_safe rows: "挨打时先躲，部署
-       等它安全", 2026-11-26).
+       waits until it is safe to deploy it again (`exposed`, its wait_safe rows: out of fire
+       first, deploy once safe).
 Done   out of every threat's range + `margin` and not hit for `hit_window_s`: it then moves to
        where the nearest own fighter stands (with the army, not back into the fire), restore
        keep. A move on the unit itself (follow) the game refused, NotSupported, every time for
-       a medivac on a move order (the lean run, 2026-11-26); a right-click on it would load it.
+       a medivac on a move order (a lean suite run); a right-click on it would load it.
        A unit that is not army (an observer, an overseer: RaceProfile.non_army) is outside
-       rule 5's army share (deviation 193): it is not in the army count, so a lone observer (0)
-       was refused every time ("max_fraction of the army reached", deploy_observer
-       2026-11-26). A medivac still counts.
+       rule 5's army share: it is not in the army count, so a lone observer (0) would be
+       refused every time ("max_fraction of the army reached", deploy_observer). A medivac
+       still counts.
        One lease per unit (rule 6): low_hp_retreat is for ground ranged units, march only
        paces; support_safety's priority 55 is above both.
 `!safety on|off`.
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+"""
 
 from __future__ import annotations
 

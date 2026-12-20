@@ -1,6 +1,5 @@
 """effect_dodge: own units step out of enemy damage effects (storm, bile, nuke, lurker spines).
 
-Spec section 6:
   units    every own unit that is not a structure (constructing SCVs: rule 0); flyers below
   trigger  within an enemy danger effect's radius + unit radius + `margin` (0.5)
   step     move away from the nearest danger position to a point outside every danger zone
@@ -15,32 +14,30 @@ effect with several positions (lurker spines) is a danger zone at every position
 "done" sits `done_extra` further out than the trigger edge, so a unit that just made it out is not
 released at the edge and walked back in by its restored order in the same instant.
 
-Flying units (Steven 2026-12-14, "我们的大和怎么不会躲火蟑螂的攻击呢?", "三个都改"; deviation
-296), with `air`: every own flyer but `air_skip` (a sieged liberator cannot move, a carrier's
-interceptors are the carrier's) dodges the effects that hit air, `threats.air_effects` (storm,
-bile, nuke; not lurker spines, which hit ground only). Its way out is a straight flight, no
-pathing: the same fan of angles and lengths, a point inside the playable area whose flight
-enters no enemy anti-air's range + `air_margin` that it is not in already
-(copilot/micro/air.py); when every such point is blocked, any flight inside the playable area
-(the effect's damage is certain, the anti-air's a risk).
+Flying units (a battlecruiser under a ravager's bile, say), with `air`: every own flyer but
+`air_skip` (a sieged liberator cannot move, a carrier's interceptors are the carrier's) dodges the
+effects that hit air, `threats.air_effects` (storm, bile, nuke; not lurker spines, which hit ground
+only). Its way out is a straight flight, no pathing: the same fan of angles and lengths, a point
+inside the playable area whose flight enters no enemy anti-air's range + `air_margin` that it is not
+in already (copilot/micro/air.py); when every such point is blocked, any flight inside the playable
+area (the effect's damage is certain, the anti-air's a risk).
 
 Never a unit whose first order is a channelled cast (CHANNELS: a Battlecruiser's Yamato or
-Tactical Jump), though the lease manager lets an emergency through those (deviation 247): an
-order during a Yamato is only queued behind it (scenario terran_yamato), and a jump is the
-player's own way out. Other casts in progress (a raven's, a phoenix's beam, a viper's consume)
+Tactical Jump), though the lease manager lets an emergency through those: an order during a
+Yamato is only queued behind it (scenario terran_yamato), and a jump is the player's own way
+out. Other casts in progress (a raven's, a phoenix's beam, a viper's consume)
 are interrupted like any order and given back by the restore ("prior").
 
-In no lease cap (Steven 2026-12-15, "两个都修"; deviation 298): with `capped: false`, the
-default, its leases are in neither of rule 5's caps (lease.max_concurrent, max_fraction) and
-counted in neither (LeaseRequest.capped), so every unit in an effect steps out at once (with a
-battlecruiser and a viking under two biles the army share let one out, and the other was hit)
-and no other behavior's lease waits on a dodge. true: in both, as before.
+In no lease cap: with `capped: false`, the default, its leases are in neither of rule 5's caps
+(lease.max_concurrent, max_fraction) and counted in neither (LeaseRequest.capped), so every unit in
+an effect steps out at once (with a battlecruiser and a viking under two biles the army share let
+one out, and the other was hit) and no other behavior's lease waits on a dodge. true: in both.
 
-A free spot (`free_spot`, deviation 298): a ground unit's way out ends on no other own ground unit
-that stands (idle, held, firing at a unit: no point it moves to) within the two radii; when every
-such point is taken, any point as before. With every unit of a held clump dodging at once, the
-outer ones were out first and held on the circle every target lies on, and a target on one of
-them stopped the last one short, inside the storm, where it died (scenario storm, 2026-12-15).
+A free spot (`free_spot`): a ground unit's way out ends on no other own ground unit that stands
+(idle, held, firing at a unit: no point it moves to) within the two radii; when every such point
+is taken, any point will do. With every unit of a held clump dodging at once, the outer ones
+were out first and held on the circle every target lies on, and a target on one of them stopped
+the last one short, inside the storm, where it died (scenario storm).
 """
 
 from __future__ import annotations

@@ -1,8 +1,7 @@
-"""armed_first: a unit of ours hitting something harmless switches to an enemy that can hurt
-(Steven, 2026-12-15, after his carrier game runs/20261215-204223: "我觉得有时候好像我们的航母优先
-攻击那些没有杀伤力的建筑。比如说他们的炮台，应该更优先攻击吧，哪怕它们不能对空；当然，对空的更优先。",
-then "照这个改" to: anti-air first, then anything armed, then harmless buildings; then "这种打击
-顺序有可能不光是航母，可能稍微 common 一点": every army unit, ground or air). Deviation 312.
+"""armed_first: a unit of ours hitting something harmless switches to an enemy that can hurt.
+Left to the game's choice, carriers shot harmless buildings before the defenses next to them.
+The order, for every army unit, ground or air: anti-air first, then anything armed (a defense
+that cannot shoot air too), then harmless buildings.
 
 The order: (1) a flyer among ours all in the air shoots anti-air first (air_focus, priority 44:
 it takes the flyer, also from this behavior); (2) this behavior; (3) otherwise the game's choice
@@ -17,7 +16,7 @@ is left alone: a unit on an armed enemy is never sent at another.
             range within a few loops on its own: a unit still without one is not fighting); and
             an armed enemy it can shoot is within its range + `range_slack` (edge to edge)
   target    its attack order's target tag: the enemy an a-moving unit picked shows there (scenario
-            air_focus, 2026-12-15: a carrier on an a-move showed the zealot it picked; scenario
+            air_focus: a carrier on an a-move showed the zealot it picked; scenario
             armed_first measures it for carriers and stalkers). A target tag that is no enemy in
             sight (a memory, ours, a mineral) is left alone
   harmless  an enemy unit or structure in sight with no weapon (the data's, weapon_ranges) and
@@ -25,8 +24,8 @@ is left alone: a unit on an armed enemy is never sent at another.
             data), or a structure not finished: an evolution chamber, an extractor, a hatchery,
             a pylon, an overlord, larvae, eggs, an observer, a medivac
   armed     an enemy with a weapon (or of `armed_types`), finished, not a worker (snap's
-            enemy_non_army: a drone has a weapon, but it is not what Steven meant), and one an
-            attack can be ordered on: not burrowed, not cloaked, not invulnerable, in our vision,
+            enemy_non_army: a drone has a weapon, but it is not the threat meant here), and one
+            an attack can be ordered on: not burrowed, not cloaked, not invulnerable, in our vision,
             not refused by the game within `refused_target_s`. A worker with a weapon and an
             enemy interceptor (its carrier's) are neither: never sent at, never sent from
   step      attack an armed enemy it can shoot within its range + `keep_slack`: one that can
@@ -35,9 +34,9 @@ is left alone: a unit on an armed enemy is never sent at another.
             stays within range + `keep_slack` (and none of a better kind came)
   done      no armed enemy it can shoot within its range + `keep_slack` (3: an armed enemy just
             past range + range_slack held it no longer, and your a-move went back to the harmless
-            one: scenario armed_first, 2026-12-16, a stalker on the evolution chamber for 3 s, the
-            spine dead at 10.2 s on against 7.3 s off; deviation 342, as air_focus's 341); your
-            a-move goes on (restore "prior")
+            one: scenario armed_first, a stalker on the evolution chamber for 3 s, the spine
+            dead at 10.2 s on against 7.3 s off; as in air_focus); your a-move goes on (restore
+            "prior")
   kite      kite's shot (and low_hp_retreat's on the way back, kite's target_in_range) takes an
             armed enemy before a harmless one while this behavior is on (`kite_too`)
   default   priority 43 (below kite 45 and air_focus 44, which take the unit over; above
@@ -47,7 +46,7 @@ is left alone: a unit on an armed enemy is never sent at another.
   cost      one pass over our units a step, only while an armed enemy is in sight; a unit on an
             armed target, leased by a behavior above it, or not on your a-move costs a few dict
             lookups; the armed enemies are in a grid (CELL), so a unit looks only at those near it
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+"""
 
 from __future__ import annotations
 

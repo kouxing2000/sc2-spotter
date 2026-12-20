@@ -1,1 +1,1 @@
-"""One module per micro behavior (docs/design.md section 6)."""
+"""One module per micro behavior."""

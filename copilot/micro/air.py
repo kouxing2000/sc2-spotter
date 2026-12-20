@@ -1,12 +1,11 @@
-"""Flying units in the micro behaviors (Steven, 2026-12-10, about battlecruisers and other air
-units that "可以边跑边打"; kite, low_hp_retreat and auto_join take flyers: deviations 240-242).
-One place for what they share:
+"""Flying units in the micro behaviors: battlecruisers and other air units can fight on the
+move, so kite, low_hp_retreat and auto_join take flyers. One place for what they share:
 
   ranges    the game data's (UnitView.ground_range / air_range: burnysc2's reading; its 6 for a
             battlecruiser is its own, the data has no weapon for one) or, for a type the data
             gives no weapon at all, `threats.weapon_ranges` (ground, air): a void ray, a carrier
-            (its interceptors' launch range), a bunker (the marines inside). Those are 待核实:
-            the air_moving scenario found no weapon in the data for them (rule 3, deviation 240)
+            (its interceptors' launch range), a bunker (the marines inside). Those are not
+            verified: the air_moving scenario found no weapon in the data for them
   anti-air  what can shoot a flyer: enemy units with an air range, and enemy structures with
             one: a photon cannon or a bunker in sight or remembered (Snapshot.enemy_defense,
             the ground shooters and bunkers), a missile turret or a spore crawler only while in

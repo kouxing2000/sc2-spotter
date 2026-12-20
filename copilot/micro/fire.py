@@ -1,9 +1,9 @@
-"""Could something we see have done a hit? (code audit, 2026-11-26: from unseen_fire, for every
-behavior that looks for fire from out of sight: unseen_fire, Terran's auto_scan later).
+"""Could something we see have done a hit? For every behavior that looks for fire from out of
+sight: unseen_fire, Terran's auto_scan.
 
 `FireExplainer` remembers the enemies in vision that shoot ground for `memory_s` after they
 were last seen: a shot still in flight lands after its shooter died or stepped out of sight
-(kite scenario 2026-11-25: stalkers against stalkers, all in vision, read as unseen fire). A hit
+(kite scenario: stalkers against stalkers, all in vision, read as unseen fire). A hit
 is explained when
   - such an enemy has the unit within its ground range + `explain_extra` (a visible defense
     structure counts too: a bunker shoots with its marines, BUNKER);

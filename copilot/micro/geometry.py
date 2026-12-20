@@ -1,4 +1,4 @@
-"""Small vector helpers for micro: safe points, repulsion, pathability (section 6)."""
+"""Small vector helpers for micro: safe points, repulsion, pathability."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterable, Sequence
 
 from copilot.snapshot import Point, Terrain, UnitView, distance
 
-# Spec section 6: start straight away from the threat, then +-30, +-60, +-90 degrees.
+# Start straight away from the threat, then +-30, +-60, +-90 degrees.
 FAN_DEGREES: tuple[float, ...] = (0.0, 30.0, -30.0, 60.0, -60.0, 90.0, -90.0)
 
 
@@ -98,7 +98,7 @@ def safe_point(
 ) -> Point | None:
     """The first point `dist` from origin, along direction rotated by each fan angle in turn, that
     is reachable on pathable ground and passes `accept` (e.g. outside every danger zone); None when
-    every angle is blocked (give up, section 6)."""
+    every angle is blocked (give up)."""
     unit = normalize(direction)
     if unit is None:
         return None

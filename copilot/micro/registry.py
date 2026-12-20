@@ -55,10 +55,10 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
         # auto_gas is shared: every race with gas buildings, unless its own list has one
         if race.gas_buildings and not any(b.id == AutoGas.id for b in macro):
             macro.append(AutoGas(cfg.macro.auto_gas, race))
-        # auto_cancel is shared: every race (deviation 150)
+        # auto_cancel is shared: every race
         if not any(b.id == AutoCancel.id for b in macro):
             macro.append(AutoCancel(cfg.macro.auto_cancel, race))
-        # auto_deploy is shared: every race (deviation 185)
+        # auto_deploy is shared: every race
         if not any(b.id == AutoDeploy.id for b in macro):
             macro.append(AutoDeploy(cfg.macro.auto_deploy, race))
         if not any(b.id == AutoStep.id for b in macro):  # every race, off by default
@@ -70,7 +70,7 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
                 f"{not_moded}"
             )
         budget = Budget()  # one per game: no two of them spend the same minerals in a step
-        # one per game: every macro behavior counts a drying base the same (deviation 98)
+        # one per game: every macro behavior counts a drying base the same
         work = cfg.macro.idle_worker
         bases = BaseMinerals(
             race.townhalls,
@@ -85,7 +85,7 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
                 continue
             behavior.budget = budget
             behavior.bases = bases
-            if gas is not None:  # gas places counted as auto_gas plans them (deviation 163)
+            if gas is not None:  # gas places counted as auto_gas plans them
                 behavior.gas_slots = gas.slots
             if isinstance(behavior, AutoSupply):  # its holds are for the supply building
                 budget.describe(behavior.id, race.supply_item, behavior.supply.min_minerals)
@@ -100,7 +100,7 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
 
 
 def _deploy_alone(cfg: Config) -> list[Behavior]:
-    """micro_only: auto_deploy runs too (it is micro, with a mode: deviation 185), for the race
+    """micro_only: auto_deploy runs too (it is micro, with a mode), for the race
     played when it has a RaceProfile (random has none until SC2 picks)."""
     from copilot.races import RaceNotSupported, get_race
 

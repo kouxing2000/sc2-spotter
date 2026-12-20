@@ -1,5 +1,4 @@
-"""A cast a lease: the shared base of the casts (code audit, 2026-11-26; Zerg's OneCast,
-copilot/races/zerg_casts.py, promoted).
+"""A cast a lease: the shared base of the casts.
 
 A cast behavior is a ModedBehavior (off / remind / auto). Each step:
   - `choose(snap)` says which units cast what now (unit tag -> its Command);
@@ -14,7 +13,7 @@ A cast behavior is a ModedBehavior (off / remind / auto). Each step:
     72 -> 60).
   - `report()` gives the summary its line: casts sent and remind lines said.
 
-The lease's flags stay each cast's own (they differ, and making them one is Steven's call):
+The lease's flags stay each cast's own (they differ on purpose):
 Protoss's are macro leases (macro, MacroBase), Zerg's are neither macro nor in rule 5's army
 share, Terran's stim is a `cast_lease`. A cast behavior sets them as class attributes.
 

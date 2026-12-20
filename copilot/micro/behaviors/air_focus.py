@@ -1,6 +1,5 @@
-"""air_focus: an army all in the air shoots the enemy's anti-air first (Steven, 2026-12-15:
-"我觉得如果我们都是空军的话，那我们应该优先打那些能防空的单位啊", then
-"新行为：全空军时自动点防空"). Deviation 306.
+"""air_focus: an army all in the air shoots the enemy's anti-air first: only anti-air can hurt
+it, so that goes before anything else.
 
   units    own flying army units with a weapon (the game data's, or `threats.weapon_ranges`: a
            carrier's interceptors, a void ray's beam; copilot/micro/air.py), not `skip_types`
@@ -9,7 +8,7 @@
            note_human_command), or you gave it none and it attacks or stands: never when you
            sent it at an enemy of your choosing (an attack or a right-click on a unit), or
            moved it. Not its current order: a carrier on your a-move shows the zealot it
-           picked as its target (scenario air_focus, 2026-12-15: taken only once the zealots
+           picked as its target (scenario air_focus: taken only once the zealots
            were dead, 12 s in, on and off alike); every army unit of ours
            within `army_radius` of it flies (`all_air`: a stalker or a marine there, and it is
            not); and an enemy that can shoot air (units and structures: a marine, a hydralisk,
@@ -23,8 +22,8 @@
   done     no such enemy within its range + `keep_slack`, or a ground unit of ours came near
            (not all air). Not range_slack: the marines the first ones' deaths left 0.1-0.7
            beyond it ended the lease, and your a-move, restored, went for the zealots in front
-           (scenario air_focus 2026-12-15, after deviation 312 restored it as an attack: the
-           marines died at 13.6 s on, 13.3 s off; deviation 341)
+           (scenario air_focus, the restore an attack: the marines died at 13.6 s on, 13.3 s
+           off)
   kite     a flyer kite takes (it steps back while its weapon cools) shoots the same way when
            air_focus is on and the units near it are all air (Kite.wire: this behavior's
            `prefers`): kite keeps the unit, priority 45 over this behavior's 44
@@ -33,7 +32,7 @@
   default  priority 44 (below kite 45, low_hp_retreat 50, yamato 47; above auto_join 40), at
            most 8 s, restore "prior" (your a-move goes on); not in rule 5's army share
            (`army_share`): every carrier of the fight may switch at once
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+"""
 
 from __future__ import annotations
 

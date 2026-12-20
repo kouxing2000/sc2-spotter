@@ -1,5 +1,5 @@
-"""march: an army you attack-move far goes together (Steven, 2026-11-26: "当我把一大堆部队 A 过去
-的时候，能不能让他们保持阵型？不要有些跑得快的，比如辅助的飞机就直接飞过去在那瞎被别人打。").
+"""march: an army you attack-move far goes together, so its fast units (a support flyer, say)
+do not arrive first and get shot alone.
 
 When  your attack-move (ATTACK on a point; not a right-click move: you may be running) to at
       least `min_units` (6) own army units, `min_distance` (20) or more from their center, and
@@ -17,61 +17,59 @@ Pace  a fighter may lead the front by `lead` (3); a support unit (`support_types
 Ends  an enemy that fights (or a defense) within `engage_radius` (12) of the core (the front's
       units: not of the fast ones held ahead of it, which would free them 12 early to run on
       ahead; the march scenario's first run): every lease ends and the micro behaviors take
-      over (a cast, deploy's siege or the stim, at once: it waits out no cooldown, deviation
-      202); the front within `arrive_radius` (6)
-      of the point; your next command to a unit (the lease is yours again, rule 4); or
-      max_duration_s. A lease ends with restore "prior": your attack-move to your point.
+      over (a cast, deploy's siege or the stim, at once: it waits out no cooldown); the front
+      within `arrive_radius` (6) of the point; your next command to a unit (the lease is yours
+      again, rule 4); or max_duration_s. A lease ends with restore "prior": your attack-move to
+      your point.
 
-Front (`front_first`; Steven, 2026-12-04: "让 Copilot 每次自动把那些重甲的放在前面") with
-      front-liners (`front_types`, on the ground: marauder, hellbat, thor, zealot, immortal,
-      archon, roach, ultralisk) and other ground fighters in it, a group is mixed (marines and
-      marauders are as fast) and the others' line is `front_gap` (2) behind the farthest
-      front-liner (never past the front + lead). One `slack` past it is leased and waits where
-      it stands (stop, not hold position: the front line, walking, pushes it aside) until the
-      line has come up to it, then follows on the line as the paced do. Not a walk back to the
-      line: the line moves on at the front line's pace, so a unit walking back meets it half
-      way and then follows it, at the same place at the same time as one that stood still, but
-      through the front line coming the other way (the jam). Front-liners keep `lead` (charging
-      zealots too); support units, flying fighters and deployed units as before. With no
-      front-liner or no other ground fighter in the march, it is as before.
+Front (`front_first`: the armored units go in front) with front-liners (`front_types`, on the
+      ground: marauder, hellbat, thor, zealot, immortal, archon, roach, ultralisk) and other ground
+      fighters in it, a group is mixed (marines and marauders are as fast) and the others' line is
+      `front_gap` (2) behind the farthest front-liner (never past the front + lead). One `slack`
+      past it is leased and waits where it stands (stop, not hold position: the front line, walking,
+      pushes it aside) until the line has come up to it, then follows on the line as the paced do.
+      Not a walk back to the line: the line moves on at the front line's pace, so a unit walking
+      back meets it half way and then follows it, at the same place at the same time as one that
+      stood still, but through the front line coming the other way (the jam). Front-liners keep
+      `lead` (charging zealots too); support units, flying fighters and deployed units as above.
+      With no front-liner or no other ground fighter in the march, front_first changes nothing.
 
-Hurt (`hurt_back`; Steven, 2026-12-17: "如果有血少的单位和血多的单位在A过去的时候，永远倾向于
-      把血少的放后面"; deviation 356) a fighter (not a support unit) whose life and shields are
-      below `hurt_ratio` (0.5) of the most it can have is hurt, until they are back at
-      `healed_ratio` (0.6). With hurt and healthy fighters in it, a group is mixed (8 carriers, 3
-      of them hurt) and a hurt one's line is at most `hurt_behind` (3) behind the healthy
-      fighters' front: of its layer (a flyer behind the healthy flyers, a ground unit behind the
-      healthy ground units; none there: the healthy ones' front). One `slack` past it waits where
-      it stands and follows once the line has come by, as front_first's others: never a walk
-      back through the army. The core's front is then its healthy units' (a hurt one waiting
-      must not hold the front, and the fast held to it, back); a hurt front-liner is no front
-      line. When the whole core is hurt it sets the pace and is not held (the healthy, faster,
-      walk ahead of it anyway, up to `lead`; held behind them as well, it and they would wait
-      for each other). All hurt or none: as before. The fight is not march's: once the march
-      ends low_hp_retreat and the rest take the hurt as ever.
+Hurt (`hurt_back`: the hurt units go behind the healthy ones) a fighter (not a support unit)
+      whose life and shields are below `hurt_ratio` (0.5) of the most it can have is hurt,
+      until they are back at `healed_ratio` (0.6). With hurt and healthy fighters in it, a
+      group is mixed (8 carriers, 3 of them hurt) and a hurt one's line is at most
+      `hurt_behind` (3) behind the healthy fighters' front: of its layer (a flyer behind the
+      healthy flyers, a ground unit behind the healthy ground units; none there: the healthy
+      ones' front). One `slack` past it waits where it stands and follows once the line has
+      come by, as front_first's others: never a walk back through the army. The core's front
+      is then its healthy units' (a hurt one waiting must not hold the front, and the fast held
+      to it, back); a hurt front-liner is no front line. When the whole core is hurt it sets
+      the pace and is not held (the healthy, faster, walk ahead of it anyway, up to `lead`;
+      held behind them as well, it and they would wait for each other). All hurt or none:
+      hurt_back changes nothing. The fight is not march's: once the march ends low_hp_retreat
+      and the rest take the hurt as ever.
 
 Units  own army units: a support unit, or one with a weapon. The game data gives a void ray and
       a carrier none (copilot/micro/air.py): `threats.weapon_ranges` arms them, here and for the
-      enemy that ends a march (deviation 356: march had never paced Steven's carriers and void
-      rays, 0 of his 107 attack-moves to 6 or more of them on 2026-12-17).
+      enemy that ends a march (without them march paced no carriers and void rays: 0 of 107
+      attack-moves to 6 or more of them in played games).
 
 Deployed  a unit of `deployed_types` (sieged tank, burrowed mine, liberator in defender mode,
-      burrowed lurker, phasing prism, observer or overseer in its fixed mode) or burrowed is
-      not of the march while so: not counted for `min_units`, not of its core or its front,
-      never paced (deploy's: deploy beats march, 2026-11-26). Undeployed it is of the march
-      again (a tank is of its core). So is a unit auto_deploy says it has (`deploy_holds`:
-      AutoDeploy.holding, the Terran session's; the pipeline wires it when auto_deploy is
-      there): undeploying for your order, walking to its place. A lease march holds on one
-      ends then with restore keep (deploy's cast rode on it: no attack-move back over it).
-      auto_deploy's casts (priority 38) are above march's 20.
+      burrowed lurker, phasing prism, observer or overseer in its fixed mode) or burrowed is not of
+      the march while so: not counted for `min_units`, not of its core or its front, never paced
+      (deploy's: deploy beats march). Undeployed it is of the march again (a tank is of its core).
+      So is a unit auto_deploy says it has (`deploy_holds`: AutoDeploy.holding; the pipeline wires
+      it when auto_deploy is there): undeploying for your order, walking to its place. A lease march
+      holds on one ends then with restore keep (deploy's cast rode on it: no attack-move back over
+      it). auto_deploy's casts (priority 38) are above march's 20.
 
-Deviation (rule 9, docs/progress.md): this behavior acts because of the order you just gave,
-the opposite of min_human_quiet_ms (0 here) and keep_through_group_order. What it keeps: it only
-sets the pace, never the destination: every unit gets your own attack-move back.
+Unlike the other behaviors, this one acts because of the order you just gave: the opposite of
+min_human_quiet_ms (0 here) and keep_through_group_order. It only sets the pace, never the
+destination: every unit gets your own attack-move back.
 Leases are outside rule 5's army share (as kite's): pacing a fast unit must not keep the rest
 of the micro from the army. priority 20, the lowest: any other behavior takes the unit first.
 `!march on|off`.
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+"""
 
 from __future__ import annotations
 
@@ -154,7 +152,7 @@ class Marcher(BehaviorBase):
         self.hurt_held: set[int] = set()  # hurt units held behind the healthy this game
 
     def wire(self, services: Services) -> None:
-        """auto_deploy's units are left to it (deploy beats march, 2026-11-26)."""
+        """auto_deploy's units are left to it (deploy beats march)."""
         deploy = services.behavior("auto_deploy")
         if isinstance(deploy, AutoDeploy):
             self.deploy_holds = deploy.holding
@@ -250,7 +248,7 @@ class Marcher(BehaviorBase):
         core = {u.tag for u in self.core(units)}
         return any(u.tag not in core for u in units)
 
-    # ------------------------------------------------------------ the hurt (deviation 356)
+    # ------------------------------------------------------------ the hurt
 
     def hurt(self, u: UnitView) -> bool:
         """Life and shields below hurt_ratio of the most it can have; once hurt, until they are
@@ -267,7 +265,7 @@ class Marcher(BehaviorBase):
 
     def hurt_tags(self, units: list[UnitView]) -> set[int]:
         """The hurt fighters (not support units) of a group with healthy fighters too; all hurt
-        or none: none (as before)."""
+        or none: none (nothing to put behind)."""
         if not self.hurt_back:
             return set()
         fighters = [u for u in units if u.type_name not in self.support]

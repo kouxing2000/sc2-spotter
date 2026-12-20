@@ -1,4 +1,4 @@
-"""Behavior plug-in interface (section 6).
+"""Behavior plug-in interface.
 
 A behavior says when to trigger, what to do each step and when it is done. It never issues a
 command and never touches leases: `find_triggers` returns requests that the LeaseManager
@@ -6,7 +6,7 @@ reviews, and `step` returns a `Command` that the pipeline sends through the Comm
 
 What a behavior needs from outside itself (the game data, the build's step, another behavior)
 it takes in `wire(services)`, which the pipeline calls once for each behavior it has built
-(`Services`; code audit 2026-11-26: no more setting attributes found by name). The optional
+(`Services`, rather than attributes set by name). The optional
 hooks the pipeline calls during a step are in copilot/micro/hooks.py.
 """
 
@@ -61,29 +61,29 @@ class Services:
     # the build's current step with its cost (Copilot._build_step)
     build_step: Callable[[], NextStep | None] | None = None
     # what the build and its plan's next phase wait for: unit or upgrade -> plan | chrono |
-    # build (Copilot._key_path, copilot/coach/key_path.py; auto_chrono, deviation 340)
+    # build (Copilot._key_path, copilot/coach/key_path.py; auto_chrono)
     key_path: Callable[[Snapshot], Mapping[str, str]] | None = None
     assist_mode: Callable[[str], str] | None = None  # a macro behavior's mode (off/remind/auto)
-    # the coach's numbers: the gas the build wants soon and what waits on gas (auto_gas,
-    # deviation 163); supply a second the production takes, and could start now (169, 172)
+    # the coach's numbers: the gas the build wants soon and what waits on gas (auto_gas);
+    # supply a second the production takes, and could start now (auto_supply)
     gas_soon: Callable[[Snapshot, float, float], GasSoon | None] | None = None
     gas_wait: Callable[[Snapshot], tuple[bool, str | None]] | None = None
     production_rate: Callable[[Snapshot], float] | None = None
     idle_burst: Callable[[Snapshot], float] | None = None
     behaviors: Mapping[str, Behavior] = field(default_factory=dict)  # every one built, by id
-    # the lease manager as it is now (scout_run, 2026-12-07: is its unit still its own, or
-    # another behavior's for a moment, or did the human take it back?)
+    # the lease manager as it is now (scout_run: is its unit still its own, or another
+    # behavior's for a moment, or did the human take it back?)
     lease_of: Callable[[int], Lease | None] | None = None
     tag_state: Callable[[int, int], TagState] | None = None  # (tag, loop) -> its state
     messages: Messages | None = None  # the coach's words, in the game's language
     # the copilot's buildings lost lately and the enemies in reach (Copilot.danger,
     # copilot/macro/danger.py): auto_supply finishes an abandoned depot, auto_step one of its own
-    # half-built buildings, only where it is safe (deviations 299, 303)
+    # half-built buildings, only where it is safe
     danger: Callable[[], Danger] | None = None
     enabled: Callable[[str], bool] | None = None  # a behavior's switch now (Switches.enabled)
-    # (behavior id, tag, snapshot) -> the copilot leaves that unit alone now, a worker he has
-    # selected (LeaseManager.leaves; lease.leave_selected_workers, deviation 348): the macro
-    # behaviors pick another worker
+    # (behavior id, tag, snapshot) -> the copilot leaves that unit alone now, a worker the human
+    # has selected (LeaseManager.leaves; lease.leave_selected_workers): the macro behaviors
+    # pick another worker
     leaves: Callable[[str, int, Snapshot], bool] | None = None
 
     def behavior(self, behavior_id: str) -> Behavior | None:
@@ -101,13 +101,13 @@ class BehaviorBase:
     structures: bool = False  # leases buildings (auto_worker), not units
     in_army_share: bool = True  # its leases count in rule 5's army share (kite: army_share)
     # its leases are in rule 5's caps, max_concurrent and the army share (LeaseRequest.capped;
-    # effect_dodge: its `capped`, false by default, deviation 298)
+    # effect_dodge: its `capped`, false by default)
     in_lease_caps: bool = True
     # one-step casts that keep the unit's order (LeaseRequest.cast; Terran's stim, auto_deploy).
     # Not `cast`: a CastBehavior counts its casts in `self.cast` (copilot/micro/cast.py)
     cast_lease: bool = False
     # it may take a worker the human has selected (LeaseRequest.selected_ok; scout_run: the key
-    # sends his selection, deviation 348)
+    # sends the human's selection)
     takes_selected: bool = False
 
     def __init__(self, cfg: BehaviorConfig) -> None:
@@ -155,11 +155,11 @@ class BehaviorBase:
 
 
 class ModedBehavior(BehaviorBase):
-    """A behavior with a mode, off / remind / auto (deviation 36; from MacroBase, code audit
-    2026-11-26): the switchboard starts it in `macro_cfg.mode`; on auto it takes leases; on
-    remind `remind(snap)` gives a voice line's key instead (config/messages.zh.yaml), each key
-    at most once per `remind_cooldown_s` (`reminder`); `say` counts the lines (`lines`, the
-    summary). The macro behaviors (MacroBase) and the casts (copilot/micro/cast.py) are moded.
+    """A behavior with a mode, off / remind / auto: the switchboard starts it in
+    `macro_cfg.mode`; on auto it takes leases; on remind `remind(snap)` gives a voice line's key
+    instead (config/messages.zh.yaml), each key at most once per `remind_cooldown_s`
+    (`reminder`); `say` counts the lines (`lines`, the summary). The macro behaviors (MacroBase)
+    and the casts (copilot/micro/cast.py) are moded.
     Its lease flags (macro, in_army_share, cast_lease) are each subclass's own."""
 
     def __init__(self, cfg: MacroBehaviorConfig) -> None:

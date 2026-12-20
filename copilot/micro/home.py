@@ -1,5 +1,4 @@
-"""A fight at our own base (Steven, 2026-12-08: "我的虫族女王离得很近都不主动参加战斗", "附近兵
-自动加入附近战斗……女王应该也属于其中一种兵种啊"; deviations 220-223).
+"""A fight at our own base: a queen close to a fight there should join it like any army unit.
 
 One test, shared by auto_join (copilot/micro/behaviors/auto_join.py: a losing fight at home is
 still defended, queens join there) and Zerg's auto_creep (copilot/races/zerg_creep.py: no queen
@@ -63,7 +62,7 @@ class HomeFights:
         if not candidates:
             self._fights = (snap, [])
             return []
-        # ours by grid cell: only those near an enemy are measured (deviation 283)
+        # ours by grid cell: only those near an enemy are measured
         ours = Near((u.position for u in snap.own.values()), self.fight_range)
         fights = [e for e in candidates if ours.any_within(e.position)]
         self._fights = (snap, fights)

@@ -1,12 +1,11 @@
-"""Who was hit lately, and which units fight, from the Snapshot alone (code audit, 2026-11-26:
-moved from Protoss's protoss_combat.py, for every behavior that watches damage; the module that
-passed the names on is gone, 2026-11-30).
+"""Who was hit lately, and which units fight, from the Snapshot alone: shared by every behavior
+that watches damage.
 
 `DamageWatch` keeps each watched unit's hit points (life plus shields) from one step to the
 next: a drop of more than `min_drop` is a hit at that loop (the Snapshot has no damage events).
 A unit that is new, or was not watched last step, or regains shields is not hit. `drops` has
 this step's loss of each unit watched both steps. With `skip_self` the step a self-damage buff
-starts (a stim: snapshot.SELF_DAMAGE_BUFFS) is neither a drop nor a hit (deviation 184). One per
+starts (a stim: snapshot.SELF_DAMAGE_BUFFS) is neither a drop nor a hit. One per
 behavior; `observe` is cheap (a dict per step) and is a no-op on a loop it has already seen.
 """
 

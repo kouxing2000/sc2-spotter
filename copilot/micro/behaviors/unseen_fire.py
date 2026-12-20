@@ -1,7 +1,6 @@
-"""unseen_fire: pull our units back when something we cannot see is shooting them (Steven,
-2026-11-25: "Yes, add it" to "Pull units back when unseen high ground shoots them?"). Kite
-leaves such units alone (deviation 104: no attack on an enemy out of vision) and only
-low_hp_retreat pulls out the ones about to die. Deviation 106.
+"""unseen_fire: pull our units back when something we cannot see is shooting them (unseen high
+ground, say). Kite leaves such units alone (no attack on an enemy out of vision) and
+low_hp_retreat pulls out only the ones about to die.
 
   units    own ground army units that can move (not structures, workers, never-army, burrowed,
            `skip_types` such as a sieged tank)
@@ -14,7 +13,7 @@ low_hp_retreat pulls out the ones about to die. Deviation 106.
   fire     the hits of one unit with less than `quiet_s` between them
   source   where the fire likely comes from: the nearest enemy in the observation whose spot we
            have no vision of, within its range + `source_extra` (a roach shooting down from
-           high ground: SC2 shows it, deviation 104); else the high ground near the unit (the
+           high ground: SC2 shows it); else the high ground near the unit (the
            points within `scan_radius` at least `high_ground` above it), taken to shoot
            `guess_range`; else nothing known (a cloaked unit, a shot from out of sight)
   step     one move, worked out when the lease starts: straight away from the source to its
@@ -27,9 +26,8 @@ low_hp_retreat pulls out the ones about to die. Deviation 106.
            the leash; or you commanded the unit since its fire began
   you      a unit you commanded after its fire began is yours until that fire stops (you are
            sending it up the ramp). A command older than the fire is helped as everywhere (a
-           group a-move of 3+ keeps the lease, Steven 2026-11-22 "No, keep helping"; any other
-           order takes it back, deviation 355); one that comes during the lease ends it, and
-           restore "keep" gives the unit your order back
+           group a-move of 3+ keeps the lease; any other order takes it back); one that comes
+           during the lease ends it, and restore "keep" gives the unit your order back
   coach    one line when a fire begins, at most every `notice_cooldown_s` (spoken through the
            coach's queue, ASCII on screen): config/messages.zh.yaml `unseen_fire_high` (high
            ground: "there is an enemy we cannot see up there, pull back or get vision"), else
@@ -110,7 +108,7 @@ class UnseenFire(BehaviorBase):
         self.pulls: dict[int, Pull] = {}
         self.last_human: dict[int, int] = {}  # unit -> loop of your latest command to it
         self.screen: str | None = None  # ASCII line for the screen with a notice
-        # the eligible units' hits, not the step their own stim starts (2026-11-26)
+        # the eligible units' hits, not the step their own stim starts
         self.watch = DamageWatch(skip_self=True)
         self._loop = -1
         self._notice: str | None = None
@@ -146,7 +144,7 @@ class UnseenFire(BehaviorBase):
             and u.type_name not in snap.non_army
             and u.type_name not in self.skip
             and u.speed > 0
-            and can_move(u)  # not in stasis, not rooted (deviation 108)
+            and can_move(u)  # not in stasis, not rooted
             and snap.alive(u.tag)
         )
 
@@ -194,7 +192,7 @@ class UnseenFire(BehaviorBase):
         c = self.fire_cfg
         self.explainer.remember(snap)
         self.watch.observe(snap, [u for u in snap.own.values() if self.eligible(u, snap)])
-        for tag, lost in self.watch.drops.items():  # not its own stim (2026-11-26)
+        for tag, lost in self.watch.drops.items():  # not its own stim
             u = snap.own[tag]
             if lost < c.min_damage or self.explainer.explained(u, snap):
                 continue
@@ -350,7 +348,7 @@ class UnseenFire(BehaviorBase):
         self._notice = NOTICE_HIGH if source is not None and source.high else NOTICE
 
     def notice(self, snap: Snapshot) -> str | None:
-        """A reminder key once when a fire begins (the pipeline speaks it; deviation 106)."""
+        """A reminder key once when a fire begins (the pipeline speaks it)."""
         key, self._notice = self._notice, None
         self.screen = SCREEN if key is not None else None
         return key

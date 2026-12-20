@@ -1,14 +1,9 @@
 """auto_deploy: units that fight deployed (sieged, burrowed) deploy once they stop, undeploy for
-your order to go somewhere, go there, and deploy again, each kind at its own place (Steven,
-2026-11-26; deviation 185). Shared by every race; the units are a table in config/default.yaml
-(`macro.auto_deploy.units`: Terran's siege tank, widow mine and liberator; Zerg and Protoss
-add theirs). A row with `auto: false` is left to you: the liberator by default (Steven,
-2026-12-14, "拿掉解放者"; deviation 297).
-
-  Steven: "有些兵种(比如寡妇雷和坦克), 默认都让它们埋地或者架起。但是如果我让它们往一个地方 A, 系统
-  能自动帮我把它们收起来、移动, 然后再重新放下去吗? 我不想每次都手动收放", "其他有些类似的兵种也都
-  可以照做" and "当然要根据兵种的不同情况, 选择不同的埋设位置。比如说, 寡妇雷稍微靠前埋一点, 坦克
-  可能往后架一点。", and of the liberator: "人族好像也有一个飞机, 也有类似的特性".
+your order to go somewhere, go there, and deploy again, each kind at its own place (a widow mine
+a little ahead, a tank a little behind), so you never deploy and undeploy them by hand. Shared
+by every race; the units are a table in config/default.yaml (`macro.auto_deploy.units`:
+Terran's siege tank, widow mine and liberator; Zerg and Protoss add theirs). A row with
+`auto: false` is left to you: the liberator by default.
 
 Mode off / remind / auto, default auto; `!deploy off|remind|auto`. Every step, for each unit of a
 kind in the table (finished, alive), in this order:
@@ -17,7 +12,7 @@ kind in the table (finished, alive), in this order:
                 unit, more than `far` (3) away: it undeploys and then gets your order again, the
                 same target (within order_wait_s, 6). Not for an attack on an enemy within its
                 reach (focus fire). SC2 drops a move to a sieged tank without an echo (scenario
-                terran_siege, 2026-11-26), so a deployed unit you had selected when you gave an
+                terran_siege), so a deployed unit you had selected when you gave an
                 order to others counts as ordered too (raw `is_selected`)
   on the way    a mobile unit under an attack order (or idle, holding; a plain move only with
                 `on_move`), with an enemy within `reach` + `engage_margin` and beyond
@@ -34,8 +29,8 @@ kind in the table (finished, alive), in this order:
                 (10), until your next order to it
   air           a row with keep_for_air (the liberator: 9): enemy air that close, it stays
                 mobile (its ground mode cannot shoot air), neither on the way nor stopped
-  safe first    a row with wait_safe (the observer, the overseer: 2026-11-26, "挨打时先躲, 部署
-                等它安全"): while an enemy has it within its range + reach_margin or it was
+  safe first    a row with wait_safe (the observer, the overseer: out of fire first, deploy once
+                it is safe): while an enemy has it within its range + reach_margin or it was
                 just hit (`unsafe`: SupportSafety.exposed, the pipeline wires it) it does not
                 deploy, neither on the way nor stopped. support_safety (55, above auto_deploy)
                 takes it out of fire, and turns a deployed one mobile again first
@@ -59,7 +54,7 @@ group) the point is `offset` before it, toward the nearest enemy within enemy_ra
 from our main base; with a group and no army in it, `offset` before where it stopped. On the
 way, the point is the nearest enemy ground unit in reach (its circle covers them).
 
-Zerg's rows (Steven, 2026-11-26: "你 A 或移动它们时, 拔起、走过去, 到了在菌毯上扎下"):
+Zerg's rows (on your a-move or move: uproot, walk there, root on creep):
   lurker      burrows at the army's front (`ahead`), and on the way like a tank
   crawlers    a spine or spore crawler (`engage: false`: never on the way) roots where it stops,
               `on_creep`: at the nearest free spot with creep under its whole footprint
@@ -69,18 +64,18 @@ Zerg's rows (Steven, 2026-11-26: "你 A 或移动它们时, 拔起、走过去, 
               else (your destination stays yours). The creep is the game's grid, read in
               bot_query one step late; before it is read, the root goes where the crawler stands.
 
-Other behaviors read `holding(tag, loop)` (common logic's march, 2026-11-26: deploy goes first):
-True while auto_deploy has the unit (deployed, deploying, undeploying for your order, walking to
-its place, going on after a deploy on the way); not while it walks under your order. And
-`deployed_types`: the deployed forms (never part of a group on the move).
+Other behaviors read `holding(tag, loop)` (march: deploy goes first): True while auto_deploy has
+the unit (deployed, deploying, undeploying for your order, walking to its place, going on after
+a deploy on the way); not while it walks under your order. And `deployed_types`: the deployed
+forms (never part of a group on the move).
 
-Steven's rule kept (deviation 185): it only deploys, undeploys and walks the last cells. It never
-picks another destination than yours. Leases are casts (LeaseRequest.cast, deviation 182): one
-command, done the next step, restore "keep", in no lease cap; macro leases, so a sieged tank (an
-immobile unit for micro) may be leased. priority 38, below every micro behavior (auto_join 40,
-kite 45...): a unit one of them holds is left to it. A unit you ordered by itself within
-`min_human_quiet_ms` (2 s) is not deployed (the lease rule), but your order is carried out at once.
-remind: "deploy_now" when one would deploy, "undeploy_now" when your order needs an undeploy.
+It only deploys, undeploys and walks the last cells: it never picks another destination than yours.
+Leases are casts (LeaseRequest.cast): one command, done the next step, restore "keep", in no lease
+cap; macro leases, so a sieged tank (an immobile unit for micro) may be leased. priority 38, below
+every micro behavior (auto_join 40, kite 45...): a unit one of them holds is left to it. A unit you
+ordered by itself within `min_human_quiet_ms` (2 s) is not deployed (the lease rule), but your order
+is carried out at once. remind: "deploy_now" when one would deploy, "undeploy_now" when your order
+needs an undeploy.
 """
 
 from __future__ import annotations
@@ -263,14 +258,14 @@ def footprint_on_creep(ground: GridCreep, center: Point, size: int) -> bool:
 
 class AutoDeploy(MacroBase):
     id = "auto_deploy"
-    cast_lease = True  # one-step commands in no lease cap (deviation 182)
+    cast_lease = True  # one-step commands in no lease cap
 
     def __init__(self, cfg: AutoDeployConfig, race: RaceProfile) -> None:
         super().__init__(cfg, race)
         self.deploy_cfg = cfg
         self.kinds: dict[str, Kind] = {}
         for mobile, row in cfg.units.items():
-            if not row.auto:  # all yours (the liberator by default, deviation 297)
+            if not row.auto:  # all yours (the liberator by default)
                 continue
             kind = Kind.of(mobile, row)
             self.kinds[mobile] = kind
@@ -314,7 +309,7 @@ class AutoDeploy(MacroBase):
 
     def wire(self, services: Services) -> None:
         """An observer (a wait_safe row) in danger is support_safety's, which takes it out
-        of fire first ("挨打时先躲, 部署等它安全", 2026-11-26)."""
+        of fire first; it deploys once it is safe."""
         super().wire(services)
         safety = services.behavior("support_safety")
         if isinstance(safety, SupportSafety):
@@ -618,7 +613,7 @@ class AutoDeploy(MacroBase):
     def _again(u: UnitView, order: Order, t: Track) -> Command:
         """Your order once more; an attack to a unit with no weapon (a mobile widow mine)
         as a move to the same place: SC2 refuses an attack to it alone, NotSupported
-        (scenario terran_deploy 2026-11-26, as the lease restore does: deviation 108), while
+        (scenario terran_deploy; the lease restore does the same), while
         your group's attack-move just moves it."""
         command = order.command()
         if command.ability_id in ATTACKS and u.weapon_cooldown < 0:

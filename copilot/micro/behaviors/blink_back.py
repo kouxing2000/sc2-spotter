@@ -1,6 +1,5 @@
 """blink_back: a stalker with no shields and low health blinks away from the enemy.
 
-Spec section 6:
   units    stalkers (`units`), with Blink researched (`upgrade` in the snapshot's upgrades)
   trigger  shield < `shield_below` (1.0: counts as 0), health_percentage < `hp_threshold` (0.5),
            blink off cooldown
@@ -9,7 +8,7 @@ Spec section 6:
   default  priority 80, at most 0.3 s, restore "idle"
 
 Blink cooldown is tracked locally per unit (`cooldown_s`, unverified) instead of asking the game
-for available abilities every step (section 6: that query is slow). "Away" needs an enemy within
+for available abilities every step (that query is slow). "Away" needs an enemy within
 `enemy_range`; with none in sight there is no direction to blink in, so no request.
 """
 

@@ -1,9 +1,8 @@
 """baneling_split: small units step away from an incoming baneling and from each other.
 
-Spec section 6:
-  units    configured types by the race played (`units.<race>`; spec: MARINE, MARAUDER;
-           Steven 2026-11-26, every race where it applies: zerglings, zealots and adepts...,
-           and the workers), ground, not burrowed
+  units    configured types by the race played (`units.<race>`, every race where it applies:
+           marines and marauders, zerglings, zealots and adepts..., and the workers), ground,
+           not burrowed
   trigger  an enemy baneling (types in `threats.banelings`) within `trigger_range` and approaching
   step     move away from the nearest baneling, plus a repulsion from nearby own ground units
   done     no baneling within `clear_range`
@@ -12,7 +11,7 @@ Spec section 6:
 "Approaching": the baneling got closer since the previous observation by at least
 `approach_min_closing`; on its first sighting (no previous position), it faces the unit within
 60 degrees. Distances are center to center. When no move target is pathable in any fan
-direction, the unit is not requested (section 6: give up).
+direction, the unit is not requested (it gives up).
 
 A worker's lease is not in rule 5's army share: workers are not army (army_count leaves them
 out), so the share would never let one step away.

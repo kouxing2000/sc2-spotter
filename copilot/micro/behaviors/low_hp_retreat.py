@@ -1,20 +1,19 @@
 """low_hp_retreat: a hurt ranged unit backs off behind its army (or to a medivac).
 
-Spec section 6:
   units    own ground ranged units: ground_range >= `min_range` (4, from game data)
   trigger  its life is low and an enemy within own range + 1. Low: what it has left, the hull
            and its shields (Protoss), below `hp_threshold` (0.35) of its hull's maximum
-           (2026-11-26, deviation 191: a stalker at 30% hull with 80 shields, 104 of 160, backed
-           off as if nearly dead; blink_back reads shields too). Without shields (Terran, Zerg,
-           or shields gone) it is the hull alone, as before: health_percentage < hp_threshold
+           (a stalker at 30% hull with 80 shields, 104 of 160, would otherwise back off as if
+           nearly dead; blink_back reads shields too). Without shields (Terran, Zerg, or shields
+           gone) it is the hull alone: health_percentage < hp_threshold
   step     move behind the own army centroid (away from the enemy), or to the nearest medivac
   done     every enemy that can hit ground is beyond its range + 2
   default  priority 50, at most 2.0 s, restore "idle" (do not send it back to die)
 
-Flying units (Steven, 2026-12-10; deviation 241), with `air`: own flying army units with a
-weapon (copilot/micro/air.py: the game data's ranges, `threats.weapon_ranges` for a void ray or
-a carrier; not `air_skip`, a sieged liberator), the same life rule. What threatens one is the
-enemy's anti-air: units with an air range, and turrets, spores, cannons, bunkers.
+Flying units, with `air`: own flying army units with a weapon (copilot/micro/air.py: the game
+data's ranges, `threats.weapon_ranges` for a void ray or a carrier; not `air_skip`, a sieged
+liberator), the same life rule. What threatens one is the enemy's anti-air: units with an air
+range, and turrets, spores, cannons, bunkers.
   trigger  low life and an anti-air within its air range, or our range against it, + 1
   step     a straight flight (no pathing) behind the own army's centroid (the army: ground and
            air), else to the nearest finished town hall of ours, if that line stays inside the
@@ -25,8 +24,8 @@ enemy's anti-air: units with an air range, and turrets, spores, cannons, bunkers
 A flyer that fires on a MOVE (a battlecruiser, a phoenix: scenario air_moving) keeps shooting
 on the way back by itself.
 
-Firing on the way back (Steven, 2026-12-14: "让残血撤退的机枪兵边退边打", then "没血了" a
-unit runs "越快越好"; deviation 290), with `fire_back`, ground units only:
+Firing on the way back (a hurt marine shoots as it backs off; a unit with almost no life left
+only runs, as fast as it can), with `fire_back`, ground units only:
   fire     life at or above `run_below` (and below hp_threshold: it is under the lease): each
            step, its weapon ready (weapon_cooldown at most kite's `ready_loops`) and an enemy it
            can shoot already in its range, FIRE_INSIDE inside it (kite's target: the least
@@ -34,11 +33,11 @@ unit runs "越快越好"; deviation 290), with `fire_back`, ground units only:
            cools down (or no target in range) the move back, as above. Never a step toward an
            enemy: one out of range is not attacked (FIRE_INSIDE: the unit goes on moving away
            for the step the order takes to land). Nothing else is weighed: no kite safety rule
-  run      life below run_below: the move back alone, every step, as before (a unit that drops
-           under it mid-lease stops shooting at once). run_below is 0 by default since
-           2026-12-14 (deviation 293: firing at 0.10 lost fewer marines or did more damage)
+  run      life below run_below: the move back alone, every step (a unit that drops under it
+           mid-lease stops shooting at once). run_below is 0 by default (firing at 0.10 lost
+           fewer marines or did more damage)
 The trigger, the move back and done are as above. Without `fire_back` (or without kite's
-helpers: a test's bare LowHpRetreat) the run alone, as before 2026-12-14. Flyers: the run alone
+helpers: a test's bare LowHpRetreat) the run alone. Flyers: the run alone
 (their line back avoids anti-air; a battlecruiser or a phoenix fires on the move anyway).
 
 Ranges are edge to edge (center distance minus both radii), as SC2 measures weapon range.
@@ -71,7 +70,7 @@ if TYPE_CHECKING:
 MEDIVAC = "MEDIVAC"
 # fire_back: the target this far inside our range (edge to edge). A retreating marine (3.15)
 # moves about 0.28 in a 2-loop step before the attack lands; a target past range would take a
-# step toward it (deviation 290)
+# step toward it
 FIRE_INSIDE = 0.25
 FALLBACK_STEP = 3.0  # no army and no medivac: step straight away from the enemy this far
 
@@ -103,7 +102,7 @@ class LowHpRetreat(BehaviorBase):
         return unit.ground_range >= self.retreat.min_range
 
     def threats_to(self, unit: UnitView, snap: Snapshot) -> list[UnitView]:
-        """What can shoot this unit: enemies with a ground range (a ground unit, as before),
+        """What can shoot this unit: enemies with a ground range (a ground unit),
         the enemy's anti-air (a flyer)."""
         return self.air.anti_air(snap) if unit.is_flying else self.threats(snap)
 
@@ -196,7 +195,7 @@ class LowHpRetreat(BehaviorBase):
         away = away_from(unit.position, enemy.position, unit.facing)
         return self.air.fly_point(unit, away, c.air_step, snap, c.air_margin)
 
-    # ------------------------------------------------------------ fire_back (deviation 290)
+    # ------------------------------------------------------------ fire_back
 
     def fights_back(self, unit: UnitView) -> bool:
         """It may fire on the way back: fire_back on, kite's helpers there, a ground unit with

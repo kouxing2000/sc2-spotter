@@ -1,5 +1,5 @@
-"""kite: stutter-step (Steven, 2026-11-23: ranged units "打一下就退一下" and "别人退了你就往上打";
-best "在我方兵少对方兵多的情况下" or against "近程的"). Deviation 93; flyers deviation 240.
+"""kite: stutter-step. A ranged unit shoots and steps back while its weapon cools, and moves in
+again when the enemy backs off; it pays most when outnumbered or against melee units.
 
   units    own ground army units with a ground weapon of at least `min_range` (game data); with
            `air`, own flying army units whose longer range is at least `min_range` (not
@@ -7,7 +7,7 @@ best "在我方兵少对方兵多的情况下" or against "近程的"). Deviatio
            have no weapon in the data, so no cooldown: out)
   when     every enemy that can hit it within `engage_radius` is one this unit can kite:
            our range against it beats its range against us by `range_margin` (a ground unit:
-           both ground ranges, as before; a flyer: ours against that enemy, air or ground, and
+           both ground ranges; a flyer: ours against that enemy, air or ground, and
            its air range: copilot/micro/air.py), and it is not faster than us
            (its speed: the game data's, or the fastest that type was seen moving in the last
            `speed_memory_s`: speedlings, creep, stim). So: melee units and shorter-ranged ones
@@ -28,9 +28,8 @@ best "在我方兵少对方兵多的情况下" or against "近程的"). Deviatio
            `defense_margin` (a bunker counts `bunker_range`; a flyer: anti-air structures'
            air range), or into enemies with more than `force_ratio` times the health we have
            near us. A flyer among ours all in the air, with air_focus on: an enemy that can
-           shoot air first, then the least health (deviation 306). With armed_first on (its
-           `kite_too`): an enemy with no weapon (larvae, eggs, an overlord) after an armed one
-           (deviation 312).
+           shoot air first, then the least health. With armed_first on (its `kite_too`): an
+           enemy with no weapon (larvae, eggs, an overlord) after an armed one.
   done     no enemy near, or one that cannot be kited (it out-ranges or outruns us), or beyond
            the leash with nothing in range, or none near that we can shoot
   targets  only enemies we can shoot: not burrowed, not invulnerable (UnitView.invulnerable:
@@ -38,17 +37,16 @@ best "在我方兵少对方兵多的情况下" or against "近程的"). Deviatio
            for `refused_target_s`), and on a spot we have vision of
            (`snap.enemy_unseen`). A roach shooting down from high ground we cannot see is in
            the observation, but SC2 does not carry out an attack ordered on it (it turns it
-           into an attack on a point, with no echo: simtest 2026-11-24, deviation 104). It
+           into an attack on a point, with no echo: seen in a simtest). It
            still counts as a threat (we step back from it), it is never attacked, and with
            only such enemies near, kite does not start (nothing to trade with). A ground unit
            attacks ground units; a flyer what its weapon can hit (a viking: air)
   default  priority 45 (below every other micro behavior), at most 12 s, restore "prior" (the
            order the human gave goes on: an a-move)
 
-Carriers (Steven, 2026-12-14: "我觉得航母才是最适合做放风筝的呀，打完就跑一下，防止母舰被打", then
-"按这个做"; deviation 301), with `carrier`: a carrier has no weapon in the data (no cooldown to
-time a step by), but its interceptors fight on while it stays within `carrier_leash` of their
-target (measured: scenario carrier_kite). Its own rule, for `carrier_types`:
+Carriers, with `carrier`: a carrier has no weapon in the data (no cooldown to time a step by),
+but its interceptors fight on while it stays within `carrier_leash` of their target (measured:
+scenario carrier_kite), so it can back off out of fire. Its own rule, for `carrier_types`:
   when     its interceptors are out (ours within carrier_leash of it) and an enemy it can shoot
            within its range (8) + LAUNCH_SLACK, both for `carrier_launch_s` without a break
            (it launches them one at a time, eight in 1.9 s, and a MOVE stops the launching:
@@ -56,10 +54,10 @@ target (measured: scenario carrier_kite). Its own rule, for `carrier_types`:
            within carrier_leash (the fight; `targetable`, no interceptor), and an enemy anti-air
            (copilot/micro/air.py: units, cannons, turrets, spores) is within its air range +
            `carrier_margin` of it, edge to edge, and none of those is faster than it (the speed
-           rule above: its speed, data or seen, at most ours + speed_margin; Steven,
-           2026-12-15: "只躲比它慢的防空", after scenario carrier_kite: backing off from four
-           hydralisks, 3.15 to the carrier's 2.62, it took 154 damage and killed two in 25 s,
-           standing 41 and all four in 14 s; its interceptors hit less while it moves)
+           rule above: its speed, data or seen, at most ours + speed_margin; only from slower
+           anti-air: in scenario carrier_kite, backing off from four hydralisks, 3.15 to the
+           carrier's 2.62, it took 154 damage and killed two in 25 s, standing 41 and all four
+           in 14 s; its interceptors hit less while it moves)
   step     while one is: a move `back_step` away from those (back_point: never closer to one,
            a clear flight), never farther than carrier_leash - `carrier_leash_margin` from the
            nearest enemy it can shoot (center to center); none that far: no step. Otherwise no
@@ -73,8 +71,8 @@ One command when the cycle turns (fired: back; ready: attack); a repeated one is
 not count in rule 5's army share by default (`army_share`): kiting keeps the human's attack
 going, and four stalkers could not kite together otherwise. A human group a-move on the ground
 (3+ units) keeps the lease and is restored at the end; any other order takes them back, a group
-right-click or move too (the lease rules; deviation 355).
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+right-click or move too (the lease rules).
+"""
 
 from __future__ import annotations
 
@@ -118,9 +116,9 @@ class Kite(BehaviorBase):
         self.launch_loops = seconds_to_loops(cfg.carrier_launch_s)
         # carrier -> (the loop it began launching, the loop it was last seen launching)
         self.launching: dict[int, tuple[int, int]] = {}
-        # air_focus (deviation 306): a flyer among ours all in the air shoots anti-air first
+        # air_focus: a flyer among ours all in the air shoots anti-air first
         self.focus: AirFocus | None = None
-        # armed_first (deviation 312): an armed enemy before a harmless one
+        # armed_first: an armed enemy before a harmless one
         self.armed: ArmedFirst | None = None
         self.enabled = lambda behavior_id: True
 
@@ -177,7 +175,7 @@ class Kite(BehaviorBase):
         ]
 
     def range_against(self, unit: UnitView, e: UnitView) -> float:
-        """Our range against this enemy: a ground unit's ground range (as before), a flyer's
+        """Our range against this enemy: a ground unit's ground range, a flyer's
         air or ground range as the enemy flies or not."""
         return self.air.against(unit, e) if unit.is_flying else unit.ground_range
 
@@ -278,7 +276,7 @@ class Kite(BehaviorBase):
             return True
         return self.beyond_leash(unit) and self.target_in_range(unit, snap) is None
 
-    # ------------------------------------------------------------ carriers (deviation 301)
+    # ------------------------------------------------------------ carriers
 
     def is_carrier(self, unit: UnitView, snap: Snapshot) -> bool:
         return (
@@ -368,7 +366,7 @@ class Kite(BehaviorBase):
 
     def targetable(self, e: UnitView, snap: Snapshot) -> bool:
         """An enemy an attack can be ordered on: not burrowed, not invulnerable (a stasis or
-        Nexus buff: CantTargetInvulnerableUnits, Zerg 2v2 value run 2026-11-25), its spot in
+        Nexus buff: CantTargetInvulnerableUnits, seen in a Zerg 2v2 game), its spot in
         our vision, and not one the game refused as a target within `refused_target_s`."""
         return (
             not e.is_burrowed
@@ -385,7 +383,7 @@ class Kite(BehaviorBase):
 
     def shoots(self, unit: UnitView, e: UnitView) -> bool:
         """Kite attacks this enemy: a ground unit ground units only (a siege tank told to chase
-        a viking was refused, MustTargetGroundUnits; test audit, 2026-11-25), a flyer what its
+        a viking was refused, MustTargetGroundUnits), a flyer what its
         weapon hits (a viking air units, a banshee ground units)."""
         return self.air.against(unit, e) > 0 if unit.is_flying else not e.is_flying
 
@@ -403,13 +401,13 @@ class Kite(BehaviorBase):
         ]
         if not close:
             return None
-        aa = self.anti_air_first(unit, snap)  # air_focus on, ours near all air (306)
+        aa = self.anti_air_first(unit, snap)  # air_focus on, ours near all air
         armed = self.armed if self.armed is not None and self.enabled(self.armed.id) else None
         return min(
             close,
             key=lambda e: (
                 aa and self.air.air(e) <= 0,
-                armed is not None and armed.ranks_last(e),  # armed_first on: harmless last (312)
+                armed is not None and armed.ranks_last(e),  # armed_first on: harmless last
                 e.hit_points,
                 edge(unit, e),
                 e.tag,
