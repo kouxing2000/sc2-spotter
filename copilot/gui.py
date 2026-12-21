@@ -130,6 +130,7 @@ from copilot.config import (
     hotkey_label,
 )
 from copilot.display import SC2, sc2_monitor, sc2_setting
+from copilot.error_box import log_error  # the window's own errors: runs/start-gui-error.log
 from copilot.gui_theme import (
     BG,
     BORDER,
@@ -209,6 +210,7 @@ from copilot.official_emblems import (
     EmblemError,
 )
 from copilot.official_emblems import download as download_emblems
+from copilot.preflight import installed_at
 from copilot.screens import Monitor
 from copilot.screens import find as find_screen
 from copilot.screens import monitors as list_monitors
@@ -221,7 +223,6 @@ if TYPE_CHECKING:
     from copilot.config import Config
 
 GUI_LOG = REPO_ROOT / "runs" / "start-gui.log"  # the last game's output (overwritten)
-ERROR_LOG = REPO_ROOT / "runs" / "start-gui-error.log"  # the window's own errors
 POLL_MS = 300
 LOG_LINES = 2000  # the window keeps this many lines of the game's output
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -811,7 +812,7 @@ class LauncherWindow:
         root.rowconfigure(0, weight=1)
         outer.columnconfigure(0, weight=1)
         # a window shorter than it asks for (a small screen) takes the room from the tabs, which
-        # scroll, and a little from the log; Same as, Start and the buttons keep theirs
+        # scroll, and a little from the log; the command line, Start and the buttons keep theirs
         outer.rowconfigure(1, weight=3, minsize=int(TAB_MIN_POINTS * u))
         outer.rowconfigure(5, weight=1, minsize=int(LOG_MIN_POINTS * u))
         pad = int(10 * u)
@@ -990,8 +991,9 @@ class LauncherWindow:
         matchup = (first.race, first.vs)
         swapped = swapped_build(last.get("build"), offered, *matchup, self.language)
         self.say_swapped(swapped, matchup)
-        if not self.maps:
-            self.status.set(t("gui_no_maps"))
+        if not self.maps:  # none: is StarCraft II itself missing, or only its maps?
+            found = maps_dir is not None and installed_at(maps_dir.parent)
+            self.status.set(t("gui_no_maps") if found else t("gui_no_sc2"))
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.fit_to_screen()
 
@@ -1871,7 +1873,8 @@ class LauncherWindow:
         Tk keeps the window within wm maxsize, the log gives up lines first (trim_log, once
         the window is shown and its text wrapped as it will be), and the tabs scroll in what
         is left. Placed inside that area, centred across (at 200% on a 1800-pixel screen the
-        window once asked for 2713 pixels and Windows cut off Same as, Start and the log)."""
+        window once asked for 2713 pixels and Windows cut off the command line, Start and the
+        log)."""
         root = self.root
         root.update_idletasks()
         size = (root.winfo_reqwidth(), root.winfo_reqheight())
@@ -2544,30 +2547,6 @@ def ask_to_download(root: Any, words: Words, folder: Path) -> bool:
 # ---------------------------------------------------------------- starting the window
 
 
-def show_error(text: str) -> None:
-    """A message box: started from the shortcut there is no console to print to."""
-    try:
-        import tkinter as tk
-        from tkinter import messagebox
-
-        root = tk.Tk()
-        root.withdraw()
-        messagebox.showerror(TITLE, text, parent=root)
-        root.destroy()
-    except Exception:  # no Tk at all: the error log is all there is
-        pass
-    log_error(text)
-
-
-def log_error(text: str) -> None:
-    """Add one error to ERROR_LOG with the time (kept: each run of the window adds to it)."""
-    from datetime import datetime
-
-    ERROR_LOG.parent.mkdir(parents=True, exist_ok=True)
-    with ERROR_LOG.open("a", encoding="utf-8") as fh:
-        fh.write(f"---- {datetime.now():%Y-%m-%d %H:%M:%S}\n{text.rstrip()}\n")
-
-
 def dpi_aware() -> None:
     """Sharp text on a scaled (Retina) display, as IDLE does; harmless where it fails."""
     try:
@@ -2579,6 +2558,10 @@ def dpi_aware() -> None:
 
 
 def run_gui(cfg: Config, config: Path | None = None, language: str | None = None) -> int:
+    """The window, until it is closed. An error while it is open: in a box and in the error
+    log, and the window stays. One before it is up (Tk, the build library, the window itself):
+    the half-made window closes and the error goes up to copilot/error_box.py guarded, which
+    `copilot gui` runs this in (a box without Tk)."""
     import tkinter as tk
 
     from copilot.coach.library import load_library
@@ -2588,19 +2571,20 @@ def run_gui(cfg: Config, config: Path | None = None, language: str | None = None
     root = tk.Tk()
 
     def report(kind: type[BaseException], value: BaseException, tb: Any) -> None:
-        text = "".join(traceback.format_exception(kind, value, tb))
-        log_error(text)
+        log = log_error("".join(traceback.format_exception(kind, value, tb)))
         from tkinter import messagebox
 
         words = ui_words(language or cfg.game.language)
-        messagebox.showerror(
-            TITLE, words("gui_error_details", error=value, log=ERROR_LOG), parent=root
-        )
+        messagebox.showerror(TITLE, words("gui_error_details", error=value, log=log), parent=root)
 
     root.report_callback_exception = report  # type: ignore[method-assign]
-    LauncherWindow(
-        root, cfg, load_library(), maps_dir=maps_folder(), config=config, language=language
-    )
+    try:
+        LauncherWindow(
+            root, cfg, load_library(), maps_dir=maps_folder(), config=config, language=language
+        )
+    except BaseException:
+        root.destroy()
+        raise
     root.mainloop()
     return 0
 

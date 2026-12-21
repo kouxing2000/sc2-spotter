@@ -332,7 +332,8 @@ def write_ico(picture: Picture, path: Path) -> Path:
 
 
 def game_exe() -> Path | None:
-    """`StarCraft II.exe` in the install preflight finds (SC2PATH or the default)."""
+    """`StarCraft II.exe` in the install preflight finds (resolve_root: SC2PATH, the default
+    folder, or Battle.net's record)."""
     import os
 
     from copilot.preflight import current_layout, resolve_root

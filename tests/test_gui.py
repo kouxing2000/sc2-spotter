@@ -396,12 +396,17 @@ def test_copilot_gui_opens_the_window(
     assert cli.main(["gui"]) == 0
     assert seen[0][0].game.race == "terran" and seen[0][1:] == (None, None)
     assert cli.main(["gui", "--lang", "en"]) == 0 and seen[1][2] == "en"
+    from copilot import error_box
+
     errors: list[str] = []
-    monkeypatch.setattr(gui, "show_error", errors.append)
+    monkeypatch.setattr(error_box, "message_box", errors.append)
+    monkeypatch.setattr(error_box, "ERROR_LOG", tmp_path / "runs" / "start-gui-error.log")
     bad = tmp_path / "bad.yaml"
     bad.write_text("game: { race: orc }\n", encoding="utf-8")
     assert cli.main(["gui", "--config", str(bad)]) == cli.EXIT_CONFIG_ERROR
     assert "unknown race 'orc'" in errors[0] and len(seen) == 2  # a message box, no window
+    assert "unknown race 'orc'" in error_box.ERROR_LOG.read_text(encoding="utf-8")
+    capsys.readouterr()  # the box's words on the console too
     old, new = tmp_path / "SC2 Copilot.lnk", tmp_path / "SC2 Spotter.lnk"
     monkeypatch.setattr(gui, "make_shortcut", lambda: gui.MadeShortcut(new, (old,)))
     assert cli.main(["gui", "--shortcut"]) == 0 and len(seen) == 2
@@ -448,6 +453,18 @@ def test_the_window_starts_on_the_defaults(root: Any, maps_dir: Path, tmp_path: 
     assert [e.value for e in window.map_entries] == ["Simple64", "Flat32"]  # real maps first
     assert window.map_entries[1].text.startswith("Flat32 (test)")
     assert not window.start_button.instate(["disabled"])
+
+
+def test_no_maps_says_whether_starcraft_itself_is_missing(root: Any, tmp_path: Path) -> None:
+    """No maps listed: when StarCraft II is not found the status line says how to point to it
+    (not "no maps"); when it is there and only the maps are missing, it says so."""
+    sc2 = tmp_path / "StarCraft II"
+    nowhere = make_window(root, sc2 / "Maps", tmp_path)
+    assert nowhere.status.get() == nowhere.words("gui_no_sc2")
+    assert "setx SC2PATH" in nowhere.status.get()
+    (sc2 / "Versions" / "Base98745").mkdir(parents=True)  # installed, no Maps folder
+    installed = make_window(root, sc2 / "Maps", tmp_path)
+    assert installed.status.get() == installed.words("gui_no_maps")
 
 
 def test_a_build_not_for_the_new_opponent_gives_way(

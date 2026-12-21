@@ -11,6 +11,9 @@ TODO.md
 dist/
 .claude/settings.local.json
 
+# Your own settings over config/default.yaml (config/user.example.yaml shows how).
+config/user.yaml
+
 # Your own pictures for the start window (images/README.md); not shipped with the repo.
 images/*.png
 images/maps/

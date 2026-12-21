@@ -347,7 +347,7 @@ def command(
 ) -> int:
     """`copilot maps get-melee [--accept-license] [--lang zh|en]`. 0: installed, or Simple64 was
     there already; 1 (EXIT_NOT_DONE): not accepted, or it failed; 3: no StarCraft II folder."""
-    from copilot.ui_text import system_language
+    from copilot.config import system_language
 
     def write(line: str) -> None:
         print(line, flush=True)

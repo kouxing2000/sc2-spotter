@@ -54,6 +54,7 @@ paths:
   install.ps1: unit             # the one-line install (tests/test_install_script.py)
   config/changed.yaml: unit     # this file (tests/test_changed.py)
   "config/ui.*.yaml": unit      # the start window's words
+  config/user.example.yaml: unit  # an example of config/user.yaml, all comments: no game reads it
   scenarios/changed.py: unit    # picks the items, plays no game
   scenarios/integrate.py: unit  # the merge rig
   spikes/__init__.py: smoke     # every copilot command imports SPIKES (copilot/main.py)
@@ -116,6 +117,7 @@ paths:
   # the start window, maps made in code, the README tables: no suite game
   copilot/gui.py: unit
   copilot/gui_theme.py: unit
+  copilot/error_box.py: unit    # the box when the start window cannot open
   copilot/app_icon.py: unit
   copilot/launcher.py: unit
   copilot/images.py: unit

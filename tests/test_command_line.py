@@ -44,7 +44,7 @@ OPTIONS = {
     # --display is
     "play": "--ai-build --ally --assist --build --config --difficulty --display --lang --map "
     "--mode --race --screen --teammate --vs",
-    "preflight": "",
+    "preflight": "--verbose",  # the details for developers too
     "runs": "--dry-run --kind --last action",  # prune [--dry-run]: old replays
     "scenario": "--assist --compare --config --display --drill --effect --gap --lang --matchup "
     "--race --realtime --screen --trials --waves name",
@@ -251,3 +251,23 @@ def test_burnysc2_s_private_parts_are_reached_through_compat() -> None:
 
     answer = asyncio.run(compat.raw_request(SimpleNamespace(_execute=execute), action="a"))
     assert answer == "response" and sent == [{"action": "a"}]
+
+
+def test_the_help_is_for_players() -> None:
+    """`copilot --help`: the players' commands, first the start window; the developer commands
+    in a list of their own at the end, each one still a command with its own options."""
+    parser = cli.build_parser()
+    text = parser.format_help()
+    head, developers = text.split("for developers (CONTRIBUTING.md)")
+    assert head.startswith("usage: copilot [-h] COMMAND ...")
+    assert "Start with: uv run copilot gui" in head and "config/user.yaml" in head
+    listed = re.findall(r"^    ([a-z]+)  ", head, flags=re.M)
+    assert listed[: len(cli.PLAYER_COMMANDS)] == list(cli.PLAYER_COMMANDS)
+    assert not set(listed) & set(cli.DEVELOPER_COMMANDS)
+    assert set(listed) | set(cli.DEVELOPER_COMMANDS) == set(commands(parser)) - {
+        name for name in commands(parser) if " " in name
+    }
+    assert re.findall(r"^  ([a-z]+) +\S", developers, flags=re.M) == list(cli.DEVELOPER_COMMANDS)
+    needs = {"suite": ["lean"], "integrate": ["a-branch"]}  # their required arguments
+    for name in cli.DEVELOPER_COMMANDS:
+        assert parser.parse_args([name, *needs.get(name, [])]).command == name

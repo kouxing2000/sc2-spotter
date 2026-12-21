@@ -24,6 +24,7 @@ from copilot.config import (
     TEAMMATE,
     TEAMMATE_MODES,
     WITH_TEAMMATE,
+    system_language,
 )
 from copilot.launcher import (
     DEFAULT_ALLY,
@@ -60,7 +61,6 @@ from copilot.launcher import (
     swapped_build,
 )
 from copilot.preflight import find_map
-from copilot.ui_text import system_language
 
 CFG = config({"game": {"language": "en"}})  # these tests read the English words
 LIBRARY = load_library()
@@ -265,18 +265,27 @@ def test_the_system_language_is_unknown_when_windows_cannot_say() -> None:
 def test_a_first_start_opens_in_windows_language(
     maps_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Nothing remembered and no --lang: Windows' display language (not Chinese for everyone).
-    A remembered language and --lang still win."""
+    """Nothing remembered and no --lang: the config's language, whose default (auto) is
+    Windows' display language (not Chinese for everyone); one written in the config is taken
+    as written. A remembered language and --lang still win."""
+    from copilot import config as settings
+    from copilot.config import LANGUAGE_ENV, Config, with_overrides
+
+    def auto() -> Config:  # read again each time (fakes.config keeps the first one)
+        return with_overrides(CFG, {"game": {"language": "auto"}})
+
     maps = installed_maps(maps_dir)
-    monkeypatch.setattr(launcher, "system_language", lambda: "en")
-    assert initial_choices(CFG, maps, LIBRARY, {}).language == "en"
-    assert initial_choices(CFG, maps, LIBRARY, {"language": "zh"}).language == "zh"
-    assert initial_choices(CFG, maps, LIBRARY, {}, language="zh").language == "zh"
-    monkeypatch.setattr(launcher, "system_language", lambda: "zh")
-    assert initial_choices(CFG, maps, LIBRARY, {}).language == "zh"
-    assert initial_choices(CFG, maps, LIBRARY, {"language": "en"}).language == "en"
-    monkeypatch.setattr(launcher, "system_language", lambda: None)  # cannot tell: the config's
-    assert initial_choices(CFG, maps, LIBRARY, {}).language == CFG.game.language
+    monkeypatch.delenv(LANGUAGE_ENV)  # the test run's pin (tests/conftest.py): the real rule
+    for windows in ("en", "zh"):
+        monkeypatch.setattr(settings, "system_language", lambda w=windows: w)
+        assert initial_choices(auto(), maps, LIBRARY, {}).language == windows
+        assert initial_choices(auto(), maps, LIBRARY, {"language": "zh"}).language == "zh"
+        assert initial_choices(auto(), maps, LIBRARY, {"language": "en"}).language == "en"
+        assert initial_choices(auto(), maps, LIBRARY, {}, language="zh").language == "zh"
+        # set in the config: that one, whatever Windows says
+        assert initial_choices(CFG, maps, LIBRARY, {}).language == CFG.game.language == "en"
+    monkeypatch.setattr(settings, "system_language", lambda: None)  # cannot tell: Chinese
+    assert initial_choices(auto(), maps, LIBRARY, {}).language == "zh"
 
 
 # ---------------------------------------------------------------- remembered choices

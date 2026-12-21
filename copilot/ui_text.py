@@ -8,7 +8,7 @@ The window always shows Chinese (Tk finds a font).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -43,28 +43,6 @@ class Words:
     def note(self, value: str) -> str:
         """The note beside a difficulty, a style or random (note_<value>), "" when none."""
         return self.table.get(f"note_{value}", "")
-
-
-CHINESE = 0x04  # the primary language id of every Chinese LANGID (zh-CN, zh-TW, zh-HK...)
-
-
-def system_language(langid: Callable[[], int] | None = None) -> str | None:
-    """The window's language when nothing was chosen yet (no --lang, no runs/start-last.json):
-    Windows' display language, "zh" for any Chinese, else "en" (so a first start is not in
-    Chinese for everyone). `langid`: GetUserDefaultUILanguage (tests
-    pass their own). Not Windows, or the call fails: None (the config's language)."""
-    if langid is None:
-        try:
-            import ctypes
-
-            langid = ctypes.windll.kernel32.GetUserDefaultUILanguage  # type: ignore[attr-defined]
-        except (AttributeError, ImportError, OSError):
-            return None
-    try:
-        lid = int(langid())
-    except (OSError, TypeError, ValueError):
-        return None
-    return "zh" if lid & 0x3FF == CHINESE else "en"
 
 
 @cache

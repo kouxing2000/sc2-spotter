@@ -21,9 +21,11 @@ game:
   # (logged with its traceback, said once) instead of ending the game; tests and scenarios
   # still stop on it. isolate | raise: always that.
   behavior_errors: play
-  # zh | en: the coach's voice and chat, the builds' words, the start window. The game screen
-  # is English in both. `copilot play --lang en`; the window remembers the last choice.
-  language: zh
+  # auto | zh | en: the coach's voice and chat, the builds' words, the start window. auto:
+  # Windows' display language (Chinese for any Chinese, else English; not Windows: Chinese).
+  # The game screen is English in both. `copilot play --lang en`; the window remembers the last
+  # choice.
+  language: auto
   # How StarCraft II opens for a game you play (play, the sandbox, the drill):
   # sc2 = as SC2's own setting (displaymode in Documents\StarCraft II\Variables.txt,
   # read only; not found: windowed), windowed, fullscreen, borderless (windowed fullscreen).
@@ -997,7 +999,8 @@ hotkeys:
 # macOS: `say -v <voice> -r <rate>`. Windows: SAPI5 through PowerShell, first enabled voice of
 # windows_culture, SAPI Rate windows_rate (-10..10; 2 is about say -r 220, unverified).
 # game.language en: voice_en / windows_culture_en instead (Windows: Microsoft Zira or David,
-# installed with English Windows); none installed: the coach speaks Chinese, with a warning.
+# installed with English Windows). No voice of the game's language installed: the coach speaks
+# the other language, with a warning; no voice of either: a warning that it is silent.
 voice:
   enabled: true
   voice: Tingting

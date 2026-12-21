@@ -1,6 +1,7 @@
 """`copilot` command line.
 
-copilot preflight                      check SC2, the map folder and Simple64
+copilot preflight [--verbose]          check SC2, the map folder and Simple64 (--verbose: the
+                                       details for developers too)
 copilot keytest [--seconds 30]         show how each mouse button / key press is named
 copilot gui [--lang zh|en] [--config F] [--shortcut]  the start window (copilot/gui.py): race,
                                        opponent, difficulty, AI style, map, build, assists,
@@ -124,9 +125,13 @@ DIFFICULTY_HELP = (
 )
 AI_BUILD_HELP = "computer style: RandomBuild, Rush, Timing, Power, Macro, Air (default RandomBuild)"
 MAP_HELP = "map name (default: game.map, Simple64; copilot gui shows the installed ones)"
-CONFIG_HELP = "YAML file merged over config/default.yaml"
+CONFIG_HELP = (
+    "YAML file merged over config/default.yaml (and over your config/user.yaml, for the commands "
+    "that read it: play, gui, keytest, builds, runs)"
+)
 LANG_HELP = (
-    "zh or en: the coach's voice and chat, the build words, the start window (game.language)"
+    "zh or en: the coach's voice and chat, the build words, the start window (default: "
+    "game.language, auto: Windows' display language)"
 )
 ASSIST_HELP = (
     "start an assist with this value, e.g. auto_gas=off, auto_join=off, coach=off (repeatable or "
@@ -167,10 +172,27 @@ def _load(args: argparse.Namespace) -> Any:
         raise SystemExit(EXIT_CONFIG_ERROR) from e
 
 
+# The commands whose config takes the player's own settings, config/user.yaml (copilot/config.py
+# user_config_path): the games a person plays and the tools around them. The test commands
+# (autotest, simtest, scenario, suite, builds --game, spike...) leave it out, so that a result
+# does not depend on one person's settings; --config still works for every command.
+WITH_USER_SETTINGS = ("play", "gui", "keytest", "builds", "runs")
+
+
+def user_settings(args: argparse.Namespace) -> Path | None:
+    """config/user.yaml for a command in WITH_USER_SETTINGS (not builds --game), else None."""
+    from copilot.config import user_config_path
+
+    command = getattr(args, "command", None)
+    if command not in WITH_USER_SETTINGS or getattr(args, "game", False):
+        return None
+    return user_config_path()
+
+
 def _load_unchecked(args: argparse.Namespace) -> Any:
     from copilot.config import RANDOM, load_config, with_overrides
 
-    cfg = load_config(args.config)
+    cfg = load_config(args.config, user=user_settings(args))
     changes: dict[str, Any] = {}
     game: dict[str, Any] = {}
     if getattr(args, "race", None):
@@ -379,13 +401,14 @@ def _cmd_docs(args: argparse.Namespace) -> int:
 
 
 def _cmd_gui(args: argparse.Namespace) -> int:
-    """The window (copilot/gui.py). Started from the shortcut there is no console: problems are
-    shown in a message box."""
-    from pydantic import ValidationError
-
-    from copilot import gui
+    """The window (copilot/gui.py). Started from the shortcut there is no console: a window
+    that cannot open says why in a message box and in runs/start-gui-error.log
+    (copilot/error_box.py), whatever failed: the config, Tk, copilot.gui itself."""
+    from copilot.error_box import guarded
 
     if args.shortcut:
+        from copilot import gui
+
         try:
             made = gui.make_shortcut()
         except (OSError, subprocess.CalledProcessError) as e:
@@ -395,11 +418,21 @@ def _cmd_gui(args: argparse.Namespace) -> int:
             print(f"removed {old}: the old name of this shortcut")
         print(f"made {made.path}: double-click it (or pin it) to open the SC2 Spotter window")
         return 0
+    return guarded(lambda: _open_window(args), language=args.lang)
+
+
+def _open_window(args: argparse.Namespace) -> int:
+    """`copilot gui`'s window, run inside error_box.guarded (the imports too)."""
+    from pydantic import ValidationError
+
+    from copilot.error_box import StartFailed
+
     try:
         cfg = _load_unchecked(args)
     except (ValidationError, ValueError, OSError) as e:
-        gui.show_error(f"config error:\n{e}")
-        return EXIT_CONFIG_ERROR
+        raise StartFailed(f"config error:\n{e}", EXIT_CONFIG_ERROR) from e
+    from copilot import gui
+
     return gui.run_gui(cfg, config=args.config, language=args.lang)
 
 
@@ -421,28 +454,42 @@ def _cmd_play(args: argparse.Namespace) -> int:
     return 1 if outcome.error else 0
 
 
+LANGUAGE_NAMES = {"zh": "Chinese", "en": "English"}
+ADD_VOICE = "Windows: Settings, Time & Language, Speech, Add voices; macOS: the voice {voice}"
 NO_VOICE = (
-    "[copilot] no {language} voice is installed (Windows: Settings, Time & Language, Speech, "
-    "add a voice; macOS: {voice}): the coach speaks Chinese this game"
+    "[copilot] no {language} voice is installed, so the coach speaks {other} this game (to hear "
+    "{language}, add a voice: " + ADD_VOICE + ")"
+)
+NO_VOICE_AT_ALL = (
+    "[copilot] no {language} voice is installed, and no {other} one either: the coach is silent "
+    "this game (add a voice: " + ADD_VOICE + ")"
 )
 
 
 def spoken_language(cfg: Any, installed: Callable[[Any], bool | None] | None = None) -> Any:
-    """A game a person plays with the voice on in English: is an English voice installed
-    (copilot/coach/voice.py installed, asked once here, before the game)? None installed: say
-    so and play the game in Chinese (its voice, chat and build words), rather than an English
-    line in a Chinese voice or none at all. Cannot tell (None): English as chosen."""
-    if cfg.game.language == "zh" or not cfg.voice.enabled:
+    """A game a person plays with the voice on: is a voice of its language installed
+    (copilot/coach/voice.py installed, asked here, before the game)? None installed: say so and
+    play the game in the other language (its voice, chat and build words) when that one has a
+    voice, rather than a line in the wrong voice or none at all; neither has one: say the coach
+    is silent, and keep the language. Cannot tell (None): the language as chosen."""
+    if not cfg.voice.enabled:
         return cfg
     from copilot.coach.voice import for_language
     from copilot.coach.voice import installed as voice_installed
     from copilot.config import with_overrides
 
-    voice = for_language(cfg.voice, cfg.game.language)
-    if (installed or voice_installed)(voice) is not False:
+    ask = installed or voice_installed
+    language = cfg.game.language
+    other = "en" if language == "zh" else "zh"
+    voice = for_language(cfg.voice, language)
+    if ask(voice) is not False:
         return cfg
-    print(NO_VOICE.format(language="English", voice=voice.voice), flush=True)
-    return with_overrides(cfg, {"game": {"language": "zh"}})
+    words = {"language": LANGUAGE_NAMES[language], "other": LANGUAGE_NAMES[other]}
+    if ask(for_language(cfg.voice, other)) is False:
+        print(NO_VOICE_AT_ALL.format(voice=voice.voice, **words), flush=True)
+        return cfg
+    print(NO_VOICE.format(voice=voice.voice, **words), flush=True)
+    return with_overrides(cfg, {"game": {"language": other}})
 
 
 def _cmd_scenario(args: argparse.Namespace) -> int:
@@ -595,10 +642,14 @@ def _prune_runs(*, dry_run: bool) -> int:
     opened, the ones a game's start passes over too, and every old test run goes (a game's start
     stops after LAUNCH_BUDGET_S)."""
     from copilot import runner
-    from copilot.config import load_config
+    from copilot.config import load_config, user_config_path
     from copilot.telemetry.prune import prune, report
 
-    settings = load_config().runs
+    try:
+        settings = load_config(user=user_config_path()).runs
+    except (ValueError, OSError) as e:  # config/user.yaml (a pydantic error is a ValueError)
+        print(f"config error:\n{e}", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
     keep, hours = settings.keep_replays, settings.test_replay_hours
     done = prune(
         runner.RUNS_DIR, keep, hours, days=settings.test_run_days, dry_run=dry_run, full=True
@@ -724,7 +775,7 @@ def _survey_table(rows: dict[str, dict[str, Any]]) -> str:
 
 
 def _cmd_preflight(args: argparse.Namespace) -> int:
-    return preflight.main()
+    return preflight.main(verbose=args.verbose)
 
 
 def _cmd_screens(args: argparse.Namespace) -> int:
@@ -829,6 +880,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     preflight_cmd = sub.add_parser(
         "preflight", help="check that StarCraft II and the Simple64 map are in place"
+    )
+    preflight_cmd.add_argument(
+        "--verbose", action="store_true", help="also the details for developers (dev: lines)"
     )
     preflight_cmd.set_defaults(func=_cmd_preflight)
     screens_cmd = sub.add_parser(
@@ -1104,7 +1158,40 @@ def build_parser() -> argparse.ArgumentParser:
         help="one of: " + ", ".join(sorted(SPIKES)),
     )
     spike.set_defaults(func=_cmd_spike)
+    _players_first(parser, sub)
     return parser
+
+
+# `copilot --help` lists the commands for players, in this order (any other command after
+# them); the DEVELOPER_COMMANDS are under "for developers" below them, and run as ever.
+PLAYER_COMMANDS = ("gui", "play", "preflight", "screens", "keytest", "maps", "runs", "builds")
+DEVELOPER_COMMANDS = ("autotest", "simtest", "scenario", "suite", "integrate", "spike", "docs")
+HELP_TOP = (
+    "SC2 Spotter: a practice partner for StarCraft II games against the computer.\n"
+    "Start with: uv run copilot gui (the start window), or uv run copilot play.\n"
+    "Each command has its own help: uv run copilot COMMAND --help"
+)
+HELP_SETTINGS = "Your own settings: config/user.yaml (config/user.example.yaml shows how)."
+
+
+def _players_first(parser: argparse.ArgumentParser, sub: Any) -> None:
+    """`copilot --help` for a player: their commands, then the developer commands in a short
+    list of their own (CONTRIBUTING.md has them). Only the help changes: argparse's list of
+    the subcommands it shows (`_choices_actions`); `sub.choices` keeps every command."""
+    shown = {action.dest: action for action in sub._choices_actions}
+    first = [shown[name] for name in PLAYER_COMMANDS if name in shown]
+    rest = [a for n, a in shown.items() if n not in PLAYER_COMMANDS + DEVELOPER_COMMANDS]
+    sub._choices_actions[:] = first + rest
+    sub.metavar = "COMMAND"
+    parser._positionals.title = "commands"  # not "positional arguments"
+    width = max(len(name) for name in DEVELOPER_COMMANDS)
+    developers = [
+        f"  {name:<{width}}  {shown[name].help}" for name in DEVELOPER_COMMANDS if name in shown
+    ]
+    parser.description = HELP_TOP
+    developers.insert(0, "for developers (CONTRIBUTING.md), each with its own --help:")
+    parser.epilog = "\n".join([HELP_SETTINGS, "", *developers])
+    parser.formatter_class = argparse.RawDescriptionHelpFormatter
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1136,7 +1223,8 @@ def quick_edit_wanted_off(args: argparse.Namespace) -> bool:
     from copilot.config import load_config
 
     try:
-        return bool(load_config(getattr(args, "config", None)).game.quick_edit_off)
+        config = load_config(getattr(args, "config", None), user=user_settings(args))
+        return bool(config.game.quick_edit_off)
     except Exception:
         return True
 
@@ -1218,7 +1306,8 @@ def _with_game_lock(command: Callable[[argparse.Namespace], int], args: argparse
 
     refuse_if_set(f"copilot {args.command}")
     try:
-        slots = load_config(getattr(args, "config", None)).limits.game_slots
+        config = load_config(getattr(args, "config", None), user=user_settings(args))
+        slots = config.limits.game_slots
     except Exception:  # a broken config: the command itself reports it
         slots = DEFAULT_SLOTS
     try:

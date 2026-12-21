@@ -62,6 +62,8 @@ uv run copilot docs --check   # only says whether they are out of date
 
 These need StarCraft II, run unattended (except where noted), and write their evidence to `runs\` (not in git): `runs\autotest\...`, `runs\scenario-...` and so on.
 
+`uv run copilot --help` lists the commands for players; these developer commands (autotest, simtest, scenario, suite, integrate, spike, docs) are in a short list at its end, and each has its own `--help`.
+
 ```powershell
 uv run copilot autotest --race terran --vs zerg,terran,protoss --fast   # the spotter plays by itself; each summary is checked
 uv run copilot autotest --race random --vs zerg --ai-build Rush --fast   # random race, the computer rushes

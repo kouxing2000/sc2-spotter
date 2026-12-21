@@ -13,6 +13,13 @@
   refuses with it there, before the machine's real game slots (copilot/no_sc2.py). In this
   process the two guards above do it, so `no_sc2.in_process_guard` is set here (tests drive
   main() with faked runners).
+- No test changes with the machine's display language (CI's runner is English, this machine may
+  be Chinese): game.language auto, the default, means Chinese in a test run and in every process
+  it starts (SC2_COPILOT_LANGUAGE, copilot/config.py auto_language). tests/test_launcher.py and
+  tests/test_languages.py test the real rule.
+- No test reads the player's own settings, config/user.yaml (SC2_COPILOT_USER_CONFIG empty, for
+  the session and every process it starts): a developer's hotkeys or language must not change
+  a test. tests/test_user_settings.py gives its own file.
 - No test prunes this checkout's own runs/ (the replays there are real ones):
   copilot/telemetry/prune.py's `prune` fails the test when its root is REPO/runs.
 - `@pytest.mark.slow`: a test that starts a real process (about a second each). They run by
@@ -46,6 +53,13 @@ from copilot import no_sc2 as no_sc2_env
 
 NO_SC2 = "pytest must not launch SC2; use copilot autotest / copilot scenario, or fake the runner"
 os.environ[no_sc2_env.ENV] = "1"  # the whole session, and every process it starts
+# game.language auto: Chinese, whatever the machine's language (copilot.config.LANGUAGE_ENV: the
+# name written out, so that copilot.config is not imported before dont_write_bytecode below;
+# tests/test_languages.py checks it)
+os.environ["SC2_COPILOT_LANGUAGE"] = "zh"
+# No test reads the settings of whoever runs it (config/user.yaml): copilot.config.USER_CONFIG_ENV
+# empty means none, here and in every process the session starts
+os.environ["SC2_COPILOT_USER_CONFIG"] = ""
 # pytest keeps each test module's assert-rewritten code in __pycache__ (gitignored) unless
 # writing bytecode is off. The Claude desktop app's shells set PYTHONDONTWRITEBYTECODE, and
 # every run there rewrote all the test modules again, in each worker: 23 s of collection
@@ -107,16 +121,6 @@ def private_game_lock(game_lock_dir: Path, monkeypatch: pytest.MonkeyPatch) -> P
     path = game_lock_dir / f"{next(_lock_numbers)}.sc2-copilot-game.lock"
     monkeypatch.setattr(game_lock, "LOCK_PATH", path)
     return path
-
-
-@pytest.fixture(autouse=True)
-def unknown_windows_language(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A first start's language (copilot.ui_text.system_language) is pinned to "cannot tell", so
-    it is the test config's, and a test does not change with the machine's display language
-    (CI's runner is English). tests/test_launcher.py tests the real one."""
-    import copilot.launcher as launcher
-
-    monkeypatch.setattr(launcher, "system_language", lambda: None)
 
 
 @pytest.fixture(autouse=True)

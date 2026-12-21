@@ -36,7 +36,7 @@ If the error came before the game had a folder, attach `runs\crash-<time>.log` i
 
 ## How to reproduce
 
-<!-- The command, or the start window's "Same as" line, for example:
+<!-- The command, or the start window's command line (click "Command ▸" under START GAME, then Copy), for example:
      uv run copilot play --race zerg --vs protoss --difficulty Hard --build roach -->
 
 ```powershell

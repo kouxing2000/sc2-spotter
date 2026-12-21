@@ -409,14 +409,14 @@ def test_no_starcraft_folder_changes_nothing(
 def test_the_language_is_windows_unless_chosen(
     sc2: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
 ) -> None:
-    from copilot import ui_text
+    from copilot import config
 
     (sc2 / "Melee").mkdir(parents=True)
     (sc2 / "Melee" / "Simple64.SC2Map").write_bytes(a_map("Simple64"))
-    monkeypatch.setattr(ui_text, "system_language", lambda: "zh")
+    monkeypatch.setattr(config, "system_language", lambda: "zh")
     assert run(sc2, monkeypatch) == 0
     assert "已经装好了" in capsys.readouterr().out
-    monkeypatch.setattr(ui_text, "system_language", lambda: None)
+    monkeypatch.setattr(config, "system_language", lambda: None)
     assert run(sc2, monkeypatch) == 0
     assert "is already installed" in capsys.readouterr().out
 

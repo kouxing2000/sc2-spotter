@@ -67,9 +67,12 @@ def as_installed(**changes: dict[str, int]) -> StableIds:
 
 
 def test_the_preflight_line(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A player's line says what it means for them and what to do; how a developer fixes it is
+    in `dev` (copilot preflight --verbose)."""
     path = tmp_path / "stableid.json"
     skipped = preflight.ids_check(path)  # no file and no build, so no repo copy
-    assert skipped.ok and skipped.level == "skip" and "skipped" in skipped.detail
+    assert skipped.ok and skipped.level == "skip" and "not checked now" in skipped.detail
+    assert "skipped" in skipped.dev and str(path) not in skipped.detail
     monkeypatch.setattr(ids, "used_names", lambda: {"Abilities": frozenset({"ATTACK_ATTACK"})})
 
     def check(file: StableIds) -> preflight.Check:
@@ -77,18 +80,25 @@ def test_the_preflight_line(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
         return preflight.ids_check(path, 98745)
 
     same = check(as_installed())
-    assert same.ok and same.level == "" and same.detail.endswith(": the same")
+    assert same.ok and same.level == "" and same.dev.endswith(": the same")
+    assert same.detail == "the ids the spotter uses are the game's (Base98745)"
+    # ids it does not use moved: nothing for a player to do, so an ok line
     moved = check(as_installed(Abilities={"SMART": 9999}, Buffs={"NULL": 9998}))
-    assert moved.ok and moved.level == "warn"
-    assert "stableid-98745.json" in moved.detail  # the repo's copy for the build
-    assert "1 abilities, 1 buffs moved; none the spotter uses" in moved.detail
+    assert moved.ok and moved.level == "" and moved.fix == ""
+    assert moved.detail.endswith("(Base98745; 2 others differ, none of them used)")
+    assert "stableid-98745.json" in moved.dev  # the repo's copy for the build
+    assert "1 abilities, 1 buffs moved; none the spotter uses" in moved.dev
     broken = check(as_installed(Abilities={"ATTACK_ATTACK": 9999}))
     assert not broken.ok and "AbilityId.ATTACK_ATTACK: 23 in burnysc2, 9999 in the game" in (
         broken.detail
     )
+    assert "git pull" in broken.fix and preflight.ISSUES_URL in broken.fix
+    assert "copilot/ids.py" not in broken.detail + broken.fix  # the developer's part: dev
+    assert "an overlay in copilot/ids.py" in broken.dev
     report = preflight.Report(Path("."), "test", [skipped, moved, broken])
     text = preflight.format_report(report)
-    assert "[skip] ids:" in text and "[warn] ids:" in text and "[FAIL] ids:" in text
+    assert "[skip] ids:" in text and "[ok] ids:" in text and "[FAIL] ids:" in text
+    assert "dev:" not in text and "overlay" in preflight.format_report(report, verbose=True)
 
 
 # ---------------------------------------------------------------- the game's list (repo copy)
@@ -150,32 +160,42 @@ def live_file(tmp_path: Path, drop: int = 0, unparsable: bool = False) -> Path:
 
 
 def test_a_live_file_the_parser_fails_on_is_called_another_data_set(tmp_path: Path) -> None:
+    """Checked against the repo's copy all the same: nothing wrong for a player (an ok line);
+    the developer's details say what the game's file is."""
     check = preflight.ids_check(live_file(tmp_path, drop=250, unparsable=True), BUILD)
-    assert check.ok and check.level == "warn"
-    assert "vs the repo's stableid-98745.json" in check.detail  # checked all the same
-    assert "is another data set (3888 abilities, 2010 units" in check.detail
-    assert "burnysc2's parser fails on it (KeyError 'friendlyname')" in check.detail
-    assert "a normal game rewrites it" in check.detail
+    assert check.ok and check.level == "" and "another data set" not in check.detail
+    assert "vs the repo's stableid-98745.json" in check.dev  # checked all the same
+    assert "is another data set (3888 abilities, 2010 units" in check.dev
+    assert "burnysc2's parser fails on it (KeyError 'friendlyname')" in check.dev
+    assert "a normal game rewrites it" in check.dev
 
 
 def test_a_live_file_with_fewer_abilities_is_called_another_data_set(tmp_path: Path) -> None:
     check = preflight.ids_check(live_file(tmp_path, drop=250), BUILD)
-    assert check.ok and check.level == "warn"
-    assert "the LotV list has 4137 abilities, 2010 units, 306 upgrades" in check.detail
+    assert check.ok and check.level == ""
+    assert "the LotV list has 4137 abilities, 2010 units, 306 upgrades" in check.dev
 
 
 def test_the_live_file_of_the_lotv_list_adds_nothing(tmp_path: Path) -> None:
     same = preflight.ids_check(live_file(tmp_path), BUILD)
     missing = preflight.ids_check(tmp_path / "none" / ids.FILE_NAME, BUILD)
-    assert same.detail == missing.detail and "another data set" not in same.detail
+    assert same.detail == missing.detail and same.dev == missing.dev
+    assert "another data set" not in same.dev
 
 
 def test_without_a_repo_copy_the_live_file_is_used_or_skipped(tmp_path: Path) -> None:
+    """A game patch the repo has no list for: the player is told the version is newer and what
+    to do if a game goes wrong (update, or an issue with the log); saving the game's list for
+    the repo is the developer's part."""
     new_build = 99999  # an SC2 patch: no repo copy yet
     good = preflight.ids_check(live_file(tmp_path), new_build)
     assert good.ok and good.level == "warn"
-    assert "vs the game's stableid.json (Base99999)" in good.detail
-    assert "no repo copy for Base99999" in good.detail and "stableid-99999.json" in good.detail
+    assert "(Base99999) is newer than this copy of the spotter knows" in good.detail
+    assert "git pull" in good.fix and "copilot.log" in good.fix
+    assert "vs the game's stableid.json (Base99999)" in good.dev
+    assert "no repo copy for Base99999" in good.dev and "stableid-99999.json" in good.dev
+    assert "stableid" not in good.detail + good.fix
     bad = preflight.ids_check(live_file(tmp_path, unparsable=True), new_build)
-    assert bad.ok and bad.level == "skip" and "another data set" in bad.detail
-    assert "KeyError(" not in bad.detail  # said in words, not as a repr
+    assert bad.ok and bad.level == "skip" and "another data set" in bad.dev
+    assert "not checked now" in bad.detail and "git pull" in bad.fix
+    assert "KeyError(" not in bad.dev  # said in words, not as a repr
