@@ -269,7 +269,8 @@ def test_the_shortcut_runs_the_window_without_a_console(
     assert gui.make_shortcut(tmp_path, run=run, **own) == gui.MadeShortcut(tmp_path / "x.lnk")
     env = seen[0]["env"]
     assert env["LNK_TARGET"] == str(uvw) and env["LNK_DIR"] == str(tmp_path)
-    assert env["LNK_ARGS"] == f'run --directory "{REPO_ROOT}" pythonw -m copilot.main gui'
+    assert env["LNK_ARGS"] == f'run --no-dev --directory "{REPO_ROOT}" pythonw -m copilot.main gui'
+    assert env["LNK_SAME"] == f'run --directory "{REPO_ROOT}" pythonw -m copilot.main gui'
     assert env["LNK_WORKDIR"] == str(REPO_ROOT) and env["LNK_NAME"] == "SC2 Spotter.lnk"
     assert env["LNK_OLD"] == "SC2 Copilot.lnk"  # the name before the rename
     said = f"replaced: {tmp_path / 'SC2 Copilot.lnk'}\n{tmp_path / 'x.lnk'}\n"
@@ -340,13 +341,14 @@ def test_a_real_shortcut_in_a_folder(tmp_path: Path, monkeypatch: pytest.MonkeyP
     own = own_pictures(tmp_path)
     own["images_dir"].mkdir()
     (own["images_dir"] / "icon.png").write_bytes(a_picture(90, 60).png())
-    ours = f'run --directory "{REPO_ROOT}" pythonw -m copilot.main gui'
-    # before the rename: this checkout's "SC2 Copilot.lnk", and in another folder
-    # one that runs another checkout
+    ours = f'run --no-dev --directory "{REPO_ROOT}" pythonw -m copilot.main gui'
+    before = f'run --directory "{REPO_ROOT}" pythonw -m copilot.main gui'  # before --no-dev
+    # before the rename: this checkout's "SC2 Copilot.lnk" (made before --no-dev), and in
+    # another folder one that runs another checkout
     old, theirs = tmp_path / "SC2 Copilot.lnk", tmp_path / "other" / "SC2 Copilot.lnk"
     theirs.parent.mkdir()
     powershell(
-        f"$w = New-Object -ComObject WScript.Shell; foreach ($x in @(@('{old}', '{ours}'), "
+        f"$w = New-Object -ComObject WScript.Shell; foreach ($x in @(@('{old}', '{before}'), "
         f"@('{theirs}', 'run --directory \"C:\\elsewhere\" pythonw -m copilot.main gui'))) "
         "{ $s = $w.CreateShortcut($x[0]); $s.TargetPath = 'uvw.exe'; $s.Arguments = $x[1]; "
         "$s.Save() }"

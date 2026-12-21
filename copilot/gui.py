@@ -77,7 +77,9 @@ command). The switch remembers the language at once (runs/start-last.json, with 
 choices untouched) and builds the window again with what was chosen in it.
 
 No console: the "SC2 Spotter" shortcut (`copilot gui --shortcut` makes it on the desktop) runs
-`uvw.exe run --directory <repo> pythonw -m copilot.main gui`. uvw and pythonw open no console
+`uvw.exe run --no-dev --directory <repo> pythonw -m copilot.main gui` (--no-dev: a player's
+install, `uv sync --no-dev` by install.ps1, does not get pytest, mypy and ruff at the first start;
+a developer's checkout keeps them: `uv run` takes nothing away). uvw and pythonw open no console
 window; the game process gets a hidden one, which the voice's PowerShell inherits. The window's
 icon and the shortcut's: images/icon.png when there is one (the shortcut's made into
 runs/copilot-icon.ico), else the copilot's own, drawn from StarCraft II's (gold, with a headset
@@ -2617,12 +2619,13 @@ $s.WorkingDirectory = $env:LNK_WORKDIR
 $s.IconLocation = $env:LNK_ICON
 $s.Description = 'SC2 Spotter: choose a game against the computer and play'
 $s.Save()
+$same = @($env:LNK_ARGS) + ($env:LNK_SAME -split '\|')
 foreach ($name in ($env:LNK_OLD -split '\|')) {
     if (-not $name) { continue }
     $old = Join-Path $dir $name
     if (-not (Test-Path -LiteralPath $old -PathType Leaf)) { continue }
     $o = $shell.CreateShortcut($old)
-    if ($o.Arguments -eq $env:LNK_ARGS) {
+    if ($same -contains $o.Arguments) {
         Remove-Item -LiteralPath $old
         Write-Output "replaced: $old"
     }
@@ -2672,12 +2675,14 @@ def shortcut_settings(
     cache_dir: Path = CACHE_DIR,
     ico: Path = SHORTCUT_ICO,
 ) -> dict[str, str]:
-    """What the shortcut runs: uv's windowless uvw, this repo's project, pythonw (no console);
-    its icon: shortcut_icon."""
+    """What the shortcut runs: uv's windowless uvw, this repo's project without the dev tools,
+    pythonw (no console); its icon: shortcut_icon. LNK_SAME: the arguments this checkout's
+    shortcut had before --no-dev (an old-named one with them is this checkout's too)."""
     return {
         "LNK_NAME": SHORTCUT_NAME,
         "LNK_TARGET": str(uvw),
-        "LNK_ARGS": f'run --directory "{repo}" pythonw -m copilot.main gui',
+        "LNK_ARGS": f'run --no-dev --directory "{repo}" pythonw -m copilot.main gui',
+        "LNK_SAME": f'run --directory "{repo}" pythonw -m copilot.main gui',
         "LNK_WORKDIR": str(repo),
         "LNK_ICON": shortcut_icon(uvw, images_dir, cache_dir, ico),
         "LNK_OLD": "|".join(OLD_SHORTCUT_NAMES),
