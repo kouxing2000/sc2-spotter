@@ -207,6 +207,7 @@ from copilot.official_emblems import (
     EmblemError,
 )
 from copilot.official_emblems import download as download_emblems
+from copilot.preflight import installed_at
 from copilot.screens import Monitor
 from copilot.screens import find as find_screen
 from copilot.screens import monitors as list_monitors
@@ -809,7 +810,7 @@ class LauncherWindow:
         root.rowconfigure(0, weight=1)
         outer.columnconfigure(0, weight=1)
         # a window shorter than it asks for (a small screen) takes the room from the tabs, which
-        # scroll, and a little from the log; Same as, Start and the buttons keep theirs
+        # scroll, and a little from the log; the command line, Start and the buttons keep theirs
         outer.rowconfigure(1, weight=3, minsize=int(TAB_MIN_POINTS * u))
         outer.rowconfigure(5, weight=1, minsize=int(LOG_MIN_POINTS * u))
         pad = int(10 * u)
@@ -988,8 +989,9 @@ class LauncherWindow:
         matchup = (first.race, first.vs)
         swapped = swapped_build(last.get("build"), offered, *matchup, self.language)
         self.say_swapped(swapped, matchup)
-        if not self.maps:
-            self.status.set(t("gui_no_maps"))
+        if not self.maps:  # none: is StarCraft II itself missing, or only its maps?
+            found = maps_dir is not None and installed_at(maps_dir.parent)
+            self.status.set(t("gui_no_maps") if found else t("gui_no_sc2"))
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.fit_to_screen()
 
@@ -1869,7 +1871,8 @@ class LauncherWindow:
         Tk keeps the window within wm maxsize, the log gives up lines first (trim_log, once
         the window is shown and its text wrapped as it will be), and the tabs scroll in what
         is left. Placed inside that area, centred across (at 200% on a 1800-pixel screen the
-        window once asked for 2713 pixels and Windows cut off Same as, Start and the log)."""
+        window once asked for 2713 pixels and Windows cut off the command line, Start and the
+        log)."""
         root = self.root
         root.update_idletasks()
         size = (root.winfo_reqwidth(), root.winfo_reqheight())

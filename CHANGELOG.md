@@ -9,6 +9,12 @@ All notable changes to SC2 Spotter are recorded here. The format follows [Keep a
 - StarCraft II installed outside `C:\Program Files (x86)` (on `D:`, say) is found without `SC2PATH`: when the environment variable is not set and the default folder is not there, the spotter takes the folder Battle.net recorded after the game's first start (`ExecuteInfo.txt` in your Documents folder, also when Documents is moved or on OneDrive). `uv run copilot preflight` says where the folder came from; the preflight, the start window and `copilot maps` all use the same one.
 - `uv run copilot preflight` speaks to players: when StarCraft II is not found it says how to point to an install in PowerShell (`setx SC2PATH "D:\Games\StarCraft II"`, then a new PowerShell window) before it mentions installing; ids that changed in the game but that the spotter does not use show as `[ok]`; a game version newer than the spotter knows, or an id the spotter uses that changed, says what to do (update the spotter, or open an issue with the output). The details for developers moved to `uv run copilot preflight --verbose`.
 
+### Fixed
+
+- The start window no longer says "No maps found" when StarCraft II itself was not found: it says so, and how to point to an install (start the game once from Battle.net, or `setx SC2PATH "D:\Games\StarCraft II"` in PowerShell).
+- The start window's note on a missing 2v2 teammate map named the wrong folder; it now gives the command that makes one: `uv run copilot maps make-team Flat64 2v2 --teammate`.
+- The bug report template called the start window's command line "Same as"; it is **Command ▸** under START GAME.
+
 ## [0.1.0] - 2026-12-20
 
 The first public release: a practice partner for StarCraft II games against the computer. It plays your side with you, takes a unit for a moment when it needs help, takes care of routine macro, and coaches you through a build order by voice, in Chinese or English. Tested with StarCraft II 5.0.17 (Base98745) on Windows 10.

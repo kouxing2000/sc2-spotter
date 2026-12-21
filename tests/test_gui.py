@@ -448,6 +448,18 @@ def test_the_window_starts_on_the_defaults(root: Any, maps_dir: Path, tmp_path: 
     assert not window.start_button.instate(["disabled"])
 
 
+def test_no_maps_says_whether_starcraft_itself_is_missing(root: Any, tmp_path: Path) -> None:
+    """No maps listed: when StarCraft II is not found the status line says how to point to it
+    (not "no maps"); when it is there and only the maps are missing, it says so."""
+    sc2 = tmp_path / "StarCraft II"
+    nowhere = make_window(root, sc2 / "Maps", tmp_path)
+    assert nowhere.status.get() == nowhere.words("gui_no_sc2")
+    assert "setx SC2PATH" in nowhere.status.get()
+    (sc2 / "Versions" / "Base98745").mkdir(parents=True)  # installed, no Maps folder
+    installed = make_window(root, sc2 / "Maps", tmp_path)
+    assert installed.status.get() == installed.words("gui_no_maps")
+
+
 def test_a_build_not_for_the_new_opponent_gives_way(
     root: Any, maps_dir: Path, tmp_path: Path
 ) -> None:
