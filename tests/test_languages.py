@@ -102,16 +102,16 @@ def test_auto_is_windows_display_language(
     monkeypatch: pytest.MonkeyPatch, windows: str | None, language: str
 ) -> None:
     """game.language auto (the default): Windows' display language, as the start window chose
-    its own (copilot/ui_text.py system_language); cannot tell: Chinese. zh or en written in the
+    its own (copilot/config.py system_language); cannot tell: Chinese. zh or en written in the
     config, and --lang, win over it; anything else is refused in words."""
     from pydantic import ValidationError
 
-    from copilot import ui_text
+    from copilot import config as settings
     from copilot.config import LANGUAGE_ENV, with_overrides
     from copilot.main import _load_unchecked, build_parser
 
     monkeypatch.delenv(LANGUAGE_ENV)
-    monkeypatch.setattr(ui_text, "system_language", lambda: windows)
+    monkeypatch.setattr(settings, "system_language", lambda: windows)
     cfg = load_config()
     assert with_overrides(cfg, {"game": {"language": "auto"}}).game.language == language
     for chosen in ("zh", "en"):
@@ -122,13 +122,42 @@ def test_auto_is_windows_display_language(
         with_overrides(cfg, {"game": {"language": "english"}})
 
 
+@pytest.mark.slow
+def test_the_config_loads_without_the_test_pin() -> None:
+    """A real start has no SC2_COPILOT_LANGUAGE: auto asks Windows while copilot.config loads
+    (its default GameConfig is built then). Once that went through copilot/ui_text.py, which
+    imports copilot.config: every command failed with an ImportError, and the test run's pin
+    hid it. So: a process without the pin."""
+    import subprocess
+    import sys
+
+    from copilot.config import LANGUAGE_ENV, REPO_ROOT
+
+    env = {k: v for k, v in os.environ.items() if k != LANGUAGE_ENV}
+    code = (
+        "from copilot.config import load_config, system_language; "
+        "print(load_config().game.language, system_language())"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        env=env,
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stderr
+    language, windows = done.stdout.split()
+    assert language == (windows if windows in LANGUAGES else "zh")
+
+
 def test_the_language_pin_is_read_as_auto_resolves(monkeypatch: pytest.MonkeyPatch) -> None:
     from copilot.config import LANGUAGE_ENV, auto_language
 
     monkeypatch.setenv(LANGUAGE_ENV, "en")
     assert auto_language() == "en"
     monkeypatch.setenv(LANGUAGE_ENV, "fr")  # not a language: Windows' (here: cannot tell)
-    monkeypatch.setattr("copilot.ui_text.system_language", lambda: None)
+    monkeypatch.setattr("copilot.config.system_language", lambda: None)
     assert auto_language() == "zh"
 
 

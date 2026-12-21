@@ -24,6 +24,7 @@ from copilot.config import (
     TEAMMATE,
     TEAMMATE_MODES,
     WITH_TEAMMATE,
+    system_language,
 )
 from copilot.launcher import (
     DEFAULT_ALLY,
@@ -60,7 +61,6 @@ from copilot.launcher import (
     swapped_build,
 )
 from copilot.preflight import find_map
-from copilot.ui_text import system_language
 
 CFG = config({"game": {"language": "en"}})  # these tests read the English words
 LIBRARY = load_library()
@@ -268,7 +268,7 @@ def test_a_first_start_opens_in_windows_language(
     """Nothing remembered and no --lang: the config's language, whose default (auto) is
     Windows' display language (not Chinese for everyone); one written in the config is taken
     as written. A remembered language and --lang still win."""
-    from copilot import ui_text
+    from copilot import config as settings
     from copilot.config import LANGUAGE_ENV, Config, with_overrides
 
     def auto() -> Config:  # read again each time (fakes.config keeps the first one)
@@ -277,14 +277,14 @@ def test_a_first_start_opens_in_windows_language(
     maps = installed_maps(maps_dir)
     monkeypatch.delenv(LANGUAGE_ENV)  # the test run's pin (tests/conftest.py): the real rule
     for windows in ("en", "zh"):
-        monkeypatch.setattr(ui_text, "system_language", lambda w=windows: w)
+        monkeypatch.setattr(settings, "system_language", lambda w=windows: w)
         assert initial_choices(auto(), maps, LIBRARY, {}).language == windows
         assert initial_choices(auto(), maps, LIBRARY, {"language": "zh"}).language == "zh"
         assert initial_choices(auto(), maps, LIBRARY, {"language": "en"}).language == "en"
         assert initial_choices(auto(), maps, LIBRARY, {}, language="zh").language == "zh"
         # set in the config: that one, whatever Windows says
         assert initial_choices(CFG, maps, LIBRARY, {}).language == CFG.game.language == "en"
-    monkeypatch.setattr(ui_text, "system_language", lambda: None)  # cannot tell: Chinese
+    monkeypatch.setattr(settings, "system_language", lambda: None)  # cannot tell: Chinese
     assert initial_choices(auto(), maps, LIBRARY, {}).language == "zh"
 
 

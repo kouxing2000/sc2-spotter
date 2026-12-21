@@ -12,6 +12,7 @@ yaml. Where a field keeps a Python default, it equals the yaml's value
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -112,14 +113,34 @@ AUTO_LANGUAGE = "auto"
 LANGUAGE_ENV = "SC2_COPILOT_LANGUAGE"
 
 
+CHINESE = 0x04  # the primary language id of every Chinese LANGID (zh-CN, zh-TW, zh-HK...)
+
+
+def system_language(langid: Callable[[], int] | None = None) -> str | None:
+    """Windows' display language, "zh" for any Chinese, else "en": what game.language auto
+    means (auto_language), so that a first start, of the start window or of `copilot play`, is
+    not in Chinese for everyone. `langid`: GetUserDefaultUILanguage (tests pass their own). Not
+    Windows, or the call fails: None (auto then means Chinese). Here, not in copilot/ui_text.py
+    (which imports this module and names it too): the config resolves auto while it loads."""
+    if langid is None:
+        try:
+            import ctypes
+
+            langid = ctypes.windll.kernel32.GetUserDefaultUILanguage  # type: ignore[attr-defined]
+        except (AttributeError, ImportError, OSError):
+            return None
+    try:
+        lid = int(langid())
+    except (OSError, TypeError, ValueError):
+        return None
+    return "zh" if lid & 0x3FF == CHINESE else "en"
+
+
 def auto_language() -> Language:
-    """What game.language auto means here: Windows' display language (copilot/ui_text.py
-    system_language: "zh" for any Chinese, else "en"); "zh" when it cannot be told (not
-    Windows); LANGUAGE_ENV when that is set to a language."""
+    """What game.language auto means here: Windows' display language (system_language);
+    "zh" when it cannot be told (not Windows); LANGUAGE_ENV when that is set to a language."""
     language = os.environ.get(LANGUAGE_ENV, "").strip()
     if language not in LANGUAGES:
-        from copilot.ui_text import system_language  # it imports this module
-
         language = system_language() or "zh"
     return "en" if language == "en" else "zh"
 
