@@ -6,6 +6,7 @@ All notable changes to SC2 Spotter are recorded here. The format follows [Keep a
 
 ### Added
 
+- A one-line install for Windows, no Git and no administrator rights needed: `powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/kouxing2000/sc2-spotter/master/install.ps1 | iex"` ([`install.ps1`](install.ps1)). It installs uv if needed, downloads the latest release into `%USERPROFILE%\sc2-spotter` (`-Dir`), installs Python and the packages (`uv sync --no-dev`), offers the Melee map pack (after Blizzard's license), runs `copilot preflight`, makes the desktop shortcut and opens the start window. Every step says what it does, in English or Chinese. Running the same line again updates: the new code replaces the old, files the new version no longer has are removed, and your `runs\`, pictures, `config\user.yaml` and `.venv` stay. `-China` uses mirrors for mainland China (uv from a PyPI mirror, packages from USTC's PyPI mirror, Python from NJU's); `-Ref`, `-ZipPath`, `-AcceptMapLicense`, `-NoShortcut`, `-NoLaunch`, `-Lang` are the other options.
 - `copilot maps get-melee`: downloads Blizzard's Melee map pack (Simple64 and the other test maps) into StarCraft II's `Maps\Melee`, after showing Blizzard's AI and Machine Learning License and asking you to type `yes` (`--accept-license` to skip the question, `--lang zh|en`). It does nothing when Simple64 is already installed, and never leaves a half-written Melee folder behind.
 
 ### Changed
