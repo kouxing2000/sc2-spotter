@@ -4,6 +4,10 @@ All notable changes to SC2 Spotter are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- `copilot maps get-melee`: downloads Blizzard's Melee map pack (Simple64 and the other test maps) into StarCraft II's `Maps\Melee`, after showing Blizzard's AI and Machine Learning License and asking you to type `yes` (`--accept-license` to skip the question, `--lang zh|en`). It does nothing when Simple64 is already installed, and never leaves a half-written Melee folder behind.
+
 ## [0.1.0] - 2026-12-20
 
 The first public release: a practice partner for StarCraft II games against the computer. It plays your side with you, takes a unit for a moment when it needs help, takes care of routine macro, and coaches you through a build order by voice, in Chinese or English. Tested with StarCraft II 5.0.17 (Base98745) on Windows 10.

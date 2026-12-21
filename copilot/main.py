@@ -1081,6 +1081,20 @@ def build_parser() -> argparse.ArgumentParser:
     survey.add_argument("maps", nargs="*", help="these maps (default: every one with 3+ starts)")
     survey.add_argument("--again", action="store_true", help="read the maps from SC2 again")
     survey.set_defaults(func=_cmd_maps_survey)
+    get_melee = maps_sub.add_parser(
+        "get-melee",
+        help="download Blizzard's Melee map pack (Simple64...) into StarCraft II's Maps/Melee "
+        "(asks you to accept Blizzard's AI and Machine Learning License; copilot/melee_pack.py)",
+    )
+    get_melee.add_argument(
+        "--accept-license",
+        action="store_true",
+        help="you accept Blizzard's AI and Machine Learning License: do not ask",
+    )
+    get_melee.add_argument(
+        "--lang", choices=["zh", "en"], help="the messages' language (default: Windows')"
+    )
+    get_melee.set_defaults(func=lambda a: importlib.import_module("copilot.melee_pack").cli(a))
     spike = sub.add_parser("spike", help="run one bot API spike (no id: list them)")
     spike.add_argument(
         "id",

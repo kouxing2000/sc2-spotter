@@ -51,6 +51,7 @@ paths:
   ".github/**": unit            # CI
   .gitignore: unit
   .gitattributes: unit
+  install.ps1: unit             # the one-line install (tests/test_install_script.py)
   config/changed.yaml: unit     # this file (tests/test_changed.py)
   "config/ui.*.yaml": unit      # the start window's words
   scenarios/changed.py: unit    # picks the items, plays no game
@@ -127,6 +128,7 @@ paths:
   # in every game, but no lean item plays a team game: the smoke set
   copilot/start_pins.py: smoke
   copilot/map_survey.py: unit   # `copilot maps survey`: no suite game
+  copilot/melee_pack.py: unit   # `copilot maps get-melee`: no game imports it
   # the maps for you alone: the coach's open_map line, the sim's natural
   copilot/map_terrain.py: [coach, simtest]
   config/map_terrain.yaml: [coach, simtest]

@@ -37,6 +37,7 @@ OPTIONS = {
     "integrate": "--apply --base --changed --keep --only --suite branches",
     "keytest": "--config --seconds",
     "maps": "",
+    "maps get-melee": "--accept-license --lang",  # the Melee map pack, after its license
     "maps make-team": "--teammate map teams",
     "maps survey": "--again maps",  # the ground for you alone
     # --display: how SC2 opens, only where a person plays; --screen: on which monitor, where
