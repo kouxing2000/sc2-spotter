@@ -1133,7 +1133,40 @@ def build_parser() -> argparse.ArgumentParser:
         help="one of: " + ", ".join(sorted(SPIKES)),
     )
     spike.set_defaults(func=_cmd_spike)
+    _players_first(parser, sub)
     return parser
+
+
+# `copilot --help` lists the commands for players, in this order (any other command after
+# them); the DEVELOPER_COMMANDS are under "for developers" below them, and run as ever.
+PLAYER_COMMANDS = ("gui", "play", "preflight", "screens", "keytest", "maps", "runs", "builds")
+DEVELOPER_COMMANDS = ("autotest", "simtest", "scenario", "suite", "integrate", "spike", "docs")
+HELP_TOP = (
+    "SC2 Spotter: a practice partner for StarCraft II games against the computer.\n"
+    "Start with: uv run copilot gui (the start window), or uv run copilot play.\n"
+    "Each command has its own help: uv run copilot COMMAND --help"
+)
+HELP_SETTINGS = "Your own settings: config/user.yaml (config/user.example.yaml shows how)."
+
+
+def _players_first(parser: argparse.ArgumentParser, sub: Any) -> None:
+    """`copilot --help` for a player: their commands, then the developer commands in a short
+    list of their own (CONTRIBUTING.md has them). Only the help changes: argparse's list of
+    the subcommands it shows (`_choices_actions`); `sub.choices` keeps every command."""
+    shown = {action.dest: action for action in sub._choices_actions}
+    first = [shown[name] for name in PLAYER_COMMANDS if name in shown]
+    rest = [a for n, a in shown.items() if n not in PLAYER_COMMANDS + DEVELOPER_COMMANDS]
+    sub._choices_actions[:] = first + rest
+    sub.metavar = "COMMAND"
+    parser._positionals.title = "commands"  # not "positional arguments"
+    width = max(len(name) for name in DEVELOPER_COMMANDS)
+    developers = [
+        f"  {name:<{width}}  {shown[name].help}" for name in DEVELOPER_COMMANDS if name in shown
+    ]
+    parser.description = HELP_TOP
+    developers.insert(0, "for developers (CONTRIBUTING.md), each with its own --help:")
+    parser.epilog = "\n".join([HELP_SETTINGS, "", *developers])
+    parser.formatter_class = argparse.RawDescriptionHelpFormatter
 
 
 def main(argv: list[str] | None = None) -> int:
