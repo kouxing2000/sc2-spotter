@@ -4,6 +4,10 @@ All notable changes to SC2 Spotter are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- Your own settings file, `config/user.yaml`: copy `config/user.example.yaml` (in PowerShell, in the spotter's folder: `Copy-Item config\user.example.yaml config\user.yaml`) and write only what you change, in the same sections as `config/default.yaml` (the language, the display mode, the hotkeys...). It is not in git, so `git pull` never overwrites it; `uv run copilot play`, the start window and the games it starts, `keytest`, `builds` and `runs` read it, the test commands do not, and `--config FILE` goes on top of it. A mistake in it stops the game before it starts with the file and the key named, for example `config/user.yaml: settings the spotter cannot use:` / `  hotkeys.mastr: no such setting (a typo? every setting is in config/default.yaml)`.
+
 ### Changed
 
 - StarCraft II installed outside `C:\Program Files (x86)` (on `D:`, say) is found without `SC2PATH`: when the environment variable is not set and the default folder is not there, the spotter takes the folder Battle.net recorded after the game's first start (`ExecuteInfo.txt` in your Documents folder, also when Documents is moved or on OneDrive). `uv run copilot preflight` says where the folder came from; the preflight, the start window and `copilot maps` all use the same one.

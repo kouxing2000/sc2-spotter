@@ -53,6 +53,7 @@ paths:
   .gitattributes: unit
   config/changed.yaml: unit     # this file (tests/test_changed.py)
   "config/ui.*.yaml": unit      # the start window's words
+  config/user.example.yaml: unit  # an example of config/user.yaml, all comments: no game reads it
   scenarios/changed.py: unit    # picks the items, plays no game
   scenarios/integrate.py: unit  # the merge rig
   spikes/__init__.py: smoke     # every copilot command imports SPIKES (copilot/main.py)

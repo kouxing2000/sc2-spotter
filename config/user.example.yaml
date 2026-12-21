@@ -1,0 +1,18 @@
+# Your own settings. Copy this file to config/user.yaml (in PowerShell, in the spotter's folder:
+# Copy-Item config\user.example.yaml config\user.yaml) and remove the # before the lines you
+# want. config/user.yaml is yours: it is not in git, so an update (git pull) never overwrites
+# it. `uv run copilot play`, the start window and the games it starts, keytest, builds and
+# runs read it; the test commands (autotest, scenario, simtest, suite) do not.
+#
+# Write only what you change: every setting, with its default and what it does, is in
+# config/default.yaml, and each section here is merged into that one. A setting the spotter
+# does not know, or a value it cannot use, is refused before the game starts, with the file
+# and the key named. `--config FILE` on the command line goes on top of this file.
+
+# game:
+#   language: en            # auto (Windows' display language, the default), zh or en
+#   display_mode: borderless  # sc2 (SC2's own setting), windowed, fullscreen, borderless
+
+# hotkeys:
+#   master: f13             # turns the spotter on and off (default: mouse5, the front side button)
+#   mute: f14               # mutes the voice (default: mouse4, the back side button)

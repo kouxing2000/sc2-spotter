@@ -1,5 +1,6 @@
-"""Configuration: `config/default.yaml`, optionally deep-merged with an override file, validated by
-pydantic.
+"""Configuration: `config/default.yaml`, deep-merged with the player's own settings
+(`config/user.yaml`, when there is one and the command takes it) and an override file
+(`--config`), validated by pydantic.
 
 Unit type names are checked against the installed burnysc2 enums at load time (rule 3), so a typo
 fails at start-up instead of silently never matching a unit.
@@ -23,6 +24,7 @@ from pydantic import (
     ConfigDict,
     Field,
     SerializeAsAny,
+    ValidationError,
     field_validator,
     model_validator,
 )
@@ -37,6 +39,11 @@ from copilot.screens import normalize as normalize_screen
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = REPO_ROOT / "config" / "default.yaml"
+# The player's own settings, merged over the defaults (load_config `user`; not in git:
+# config/user.example.yaml shows how). USER_CONFIG_ENV, when set, names another file instead
+# (empty: none); a test run empties it (tests/conftest.py)
+USER_CONFIG = REPO_ROOT / "config" / "user.yaml"
+USER_CONFIG_ENV = "SC2_COPILOT_USER_CONFIG"
 RACES_DIR = REPO_ROOT / "config" / "races"  # <race>.yaml: RaceConfig, below
 RACE_NAMES = ("terran", "protoss", "zerg")
 RANDOM = "random"  # game.race / opponent race: SC2 picks one of RACE_NAMES when the game starts
@@ -2714,11 +2721,83 @@ def _read_yaml(path: Path) -> dict[str, Any]:
     return data
 
 
+class SettingsFileError(ValueError):
+    """A player's settings file (config/user.yaml) that cannot be used, in plain words: the
+    file, each key and what is wrong with it."""
+
+
+def user_config_path() -> Path | None:
+    """The player's own settings: USER_CONFIG (config/user.yaml; it need not exist), or the
+    file USER_CONFIG_ENV names; that variable set but empty: none (a test run,
+    tests/conftest.py, so that a test never reads the settings of whoever runs it)."""
+    value = os.environ.get(USER_CONFIG_ENV)
+    if value is None:
+        return USER_CONFIG
+    return Path(value) if value.strip() else None
+
+
+def shown_path(path: Path) -> str:
+    """config/user.yaml for a file in the repo (as the player finds it there), else the path."""
+    try:
+        return path.resolve().relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def _read_settings(path: Path) -> dict[str, Any]:
+    """A settings file's mapping; YAML it cannot read, or a file that is not a mapping, is a
+    SettingsFileError that names the file and says what to do."""
+    name = shown_path(path)
+    try:
+        data = safe_load(path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as e:
+        where = getattr(e, "problem_mark", None)
+        line = f" (line {where.line + 1})" if where is not None else ""
+        problem = getattr(e, "problem", None) or "not YAML"
+        raise SettingsFileError(
+            f"{name}: the file cannot be read{line}: {problem}. Each line is `key: value`, "
+            "indented by two spaces under its section, as in config/user.example.yaml"
+        ) from e
+    if not isinstance(data, dict):
+        raise SettingsFileError(
+            f"{name}: the file must be settings (`section:` then `  key: value` lines), as in "
+            "config/user.example.yaml"
+        )
+    return data
+
+
+def settings_problems(path: Path, error: ValidationError) -> str:
+    """What is wrong in `path`, one line per key, in plain words (pydantic's own words where
+    they are plain enough)."""
+    lines = [f"{shown_path(path)}: settings the spotter cannot use:"]
+    for problem in error.errors():
+        key = ".".join(str(part) for part in problem["loc"])
+        message = str(problem["msg"]).removeprefix("Value error, ")
+        if problem["type"] == "extra_forbidden":
+            message = "no such setting (a typo? every setting is in config/default.yaml)"
+        elif problem["type"] != "value_error" and isinstance(
+            problem.get("input"), str | int | float | bool
+        ):
+            message += f", not {problem['input']!r}"
+        if key and not message.startswith(f"{key}:"):
+            message = f"{key}: {message}"
+        lines.append(f"  {message}")
+    lines.append(f"Change or remove these in {shown_path(path)}.")
+    return "\n".join(lines)
+
+
 def load_config(
-    override: Path | None = None, default: Path = DEFAULT_CONFIG, races_dir: Path = RACES_DIR
+    override: Path | None = None,
+    default: Path = DEFAULT_CONFIG,
+    races_dir: Path = RACES_DIR,
+    user: Path | None = None,
 ) -> Config:
-    """default.yaml, plus each race's config/races/<race>.yaml under `races`, then the override
-    file deep-merged onto both (it may change a race's settings: `races: {terran: ...}`)."""
+    """default.yaml, plus each race's config/races/<race>.yaml under `races`, then the player's
+    settings file `user` (user_config_path(); passed by the commands a player runs:
+    copilot/main.py) when it exists, then the override file (--config), each deep-merged onto
+    what came before (they may change a race's settings: `races: {terran: ...}`). The settings
+    file is checked on its own first: a problem in it is a SettingsFileError naming the file
+    and each key."""
     data = _read_yaml(default)
     races = dict(data.get("races") or {})
     for name in RACE_NAMES:
@@ -2726,6 +2805,12 @@ def load_config(
         if path.is_file():
             races[name] = deep_merge(_read_yaml(path), races.get(name) or {})
     data["races"] = races
+    if user is not None and user.is_file():
+        data = deep_merge(data, _read_settings(user))
+        try:
+            Config.model_validate(data)
+        except ValidationError as e:
+            raise SettingsFileError(settings_problems(user, e)) from e
     if override is not None:
         data = deep_merge(data, _read_yaml(override))
     return Config.model_validate(data)

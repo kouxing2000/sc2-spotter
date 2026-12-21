@@ -125,7 +125,10 @@ DIFFICULTY_HELP = (
 )
 AI_BUILD_HELP = "computer style: RandomBuild, Rush, Timing, Power, Macro, Air (default RandomBuild)"
 MAP_HELP = "map name (default: game.map, Simple64; copilot gui shows the installed ones)"
-CONFIG_HELP = "YAML file merged over config/default.yaml"
+CONFIG_HELP = (
+    "YAML file merged over config/default.yaml (and over your config/user.yaml, for the commands "
+    "that read it: play, gui, keytest, builds, runs)"
+)
 LANG_HELP = (
     "zh or en: the coach's voice and chat, the build words, the start window (default: "
     "game.language, auto: Windows' display language)"
@@ -169,10 +172,27 @@ def _load(args: argparse.Namespace) -> Any:
         raise SystemExit(EXIT_CONFIG_ERROR) from e
 
 
+# The commands whose config takes the player's own settings, config/user.yaml (copilot/config.py
+# user_config_path): the games a person plays and the tools around them. The test commands
+# (autotest, simtest, scenario, suite, builds --game, spike...) leave it out, so that a result
+# does not depend on one person's settings; --config still works for every command.
+WITH_USER_SETTINGS = ("play", "gui", "keytest", "builds", "runs")
+
+
+def user_settings(args: argparse.Namespace) -> Path | None:
+    """config/user.yaml for a command in WITH_USER_SETTINGS (not builds --game), else None."""
+    from copilot.config import user_config_path
+
+    command = getattr(args, "command", None)
+    if command not in WITH_USER_SETTINGS or getattr(args, "game", False):
+        return None
+    return user_config_path()
+
+
 def _load_unchecked(args: argparse.Namespace) -> Any:
     from copilot.config import RANDOM, load_config, with_overrides
 
-    cfg = load_config(args.config)
+    cfg = load_config(args.config, user=user_settings(args))
     changes: dict[str, Any] = {}
     game: dict[str, Any] = {}
     if getattr(args, "race", None):
@@ -611,10 +631,14 @@ def _prune_runs(*, dry_run: bool) -> int:
     opened, the ones a game's start passes over too, and every old test run goes (a game's start
     stops after LAUNCH_BUDGET_S)."""
     from copilot import runner
-    from copilot.config import load_config
+    from copilot.config import load_config, user_config_path
     from copilot.telemetry.prune import prune, report
 
-    settings = load_config().runs
+    try:
+        settings = load_config(user=user_config_path()).runs
+    except (ValueError, OSError) as e:  # config/user.yaml (a pydantic error is a ValueError)
+        print(f"config error:\n{e}", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
     keep, hours = settings.keep_replays, settings.test_replay_hours
     done = prune(
         runner.RUNS_DIR, keep, hours, days=settings.test_run_days, dry_run=dry_run, full=True
@@ -1141,7 +1165,8 @@ def quick_edit_wanted_off(args: argparse.Namespace) -> bool:
     from copilot.config import load_config
 
     try:
-        return bool(load_config(getattr(args, "config", None)).game.quick_edit_off)
+        config = load_config(getattr(args, "config", None), user=user_settings(args))
+        return bool(config.game.quick_edit_off)
     except Exception:
         return True
 
@@ -1223,7 +1248,8 @@ def _with_game_lock(command: Callable[[argparse.Namespace], int], args: argparse
 
     refuse_if_set(f"copilot {args.command}")
     try:
-        slots = load_config(getattr(args, "config", None)).limits.game_slots
+        config = load_config(getattr(args, "config", None), user=user_settings(args))
+        slots = config.limits.game_slots
     except Exception:  # a broken config: the command itself reports it
         slots = DEFAULT_SLOTS
     try:
