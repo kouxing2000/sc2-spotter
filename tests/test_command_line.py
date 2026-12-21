@@ -43,7 +43,7 @@ OPTIONS = {
     # --display is
     "play": "--ai-build --ally --assist --build --config --difficulty --display --lang --map "
     "--mode --race --screen --teammate --vs",
-    "preflight": "",
+    "preflight": "--verbose",  # the details for developers too
     "runs": "--dry-run --kind --last action",  # prune [--dry-run]: old replays
     "scenario": "--assist --compare --config --display --drill --effect --gap --lang --matchup "
     "--race --realtime --screen --trials --waves name",
