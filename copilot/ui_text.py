@@ -49,10 +49,10 @@ CHINESE = 0x04  # the primary language id of every Chinese LANGID (zh-CN, zh-TW,
 
 
 def system_language(langid: Callable[[], int] | None = None) -> str | None:
-    """The window's language when nothing was chosen yet (no --lang, no runs/start-last.json):
-    Windows' display language, "zh" for any Chinese, else "en" (so a first start is not in
-    Chinese for everyone). `langid`: GetUserDefaultUILanguage (tests
-    pass their own). Not Windows, or the call fails: None (the config's language)."""
+    """Windows' display language, "zh" for any Chinese, else "en": what game.language auto
+    means (copilot/config.py auto_language), so that a first start, of the window or of
+    `copilot play`, is not in Chinese for everyone. `langid`: GetUserDefaultUILanguage (tests
+    pass their own). Not Windows, or the call fails: None (auto then means Chinese)."""
     if langid is None:
         try:
             import ctypes

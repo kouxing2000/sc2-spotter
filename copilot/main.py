@@ -127,7 +127,8 @@ AI_BUILD_HELP = "computer style: RandomBuild, Rush, Timing, Power, Macro, Air (d
 MAP_HELP = "map name (default: game.map, Simple64; copilot gui shows the installed ones)"
 CONFIG_HELP = "YAML file merged over config/default.yaml"
 LANG_HELP = (
-    "zh or en: the coach's voice and chat, the build words, the start window (game.language)"
+    "zh or en: the coach's voice and chat, the build words, the start window (default: "
+    "game.language, auto: Windows' display language)"
 )
 ASSIST_HELP = (
     "start an assist with this value, e.g. auto_gas=off, auto_join=off, coach=off (repeatable or "
@@ -422,28 +423,42 @@ def _cmd_play(args: argparse.Namespace) -> int:
     return 1 if outcome.error else 0
 
 
+LANGUAGE_NAMES = {"zh": "Chinese", "en": "English"}
+ADD_VOICE = "Windows: Settings, Time & Language, Speech, Add voices; macOS: the voice {voice}"
 NO_VOICE = (
-    "[copilot] no {language} voice is installed (Windows: Settings, Time & Language, Speech, "
-    "add a voice; macOS: {voice}): the coach speaks Chinese this game"
+    "[copilot] no {language} voice is installed, so the coach speaks {other} this game (to hear "
+    "{language}, add a voice: " + ADD_VOICE + ")"
+)
+NO_VOICE_AT_ALL = (
+    "[copilot] no {language} voice is installed, and no {other} one either: the coach is silent "
+    "this game (add a voice: " + ADD_VOICE + ")"
 )
 
 
 def spoken_language(cfg: Any, installed: Callable[[Any], bool | None] | None = None) -> Any:
-    """A game a person plays with the voice on in English: is an English voice installed
-    (copilot/coach/voice.py installed, asked once here, before the game)? None installed: say
-    so and play the game in Chinese (its voice, chat and build words), rather than an English
-    line in a Chinese voice or none at all. Cannot tell (None): English as chosen."""
-    if cfg.game.language == "zh" or not cfg.voice.enabled:
+    """A game a person plays with the voice on: is a voice of its language installed
+    (copilot/coach/voice.py installed, asked here, before the game)? None installed: say so and
+    play the game in the other language (its voice, chat and build words) when that one has a
+    voice, rather than a line in the wrong voice or none at all; neither has one: say the coach
+    is silent, and keep the language. Cannot tell (None): the language as chosen."""
+    if not cfg.voice.enabled:
         return cfg
     from copilot.coach.voice import for_language
     from copilot.coach.voice import installed as voice_installed
     from copilot.config import with_overrides
 
-    voice = for_language(cfg.voice, cfg.game.language)
-    if (installed or voice_installed)(voice) is not False:
+    ask = installed or voice_installed
+    language = cfg.game.language
+    other = "en" if language == "zh" else "zh"
+    voice = for_language(cfg.voice, language)
+    if ask(voice) is not False:
         return cfg
-    print(NO_VOICE.format(language="English", voice=voice.voice), flush=True)
-    return with_overrides(cfg, {"game": {"language": "zh"}})
+    words = {"language": LANGUAGE_NAMES[language], "other": LANGUAGE_NAMES[other]}
+    if ask(for_language(cfg.voice, other)) is False:
+        print(NO_VOICE_AT_ALL.format(voice=voice.voice, **words), flush=True)
+        return cfg
+    print(NO_VOICE.format(voice=voice.voice, **words), flush=True)
+    return with_overrides(cfg, {"game": {"language": other}})
 
 
 def _cmd_scenario(args: argparse.Namespace) -> int:

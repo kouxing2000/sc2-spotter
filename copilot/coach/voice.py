@@ -30,9 +30,11 @@ Desktop), through a PromptBuilder in that voice's culture (another culture could
 voice). Checked into a WAV file: Huihui; "next: barracks" plus B B at Slow 3.6 s, against
 2.6 s said as a single line. macOS: `say -v -r`, the keys after a comma.
 
-English: `installed(cfg)` asks once, before the game (main.py, never in on_step), whether a voice
-of the language is installed; English Windows has Microsoft Zira and David (en-US). Without one
-main.py warns and the game speaks Chinese.
+Either language: `installed(cfg)` asks before the game (main.py spoken_language, never in
+on_step) whether a voice of the language is installed; English Windows has Microsoft Zira and
+David (en-US), Chinese Windows Microsoft Huihui (zh-CN). Without one main.py warns and the game
+speaks the other language when that one has a voice; with neither it warns that the coach is
+silent.
 """
 
 from __future__ import annotations

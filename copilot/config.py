@@ -11,6 +11,7 @@ yaml. Where a field keeps a Python default, it equals the yaml's value
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -103,6 +104,26 @@ LOOPS_PER_SECOND = 22.4
 # both (S4: only ASCII is drawn).
 LANGUAGES = ("zh", "en")
 Language = Literal["zh", "en"]
+# game.language auto (config/default.yaml's): Windows' display language, as the start window
+# opened in before (auto_language)
+AUTO_LANGUAGE = "auto"
+# zh or en: what auto means instead of Windows' display language. A test run sets it
+# (tests/conftest.py), so that a test does not change with the machine's language
+LANGUAGE_ENV = "SC2_COPILOT_LANGUAGE"
+
+
+def auto_language() -> Language:
+    """What game.language auto means here: Windows' display language (copilot/ui_text.py
+    system_language: "zh" for any Chinese, else "en"); "zh" when it cannot be told (not
+    Windows); LANGUAGE_ENV when that is set to a language."""
+    language = os.environ.get(LANGUAGE_ENV, "").strip()
+    if language not in LANGUAGES:
+        from copilot.ui_text import system_language  # it imports this module
+
+        language = system_language() or "zh"
+    return "en" if language == "en" else "zh"
+
+
 # game.display_mode: how StarCraft II opens for a game a person plays; sc2: as SC2's own setting
 # says (copilot/display.py)
 DISPLAY_MODES = ("sc2", "windowed", "fullscreen", "borderless")
@@ -263,7 +284,9 @@ class GameConfig(_Strict):
     # off for the game, its leases end with their restore, the voice says so once) and
     # raises in tests and scenarios; "isolate" / "raise" always do that.
     behavior_errors: Literal["play", "isolate", "raise"] = "play"
-    language: Language = "zh"  # LANGUAGES; `copilot play --lang en`
+    # LANGUAGES, or auto (the yaml's): Windows' display language (auto_language, resolved here,
+    # so the field is always zh or en); `copilot play --lang en`
+    language: Language = Field(default_factory=auto_language)
     # DISPLAY_MODES: how SC2 opens for a person's game (play, the sandbox, the drill);
     # unattended games are always windowed. `copilot play --display fullscreen`
     display_mode: DisplayMode = "sc2"
@@ -294,6 +317,16 @@ class GameConfig(_Strict):
     # off while the command runs, put back when it ends (copilot/console.py; copilot/main.py
     # main). false: put back as soon as the config is read
     quick_edit_off: bool = True
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def _auto_language(cls, v: Any) -> Any:
+        """auto: the language it means here; anything but auto, zh, en: said in words."""
+        if v == AUTO_LANGUAGE:
+            return auto_language()
+        if v not in LANGUAGES:
+            raise ValueError(f"auto, zh or en, not {v!r}")
+        return v
 
     @field_validator("team_ai_builds")
     @classmethod
@@ -1514,7 +1547,8 @@ class VoiceConfig(_Strict):
         "plan",
     )
     # game.language en: these instead of voice and windows_culture (copilot/coach/voice.py
-    # for_language); no English voice installed: the coach speaks Chinese (main.py says so)
+    # for_language); no voice of the game's language installed: the coach speaks the other
+    # language (main.py spoken_language says so)
     voice_en: str = "Samantha"
     windows_culture_en: str = "en-US"
 

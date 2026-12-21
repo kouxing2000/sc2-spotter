@@ -75,7 +75,7 @@ from copilot.config import (
 )
 from copilot.screens import is_value as is_screen
 from copilot.screens import normalize as normalize_screen
-from copilot.ui_text import system_language, ui_words
+from copilot.ui_text import ui_words
 
 if TYPE_CHECKING:
     from copilot.assists import Catalog
@@ -854,10 +854,11 @@ def initial_choices(
     given `catalog`; the team players: the last ones, else DEFAULT_ALLY / DEFAULT_OPPONENT;
     the 2v2 teammate: the last game's when a 2v2 map has its teammate version, else off). For
     the window (copilot/gui.py). `atlas`: map_atlas(maps), when already made. The language:
-    `language` (--lang), else the last one, else Windows' display language (system_language:
-    a first start opens in the player's language, not always the config's Chinese), else the
-    config's. The display and the screen: the last ones, else the config's
-    (game.display_mode, game.screen); which monitor a screen is, the window works out
+    `language` (--lang), else the last one, else the config's (game.language, whose default,
+    auto, is Windows' display language: a first start opens in the player's language, not always
+    in Chinese; one set in the config is taken as set). The display and the screen: the last
+    ones, else the config's (game.display_mode, game.screen); which monitor a screen is, the
+    window works out
     (copilot/gui.py). runs/start-last.json keeps the keys it always had (saved_form): an old
     one opens as it was, a file from before team games as a 1v1."""
     game, them = cfg.game, cfg.game.opponent
@@ -883,8 +884,7 @@ def initial_choices(
         mode=mode,
         allies=remembered_slots(last.get("allies"), DEFAULT_ALLIES),
         more_opponents=remembered_slots(last.get("more_opponents"), DEFAULT_OPPONENTS),
-        language=language
-        or _pick(last.get("language"), LANGUAGES, system_language() or cfg.game.language),
+        language=language or _pick(last.get("language"), LANGUAGES, cfg.game.language),
         display=_pick(last.get("display"), DISPLAY_MODES, game.display_mode),
         screen=_screen(last.get("screen"), game.screen),
         teammate=teammate,

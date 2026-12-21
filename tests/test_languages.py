@@ -8,6 +8,7 @@ warning when no English voice is installed.
 
 from __future__ import annotations
 
+import os
 import re
 import string
 from pathlib import Path
@@ -89,7 +90,46 @@ def test_chinese_is_the_default() -> None:
         or load_messages(race=race).language != "zh"
     ]
     assert wrong == []
-    assert load_config().game.language == "zh"
+    # the config's language: auto, Chinese in a test run (tests/conftest.py pins it by name)
+    from copilot.config import DEFAULT_CONFIG, LANGUAGE_ENV
+
+    assert safe_load(DEFAULT_CONFIG.read_text(encoding="utf-8"))["game"]["language"] == "auto"
+    assert os.environ[LANGUAGE_ENV] == "zh" and load_config().game.language == "zh"
+
+
+@pytest.mark.parametrize(("windows", "language"), [("zh", "zh"), ("en", "en"), (None, "zh")])
+def test_auto_is_windows_display_language(
+    monkeypatch: pytest.MonkeyPatch, windows: str | None, language: str
+) -> None:
+    """game.language auto (the default): Windows' display language, as the start window chose
+    its own (copilot/ui_text.py system_language); cannot tell: Chinese. zh or en written in the
+    config, and --lang, win over it; anything else is refused in words."""
+    from pydantic import ValidationError
+
+    from copilot import ui_text
+    from copilot.config import LANGUAGE_ENV, with_overrides
+    from copilot.main import _load_unchecked, build_parser
+
+    monkeypatch.delenv(LANGUAGE_ENV)
+    monkeypatch.setattr(ui_text, "system_language", lambda: windows)
+    cfg = load_config()
+    assert with_overrides(cfg, {"game": {"language": "auto"}}).game.language == language
+    for chosen in ("zh", "en"):
+        assert with_overrides(cfg, {"game": {"language": chosen}}).game.language == chosen
+    args = build_parser().parse_args(["play", "--lang", "en" if language == "zh" else "zh"])
+    assert _load_unchecked(args).game.language != language
+    with pytest.raises(ValidationError, match="auto, zh or en, not 'english'"):
+        with_overrides(cfg, {"game": {"language": "english"}})
+
+
+def test_the_language_pin_is_read_as_auto_resolves(monkeypatch: pytest.MonkeyPatch) -> None:
+    from copilot.config import LANGUAGE_ENV, auto_language
+
+    monkeypatch.setenv(LANGUAGE_ENV, "en")
+    assert auto_language() == "en"
+    monkeypatch.setenv(LANGUAGE_ENV, "fr")  # not a language: Windows' (here: cannot tell)
+    monkeypatch.setattr("copilot.ui_text.system_language", lambda: None)
+    assert auto_language() == "zh"
 
 
 def test_each_language_loads_with_its_punctuation() -> None:
@@ -185,28 +225,43 @@ def test_the_voice_of_each_language() -> None:
     assert (voice.voice, voice.windows_culture) == ("Tingting", "zh-CN")  # unchanged
 
 
-def test_no_english_voice_plays_in_chinese(capsys: pytest.CaptureFixture[str]) -> None:
-    """main.py, before a game you play: English chosen, no English voice installed -> the game
-    in Chinese with one warning; installed, or cannot tell -> English. No process is started."""
+def test_no_voice_of_the_language_plays_in_the_other(capsys: pytest.CaptureFixture[str]) -> None:
+    """main.py, before a game you play: no voice of the chosen language installed -> the game in
+    the other language, with one warning that says how to add one; no voice of either -> the
+    language as chosen and a warning that the coach is silent; installed, or cannot tell -> as
+    chosen. Both languages alike. No process is started."""
     from copilot.config import with_overrides
     from copilot.main import spoken_language
 
     english = with_overrides(load_config(), {"game": {"language": "en"}})
+    chinese = with_overrides(load_config(), {"game": {"language": "zh"}})
     asked: list[str] = []
 
-    def none(voice: Any) -> bool:
-        asked.append(voice.windows_culture)
-        return False
+    def only(culture: str | None) -> Any:
+        def installed(voice: Any) -> bool:
+            asked.append(voice.windows_culture)
+            return voice.windows_culture == culture
 
-    assert spoken_language(english, none).game.language == "zh"
-    assert asked == ["en-US"]
-    assert "no English voice is installed" in capsys.readouterr().out
-    assert spoken_language(english, lambda _: True).game.language == "en"
-    assert spoken_language(english, lambda _: None).game.language == "en"
+        return installed
+
+    assert spoken_language(english, only("zh-CN")).game.language == "zh"
+    assert asked == ["en-US", "zh-CN"]
+    out = capsys.readouterr().out
+    assert "no English voice is installed, so the coach speaks Chinese this game" in out
+    assert "Settings, Time & Language, Speech" in out
+    assert spoken_language(chinese, only("en-US")).game.language == "en"
+    assert "no Chinese voice is installed, so the coach speaks English" in capsys.readouterr().out
+    assert spoken_language(chinese, only(None)).game.language == "zh"  # neither: as chosen
+    assert "the coach is silent this game" in capsys.readouterr().out
+    for cfg in (english, chinese):
+        language = cfg.game.language
+        assert spoken_language(cfg, lambda _: True).game.language == language
+        assert spoken_language(cfg, lambda _: None).game.language == language
+    assert capsys.readouterr().out == ""
+    asked.clear()
     quiet = with_overrides(english, {"voice": {"enabled": False}})
-    assert spoken_language(quiet, none).game.language == "en"  # no voice: nothing to ask
-    assert spoken_language(load_config(), none).game.language == "zh"
-    assert asked == ["en-US"]
+    assert spoken_language(quiet, only(None)).game.language == "en"  # no voice: nothing to ask
+    assert asked == []
 
 
 def test_lang_on_the_command_line() -> None:

@@ -8,6 +8,8 @@ All notable changes to SC2 Spotter are recorded here. The format follows [Keep a
 
 - StarCraft II installed outside `C:\Program Files (x86)` (on `D:`, say) is found without `SC2PATH`: when the environment variable is not set and the default folder is not there, the spotter takes the folder Battle.net recorded after the game's first start (`ExecuteInfo.txt` in your Documents folder, also when Documents is moved or on OneDrive). `uv run copilot preflight` says where the folder came from; the preflight, the start window and `copilot maps` all use the same one.
 - `uv run copilot preflight` speaks to players: when StarCraft II is not found it says how to point to an install in PowerShell (`setx SC2PATH "D:\Games\StarCraft II"`, then a new PowerShell window) before it mentions installing; ids that changed in the game but that the spotter does not use show as `[ok]`; a game version newer than the spotter knows, or an id the spotter uses that changed, says what to do (update the spotter, or open an issue with the output). The details for developers moved to `uv run copilot preflight --verbose`.
+- The language follows Windows' display language by default (`game.language: auto`: Chinese for any Chinese Windows, else English), for `uv run copilot play` as for the start window, so an English Windows no longer gets a Chinese coach. `zh` or `en` set in your settings, `--lang`, or the window's language switch still win.
+- When no voice of the game's language is installed, the coach now says so for Chinese as well as English, and speaks the other language if that one has a voice; with neither installed it says the coach is silent, instead of saying nothing.
 
 ### Fixed
 
