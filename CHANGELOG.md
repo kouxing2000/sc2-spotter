@@ -21,6 +21,7 @@ All notable changes to SC2 Spotter are recorded here. The format follows [Keep a
 - The start window no longer says "No maps found" when StarCraft II itself was not found: it says so, and how to point to an install (start the game once from Battle.net, or `setx SC2PATH "D:\Games\StarCraft II"` in PowerShell).
 - The start window's note on a missing 2v2 teammate map named the wrong folder; it now gives the command that makes one: `uv run copilot maps make-team Flat64 2v2 --teammate`.
 - The bug report template called the start window's command line "Same as"; it is **Command ▸** under START GAME.
+- A start window that cannot open (a mistake in your settings, Tk missing, any error before the window is up) no longer vanishes without a word when started from the desktop shortcut: a Windows message box, in your language, says that the window could not open and why, what to try (`uv run copilot preflight`, then an issue with the log), and names the log, `runs\start-gui-error.log`, which has the details.
 
 ## [0.1.0] - 2026-12-20
 

@@ -394,12 +394,17 @@ def test_copilot_gui_opens_the_window(
     assert cli.main(["gui"]) == 0
     assert seen[0][0].game.race == "terran" and seen[0][1:] == (None, None)
     assert cli.main(["gui", "--lang", "en"]) == 0 and seen[1][2] == "en"
+    from copilot import error_box
+
     errors: list[str] = []
-    monkeypatch.setattr(gui, "show_error", errors.append)
+    monkeypatch.setattr(error_box, "message_box", errors.append)
+    monkeypatch.setattr(error_box, "ERROR_LOG", tmp_path / "runs" / "start-gui-error.log")
     bad = tmp_path / "bad.yaml"
     bad.write_text("game: { race: orc }\n", encoding="utf-8")
     assert cli.main(["gui", "--config", str(bad)]) == cli.EXIT_CONFIG_ERROR
     assert "unknown race 'orc'" in errors[0] and len(seen) == 2  # a message box, no window
+    assert "unknown race 'orc'" in error_box.ERROR_LOG.read_text(encoding="utf-8")
+    capsys.readouterr()  # the box's words on the console too
     old, new = tmp_path / "SC2 Copilot.lnk", tmp_path / "SC2 Spotter.lnk"
     monkeypatch.setattr(gui, "make_shortcut", lambda: gui.MadeShortcut(new, (old,)))
     assert cli.main(["gui", "--shortcut"]) == 0 and len(seen) == 2

@@ -116,6 +116,7 @@ paths:
   # the start window, maps made in code, the README tables: no suite game
   copilot/gui.py: unit
   copilot/gui_theme.py: unit
+  copilot/error_box.py: unit    # the box when the start window cannot open
   copilot/app_icon.py: unit
   copilot/launcher.py: unit
   copilot/images.py: unit

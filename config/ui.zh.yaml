@@ -169,6 +169,8 @@ gui_next_game: "选好下一局，按开始。"
 gui_copied: "命令已复制：在仓库文件夹里的 PowerShell 里粘贴运行。"
 gui_close_running: "有一局正在打。关掉这个窗口游戏也会继续（从星际2的菜单 F10 退出）。\n\n关掉窗口吗？"
 gui_error_details: "{error}\n\n（详情：{log}）"
+gui_start_failed: "星际陪练的窗口打不开。"
+gui_start_help: "在陪练文件夹里的 PowerShell 运行 uv run copilot preflight，检查星际2和地图；如果它说 READY，请到 https://github.com/kouxing2000/sc2-spotter/issues 提一个问题，附上下面这个文件。"
 # the map's start locations (copilot/map_preview.py)
 map_starts_unknown: "出生点：不知道"
 map_no_starts: "没有出生点：测试地图，不能用来打"

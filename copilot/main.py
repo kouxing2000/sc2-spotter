@@ -401,13 +401,14 @@ def _cmd_docs(args: argparse.Namespace) -> int:
 
 
 def _cmd_gui(args: argparse.Namespace) -> int:
-    """The window (copilot/gui.py). Started from the shortcut there is no console: problems are
-    shown in a message box."""
-    from pydantic import ValidationError
-
-    from copilot import gui
+    """The window (copilot/gui.py). Started from the shortcut there is no console: a window
+    that cannot open says why in a message box and in runs/start-gui-error.log
+    (copilot/error_box.py), whatever failed: the config, Tk, copilot.gui itself."""
+    from copilot.error_box import guarded
 
     if args.shortcut:
+        from copilot import gui
+
         try:
             made = gui.make_shortcut()
         except (OSError, subprocess.CalledProcessError) as e:
@@ -417,11 +418,21 @@ def _cmd_gui(args: argparse.Namespace) -> int:
             print(f"removed {old}: the old name of this shortcut")
         print(f"made {made.path}: double-click it (or pin it) to open the SC2 Spotter window")
         return 0
+    return guarded(lambda: _open_window(args), language=args.lang)
+
+
+def _open_window(args: argparse.Namespace) -> int:
+    """`copilot gui`'s window, run inside error_box.guarded (the imports too)."""
+    from pydantic import ValidationError
+
+    from copilot.error_box import StartFailed
+
     try:
         cfg = _load_unchecked(args)
     except (ValidationError, ValueError, OSError) as e:
-        gui.show_error(f"config error:\n{e}")
-        return EXIT_CONFIG_ERROR
+        raise StartFailed(f"config error:\n{e}", EXIT_CONFIG_ERROR) from e
+    from copilot import gui
+
     return gui.run_gui(cfg, config=args.config, language=args.lang)
 
 
