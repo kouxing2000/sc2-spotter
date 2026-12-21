@@ -1,6 +1,7 @@
 """`copilot` command line.
 
-copilot preflight                      check SC2, the map folder and Simple64
+copilot preflight [--verbose]          check SC2, the map folder and Simple64 (--verbose: the
+                                       details for developers too)
 copilot keytest [--seconds 30]         show how each mouse button / key press is named
 copilot gui [--lang zh|en] [--config F] [--shortcut]  the start window (copilot/gui.py): race,
                                        opponent, difficulty, AI style, map, build, assists,
@@ -724,7 +725,7 @@ def _survey_table(rows: dict[str, dict[str, Any]]) -> str:
 
 
 def _cmd_preflight(args: argparse.Namespace) -> int:
-    return preflight.main()
+    return preflight.main(verbose=args.verbose)
 
 
 def _cmd_screens(args: argparse.Namespace) -> int:
@@ -829,6 +830,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     preflight_cmd = sub.add_parser(
         "preflight", help="check that StarCraft II and the Simple64 map are in place"
+    )
+    preflight_cmd.add_argument(
+        "--verbose", action="store_true", help="also the details for developers (dev: lines)"
     )
     preflight_cmd.set_defaults(func=_cmd_preflight)
     screens_cmd = sub.add_parser(

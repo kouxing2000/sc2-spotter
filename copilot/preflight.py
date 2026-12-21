@@ -2,11 +2,21 @@
 
 burnysc2 resolves the install lazily and, when something is missing, either calls
 ``sys.exit(1)`` after a one-line log or raises a bare ``ValueError``/``KeyError``. These
-checks run first and say what is missing and how to fix it.
+checks run first and say what is missing and how to fix it, in words a player can act on (the
+details for developers: ``copilot preflight --verbose``).
 
-The resolution mirrors ``sc2/paths.py`` and ``sc2/maps.py`` (burnysc2 7.3.0); ``require``
-exports ``SC2PATH`` so burnysc2 resolves the same root instead of falling back to
-Battle.net's ``ExecuteInfo.txt`` or its own per-OS default.
+Where StarCraft II is (``resolve_root``, the one place every caller asks: the checks, the start
+window's map list, ``copilot maps``, the game's icon), in this order:
+
+  1. the SC2PATH environment variable, when set;
+  2. the OS's default folder (Windows: C:\\Program Files (x86)\\StarCraft II), when it is there;
+  3. the folder Battle.net recorded in ExecuteInfo.txt after the game's first start, when it is
+     there: on Windows under the user's real Documents folder (moved, or on OneDrive, it is
+     still found: copilot/display.py documents_folder), else ~/Documents;
+  4. not found: the default folder, and the first check says how to point to an install.
+
+The checks mirror ``sc2/paths.py`` and ``sc2/maps.py`` (burnysc2 7.3.0); ``require`` exports
+``SC2PATH`` so burnysc2 uses the same folder instead of resolving it again by itself.
 """
 
 from __future__ import annotations
@@ -29,6 +39,10 @@ class Layout:
     execute_info: Path  # Battle.net's record of the install, relative to the home folder
     cwd: str | None  # folder under the root that burnysc2 starts SC2 in
     mount_check: bool  # whether a /Volumes/<drive>/... root needs its drive mounted
+    # Battle.net's record relative to the user's Documents folder, where that folder can be
+    # elsewhere than under the home folder (Windows: moved, or on OneDrive); None: only
+    # execute_info
+    documents_info: Path | None = None
 
 
 # macOS: an install on an external drive (override with SC2PATH).
@@ -49,6 +63,7 @@ WINDOWS = Layout(
     execute_info=Path("Documents/StarCraft II/ExecuteInfo.txt"),
     cwd="Support64",
     mount_check=False,
+    documents_info=Path("StarCraft II/ExecuteInfo.txt"),
 )
 
 LAYOUTS = {"darwin": MAC, "win32": WINDOWS}
@@ -59,14 +74,24 @@ MAP_PACK_PASSWORD = "iagreetotheeula"
 
 EXIT_PREFLIGHT_FAILED = 3
 
+# where StarCraft II came from (Report.source; resolve_root)
+FROM_SC2PATH = "the SC2PATH environment variable"
+FROM_BATTLE_NET = "Battle.net's record of the install (ExecuteInfo.txt)"
+NOT_FOUND = "not found"
+# what a player does when the spotter needs a newer version of itself (the ids check)
+ISSUES_URL = "https://github.com/kouxing2000/sc2-spotter/issues"
+UPDATE = "update the spotter (in its folder: git pull, then uv sync)"
+EXAMPLE_ROOT = {"Windows": r"D:\Games\StarCraft II", "macOS": "/Applications/StarCraft II"}
+
 
 @dataclass(frozen=True)
 class Check:
     name: str
     ok: bool
     detail: str
-    fix: str = ""
+    fix: str = ""  # what to do: a FAIL's fix, or a warn / skip line's advice
     level: str = ""  # an ok check shown as "warn" or "skip" instead of "ok"
+    dev: str = ""  # details for developers: shown with --verbose only
 
 
 @dataclass
@@ -88,21 +113,88 @@ def current_layout() -> Layout | None:
     return LAYOUTS.get(sys.platform)
 
 
-def resolve_root(env: Mapping[str, str], layout: Layout) -> tuple[Path, str]:
-    """Return the StarCraft II root and where it came from."""
+def real_documents() -> Path | None:
+    """The user's Documents folder as Windows has it (copilot/display.py), None elsewhere."""
+    from copilot.display import documents_folder
+
+    return documents_folder()
+
+
+def _user_places(home: Path | None, documents: Path | None) -> tuple[Path, Path | None]:
+    """(home, Documents): this user's, unless the caller (a test) gives its own home; then only
+    the Documents it gives too, never this machine's."""
+    if home is None:
+        return Path.home(), documents if documents is not None else real_documents()
+    return home, documents
+
+
+def resolve_root(
+    env: Mapping[str, str],
+    layout: Layout,
+    home: Path | None = None,
+    documents: Path | None = None,
+) -> tuple[Path, str]:
+    """The StarCraft II folder and where it came from: SC2PATH; else the default folder when it
+    is there; else the one Battle.net recorded (battle_net_reported_root) when that is there;
+    else the default folder with NOT_FOUND. `home` and `documents`: this user's when not given
+    (a test gives its own home: _user_places)."""
     value = env.get("SC2PATH", "").strip()
     if value:
-        return Path(value).expanduser(), "SC2PATH environment variable"
-    return layout.default_root, f"project default for {layout.name} (copilot/preflight.py)"
+        return Path(value).expanduser(), FROM_SC2PATH
+    if layout.default_root.is_dir():
+        return layout.default_root, f"the default folder for {layout.name}"
+    home, documents = _user_places(home, documents)
+    reported = battle_net_reported_root(home, layout, documents)
+    if reported is not None and reported.is_dir():
+        return reported, FROM_BATTLE_NET
+    return layout.default_root, NOT_FOUND
 
 
-def battle_net_reported_root(home: Path, layout: Layout) -> Path | None:
-    """The install root Battle.net recorded after the game's first launch, if any."""
-    info = home / layout.execute_info
-    if not info.is_file():
-        return None
-    match = re.search(r" = (.*)Versions", info.read_text(encoding="utf-8", errors="replace"))
-    return Path(match.group(1)) if match else None
+def execute_info_files(home: Path, layout: Layout, documents: Path | None = None) -> list[Path]:
+    """Where Battle.net's ExecuteInfo.txt may be, in the order read: under `documents` (the
+    real Documents folder) first, then under the home folder."""
+    files = []
+    if documents is not None and layout.documents_info is not None:
+        files.append(documents / layout.documents_info)
+    under_home = home / layout.execute_info
+    if under_home not in files:
+        files.append(under_home)
+    return files
+
+
+def battle_net_reported_root(
+    home: Path, layout: Layout, documents: Path | None = None
+) -> Path | None:
+    """The install root Battle.net recorded after the game's first launch, if any (the first
+    of execute_info_files that names one)."""
+    for info in execute_info_files(home, layout, documents):
+        if not info.is_file():
+            continue
+        text = info.read_text(encoding="utf-8", errors="replace")
+        match = re.search(r" = (.*)Versions", text)
+        if match:
+            return Path(match.group(1))
+    return None
+
+
+def set_root_command(layout: Layout, folder: Path | str, example: bool = False) -> str:
+    """How a player points the spotter at `folder` for good, in their shell (`example`: a
+    folder to put theirs in place of)."""
+    yours = " (your folder)" if example else ""
+    if layout.name == WINDOWS.name:
+        return f'in PowerShell, setx SC2PATH "{folder}"{yours}, then open a new PowerShell window'
+    return f'add export SC2PATH="{folder}"{yours} to your shell profile, then open a new terminal'
+
+
+def _not_found_fix(layout: Layout) -> str:
+    example = EXAMPLE_ROOT[layout.name]
+    return (
+        "if StarCraft II is installed, start it once from the Battle.net app (it then records "
+        "where it is, and the spotter finds it), or point the spotter to the folder it is "
+        f"installed in: {set_root_command(layout, example, True)}, and run this again. Not "
+        "installed yet: install StarCraft II with the Battle.net app (the free "
+        "Starter Edition is enough) and start it once"
+    )
 
 
 def base_build_dirs(versions: Path) -> tuple[list[tuple[int, Path]], list[Path]]:
@@ -173,14 +265,25 @@ def find_map(maps_dir: Path, name: str) -> Path | None:
     return next((f for f in map_files(maps_dir) if f.stem == name), None)
 
 
-def maps_folder(env: Mapping[str, str] | None = None, layout: Layout | None = None) -> Path | None:
+def maps_folder(
+    env: Mapping[str, str] | None = None,
+    layout: Layout | None = None,
+    home: Path | None = None,
+    documents: Path | None = None,
+) -> Path | None:
     """The Maps folder burnysc2 will use (the same root as run_checks), or None on an OS the
     project does not run on."""
     layout = current_layout() if layout is None else layout
     if layout is None:
         return None
-    root, _ = resolve_root(os.environ if env is None else env, layout)
+    root, _ = resolve_root(os.environ if env is None else env, layout, home, documents)
     return _maps_dir(root)
+
+
+def installed_at(root: Path) -> bool:
+    """Does `root` look like a StarCraft II install (its Versions folder is there)? The start
+    window tells "StarCraft II not found" from "no maps" by it."""
+    return (root / "Versions").is_dir()
 
 
 def _install_maps_fix(root: Path, layout: Layout) -> str:
@@ -203,10 +306,12 @@ def run_checks(
     env: Mapping[str, str] | None = None,
     home: Path | None = None,
     layout: Layout | None = None,
+    documents: Path | None = None,
 ) -> Report:
-    """Run the checks in dependency order, stopping at the first failure."""
+    """Run the checks in dependency order, stopping at the first failure. `home` and
+    `documents`: this user's when not given (a test gives its own home: _user_places)."""
     env = os.environ if env is None else env
-    home = Path.home() if home is None else home
+    home, documents = _user_places(home, documents)
     layout = current_layout() if layout is None else layout
     if layout is None:
         report = Report(root=Path(env.get("SC2PATH", "")), source="unsupported OS")
@@ -220,16 +325,16 @@ def run_checks(
         )
         return report
 
-    root, source = resolve_root(env, layout)
+    root, source = resolve_root(env, layout, home, documents)
     checks: list[Check] = []
     hints: list[str] = []
     report = Report(root=root, source=source, checks=checks, hints=hints)
 
-    reported = battle_net_reported_root(home, layout)
-    if reported is not None and reported.resolve() != root.resolve():
+    reported = battle_net_reported_root(home, layout, documents)
+    if reported is not None and reported.is_dir() and reported.resolve() != root.resolve():
         hints.append(
-            f"Battle.net's ExecuteInfo.txt says StarCraft II is at {reported}; "
-            f'if that is the real install, run with SC2PATH="{reported}"'
+            f"Battle.net's ExecuteInfo.txt says StarCraft II is at {reported}; if that is the "
+            f"install to use: {set_root_command(layout, reported)}"
         )
 
     def fail(name: str, detail: str, fix: str) -> Report:
@@ -249,11 +354,19 @@ def run_checks(
         checks.append(Check("drive mounted", True, str(volume)))
 
     if not root.is_dir():
+        if source == FROM_SC2PATH:
+            return fail(
+                "StarCraft II folder",
+                f"{root} does not exist (the SC2PATH environment variable names it)",
+                "SC2PATH must name the folder StarCraft II is installed in (the one with "
+                f"Versions in it): {set_root_command(layout, EXAMPLE_ROOT[layout.name], True)}; "
+                "or remove SC2PATH to let the spotter look for StarCraft II itself",
+            )
         return fail(
             "StarCraft II folder",
-            f"{root} does not exist",
-            f'install StarCraft II with the Battle.net app into "{root}" (free edition is enough), '
-            "or set SC2PATH to where it is installed",
+            f"StarCraft II was not found: SC2PATH is not set, {root} does not exist, and "
+            "Battle.net has no record of another folder",
+            _not_found_fix(layout),
         )
     checks.append(Check("StarCraft II folder", True, str(root)))
 
@@ -309,32 +422,52 @@ def stableid_file(home: Path, layout: Layout) -> Path:
 
 
 def ids_check(path: Path, build: int | None = None) -> Check:
-    """burnysc2's ids against the game's list (copilot/ids.py): ok when they match; warn when
-    some moved but none the copilot uses; FAIL when one it uses moved or has another name.
+    """burnysc2's ids against the game's list (copilot/ids.py): ok when every id the spotter
+    uses is the game's (others that differ are named in `dev` only: nothing for a player to do);
+    FAIL when one it uses moved or has another name; warn on a game version newer than the
+    repo knows, skip when that version's list cannot be read. A player's lines say what to do
+    (update the spotter, or open an issue with the output); how a developer fixes it is in
+    `dev` (copilot preflight --verbose).
 
     The list: the repo's copy for this build (data/stableid-<build>.json, from a Legacy of the
     Void game) when there is one, else the game's stableid.json. The game rewrites that file
     from the last game's data, so it can be another data set (Blizzard's 2010 maps: Wings of
-    Liberty's, which burnysc2's parser fails on); then it says so, and with no repo copy the
+    Liberty's, which burnysc2's parser fails on); then `dev` says so, and with no repo copy the
     check is skipped."""
     from copilot import ids
 
+    version = f"Base{build}" if build else "the installed version"
     reference = ids.reference_path(build) if build else None
     if reference is not None and not reference.is_file():
         reference = None
     note = _live_note(path, reference)
+    newer = f"this StarCraft II version ({version}) is newer than this copy of the spotter knows"
+    if_wrong = (
+        f"nothing to do now; if a game goes wrong, {UPDATE}, or open an issue at {ISSUES_URL} "
+        "with the game's copilot.log"
+    )
     if reference is not None:
         stable = ids.load(reference)
         game = f"the repo's stableid-{build}.json"
     else:
         if note:
-            return Check("ids", True, f"skipped: {note}", "", "skip")
+            detail = (
+                "not checked now: StarCraft II's own list of ids is not there or cannot be read"
+            )
+            return Check(
+                "ids",
+                True,
+                f"{detail} (StarCraft II writes it again when a game starts)"
+                + (f"; {newer}" if build else ""),
+                if_wrong,
+                "skip",
+                f"skipped: {note}",
+            )
         stable = ids.load(path)
         game = f"the game's stableid.json (Base{build})" if build else "the game's stableid.json"
         if build:
             copy = ids.reference_path(build)
             note = f"no repo copy for Base{build}: after a LotV game, save {path} as {copy}"
-    level = "warn" if note else ""
     head = f"burnysc2 {ids.burnysc2_version()} vs {game}" + (f" ({note})" if note else "")
     diffs = ids.diff(stable)
     bad = ids.problems(stable, ids.used_names())
@@ -343,18 +476,33 @@ def ids_check(path: Path, build: int | None = None) -> Check:
         return Check(
             "ids",
             False,
-            f"{head}: {len(bad)} the spotter uses changed: {shown}",
-            "use the game's id for these (an overlay in copilot/ids.py), not burnysc2's enum",
+            f"{len(bad)} ids the spotter uses are different in this StarCraft II version "
+            f"({version}): {shown}",
+            f"{UPDATE}, then run uv run copilot preflight again; if it still fails, open an issue "
+            f"at {ISSUES_URL} and attach this output",
+            dev=f"{head}: {len(bad)} the spotter uses changed; use the game's id for these (an "
+            "overlay in copilot/ids.py), not burnysc2's enum",
         )
     changes = [
         f"{ids.summary(diffs, what)} {what}"
         for what in ("moved", "renamed", "gone")
         if ids.summary(diffs, what)
     ]
-    if changes:
-        moved = f"{head}: {'; '.join(changes)}; none the spotter uses"
-        return Check("ids", True, moved, "", "warn")
-    return Check("ids", True, f"{head}: the same", "", level)
+    dev = f"{head}: {'; '.join(changes)}; none the spotter uses" if changes else f"{head}: the same"
+    if reference is None and build:
+        return Check(
+            "ids",
+            True,
+            f"{newer}; the ids it uses are the ones the game has",
+            if_wrong,
+            "warn",
+            dev,
+        )
+    unused = sum(len(getattr(d, w)) for d in diffs.values() for w in ("moved", "renamed", "gone"))
+    others = f"; {unused} others differ, none of them used" if unused else ""
+    return Check(
+        "ids", True, f"the ids the spotter uses are the game's ({version}{others})", dev=dev
+    )
 
 
 def _live_note(path: Path, reference: Path | None) -> str:
@@ -388,12 +536,20 @@ def _live_note(path: Path, reference: Path | None) -> str:
     return ""
 
 
-def format_report(report: Report) -> str:
-    lines = [f"StarCraft II preflight: SC2PATH={report.root}  (from {report.source})"]
+def format_report(report: Report, verbose: bool = False) -> str:
+    """The report a player reads: each check, a FAIL's fix (a warn or skip line's advice as
+    "tip"), the notes, the result. `verbose`: each check's developer details too ("dev")."""
+    if report.source == NOT_FOUND:
+        head = "StarCraft II preflight: StarCraft II not found"
+    else:
+        head = f"StarCraft II preflight: SC2PATH={report.root}  (from {report.source})"
+    lines = [head]
     for c in report.checks:
         lines.append(f"  [{(c.level or 'ok') if c.ok else 'FAIL'}] {c.name}: {c.detail}")
-        if not c.ok and c.fix:
-            lines.append(f"         fix: {c.fix}")
+        if c.fix:
+            lines.append(f"         {'tip' if c.ok else 'fix'}: {c.fix}")
+        if verbose and c.dev:
+            lines.append(f"         dev: {c.dev}")
     lines.extend(f"  note: {h}" for h in report.hints)
     lines.append("  result: READY" if report.ok else "  result: NOT READY")
     return "\n".join(lines)
@@ -409,9 +565,9 @@ def require(map_name: str = "Simple64") -> Report:
     return report
 
 
-def main() -> int:
+def main(verbose: bool = False) -> int:
     report = run_checks("Simple64")
-    print(format_report(report))
+    print(format_report(report, verbose))
     return 0 if report.ok else EXIT_PREFLIGHT_FAILED
 
 

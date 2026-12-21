@@ -5,7 +5,9 @@ Each missing piece is reported; a full tree is READY.
 
 from __future__ import annotations
 
+import os
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -60,10 +62,16 @@ def test_unsupported_os_is_not_ready(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     assert check.name == "operating system"
 
 
+def at(layout: Layout, default_root: Path) -> Layout:
+    """`layout` with its default folder in the test's tmp_path (never this machine's)."""
+    return replace(layout, default_root=default_root)
+
+
 @both_layouts
-def test_default_root_when_sc2path_unset(layout: Layout) -> None:
-    root, source = preflight.resolve_root({}, layout)
-    assert root == layout.default_root
+def test_default_root_when_sc2path_unset(tmp_path: Path, layout: Layout) -> None:
+    here = at(layout, make_install(tmp_path / "StarCraft II", layout))
+    root, source = preflight.resolve_root({}, here, home=tmp_path)
+    assert root == here.default_root
     assert "default" in source
 
 
@@ -100,6 +108,7 @@ def test_windows_has_no_drive_mount_check(tmp_path: Path) -> None:
 def test_missing_install_folder(tmp_path: Path, layout: Layout) -> None:
     check = failed(check_root(tmp_path / "StarCraft II", layout, tmp_path))
     assert check.name == "StarCraft II folder"
+    assert "SC2PATH" in check.detail and "remove SC2PATH" in check.fix  # it names a wrong folder
 
 
 @both_layouts
@@ -155,22 +164,37 @@ def test_map_two_folders_deep_is_not_found(tmp_path: Path, layout: Layout) -> No
     assert check.name == "map Simple64"
 
 
-def write_execute_info(home: Path, layout: Layout, install: Path) -> None:
-    info = home / layout.execute_info
-    info.parent.mkdir(parents=True)
+def write_execute_info(home: Path, layout: Layout, install: Path) -> Path:
+    return write_info(home / layout.execute_info, layout, install)
+
+
+def write_info(info: Path, layout: Layout, install: Path) -> Path:
+    """Battle.net's ExecuteInfo.txt as it writes it: the latest build's binary under `install`."""
+    info.parent.mkdir(parents=True, exist_ok=True)
     exe = install / "Versions" / "Base1" / layout.binary
-    info.write_text(f"executable = {exe}\n")
+    info.write_text(f"executable = {exe}\n", encoding="utf-8")
+    return info
 
 
 @both_layouts
 def test_battle_net_location_hint(tmp_path: Path, layout: Layout) -> None:
     root = make_install(tmp_path / "StarCraft II", layout)
     add_map(root)
-    other = tmp_path / "Other" / "StarCraft II"
+    other = make_install(tmp_path / "Other" / "StarCraft II", layout)
     write_execute_info(tmp_path, layout, other)
     report = check_root(root, layout, tmp_path)
     assert report.ok
     assert any(str(other) in h for h in report.hints)
+    if layout is WINDOWS:  # a PowerShell command, not bash's VAR=value
+        assert f'setx SC2PATH "{other}"' in report.hints[0]
+
+
+@both_layouts
+def test_no_hint_for_a_folder_battle_net_named_that_is_gone(tmp_path: Path, layout: Layout) -> None:
+    root = make_install(tmp_path / "StarCraft II", layout)
+    add_map(root)
+    write_execute_info(tmp_path, layout, tmp_path / "Uninstalled" / "StarCraft II")
+    assert check_root(root, layout, tmp_path).hints == []
 
 
 @both_layouts
@@ -191,3 +215,117 @@ def test_non_numeric_base_folder_fails_like_burnysc2_would(tmp_path: Path, layou
     check = failed(check_root(root, layout, tmp_path))
     assert check.name == "game binary"
     assert "Base99000.partial" in check.detail
+
+
+# ---------------------------------------------------------------- where StarCraft II is
+
+
+def test_battle_net_record_in_the_real_documents_folder_is_found(tmp_path: Path) -> None:
+    """Installed on D: (here: tmp_path/D), Documents on OneDrive: no SC2PATH, nothing in the
+    default folder, Battle.net's ExecuteInfo.txt in the real Documents folder names it. The
+    report, the Maps folder and the root agree."""
+    layout = at(WINDOWS, tmp_path / "Program Files (x86)" / "StarCraft II")
+    home, onedrive = tmp_path / "home", tmp_path / "OneDrive" / "Documents"
+    install = make_install(tmp_path / "D" / "Games" / "StarCraft II", WINDOWS)
+    add_map(install)
+    write_info(onedrive / "StarCraft II" / "ExecuteInfo.txt", WINDOWS, install)
+    root, source = preflight.resolve_root({}, layout, home, onedrive)
+    assert (root, source) == (install, preflight.FROM_BATTLE_NET)
+    report = preflight.run_checks("Simple64", {}, home, layout, onedrive)
+    assert report.ok, preflight.format_report(report)
+    assert report.root == install and report.hints == []
+    assert "Battle.net's record" in preflight.format_report(report).splitlines()[0]
+    assert preflight.maps_folder({}, layout, home, onedrive) == install / "Maps"
+    # without the real Documents folder the record is not seen: not found
+    assert preflight.resolve_root({}, layout, home)[1] == preflight.NOT_FOUND
+
+
+def test_battle_net_record_under_the_home_documents_folder_is_the_fallback(tmp_path: Path) -> None:
+    layout = at(WINDOWS, tmp_path / "Program Files (x86)" / "StarCraft II")
+    home, documents = tmp_path / "home", tmp_path / "Documents elsewhere"
+    install = make_install(tmp_path / "D" / "StarCraft II", WINDOWS)
+    write_execute_info(home, WINDOWS, install)  # home/Documents/StarCraft II/ExecuteInfo.txt
+    assert preflight.resolve_root({}, layout, home, documents) == (
+        install,
+        preflight.FROM_BATTLE_NET,
+    )
+    # the real Documents folder's record comes first
+    first = make_install(tmp_path / "E" / "StarCraft II", WINDOWS)
+    write_info(documents / "StarCraft II" / "ExecuteInfo.txt", WINDOWS, first)
+    assert preflight.resolve_root({}, layout, home, documents)[0] == first
+
+
+def test_the_order_sc2path_then_default_then_battle_net(tmp_path: Path) -> None:
+    default = make_install(tmp_path / "C" / "StarCraft II", WINDOWS)
+    layout = at(WINDOWS, default)
+    elsewhere = make_install(tmp_path / "D" / "StarCraft II", WINDOWS)
+    write_execute_info(tmp_path, WINDOWS, elsewhere)
+    chosen = tmp_path / "chosen"
+    assert preflight.resolve_root({"SC2PATH": str(chosen)}, layout, tmp_path) == (
+        chosen,
+        preflight.FROM_SC2PATH,
+    )
+    assert preflight.resolve_root({"SC2PATH": "  "}, layout, tmp_path)[0] == default  # blank
+    assert preflight.resolve_root({}, layout, tmp_path)[0] == default
+    default.rename(tmp_path / "moved away")
+    assert preflight.resolve_root({}, layout, tmp_path)[0] == elsewhere
+
+
+def test_a_battle_net_record_of_a_folder_that_is_gone_is_not_found(tmp_path: Path) -> None:
+    layout = at(WINDOWS, tmp_path / "Program Files (x86)" / "StarCraft II")
+    write_execute_info(tmp_path, WINDOWS, tmp_path / "Uninstalled" / "StarCraft II")
+    root, source = preflight.resolve_root({}, layout, tmp_path)
+    assert (root, source) == (layout.default_root, preflight.NOT_FOUND)
+
+
+def test_not_found_says_how_to_point_to_an_install_before_installing(tmp_path: Path) -> None:
+    """A player with the game on D: is told how to point to it (PowerShell's setx, a new
+    window), and only after that how to install it: never to reinstall a game they have."""
+    layout = at(WINDOWS, tmp_path / "Program Files (x86)" / "StarCraft II")
+    report = preflight.run_checks("Simple64", {}, tmp_path, layout)
+    check = failed(report)
+    assert check.name == "StarCraft II folder" and "was not found" in check.detail
+    assert 'setx SC2PATH "D:\\Games\\StarCraft II"' in check.fix
+    assert "open a new PowerShell window" in check.fix and "start it once" in check.fix
+    assert check.fix.index("setx") < check.fix.index("Not installed yet")
+    assert "install StarCraft II with the Battle.net app" not in check.fix.split("Not installed")[0]
+    text = preflight.format_report(report)
+    assert text.splitlines()[0] == "StarCraft II preflight: StarCraft II not found"
+    assert "SC2PATH=" not in text.splitlines()[0]
+
+
+def test_require_exports_the_root_it_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """burnysc2 resolves the folder again by itself unless SC2PATH says it: require sets it to
+    the folder the checks found, Battle.net's record here."""
+    layout = at(WINDOWS, tmp_path / "Program Files (x86)" / "StarCraft II")
+    install = make_install(tmp_path / "D" / "StarCraft II", WINDOWS)
+    add_map(install)
+    documents = tmp_path / "Documents"
+    write_info(documents / "StarCraft II" / "ExecuteInfo.txt", WINDOWS, install)
+    monkeypatch.delenv("SC2PATH", raising=False)
+    monkeypatch.setattr(preflight, "current_layout", lambda: layout)
+    monkeypatch.setattr(preflight.Path, "home", classmethod(lambda cls: tmp_path / "home"))
+    monkeypatch.setattr(preflight, "real_documents", lambda: documents)
+    monkeypatch.setattr(
+        preflight, "ids_check", lambda path, build: preflight.Check("ids", True, "")
+    )
+    report = preflight.require("Simple64")
+    assert report.root == install and os.environ["SC2PATH"] == str(install)
+    assert preflight.maps_folder() == install / "Maps"  # the start window's maps: the same
+
+
+def test_installed_at_tells_an_install_from_an_empty_folder(tmp_path: Path) -> None:
+    assert not preflight.installed_at(tmp_path)
+    assert preflight.installed_at(make_install(tmp_path / "StarCraft II", WINDOWS))
+
+
+def test_the_developer_details_only_with_verbose() -> None:
+    check = preflight.Check("ids", False, "2 ids changed", "update", dev="an overlay in ids.py")
+    report = preflight.Report(Path("."), "test", [check])
+    assert "dev:" not in preflight.format_report(report)
+    assert "fix: update" in preflight.format_report(report)
+    assert "dev: an overlay in ids.py" in preflight.format_report(report, verbose=True)
+    tip = preflight.Check("ids", True, "newer", "if a game goes wrong", "warn")
+    assert "tip: if a game goes wrong" in preflight.format_report(
+        preflight.Report(Path("."), "t", [tip])
+    )
