@@ -6,9 +6,44 @@
 
 An assistant for StarCraft II games against the computer: it plays your side with you, steps in for a moment when a unit needs it (like a spotter at the gym, who lets you lift on your own and takes the bar only when you are about to drop it), takes care of routine macro, and coaches you through a build order by voice.
 
+**[Quick start](#quick-start): one line in PowerShell, about a minute.** · [Features](#features) · [Setup and troubleshooting](docs/setup.md) · [Using it](docs/usage.md)
+
 ![Micro: the spotter moves marines out of a Psionic Storm, then splits them against banelings](docs/media/micro.gif)
 
 > Not affiliated with or endorsed by Blizzard Entertainment; StarCraft is a trademark of Blizzard Entertainment, Inc. The spotter runs only in local, offline games against the built-in AI, through Blizzard's official bot API: no memory reading, no simulated input, no Battle.net, no ladder.
+
+## Quick start
+
+You need:
+
+- **Windows 10.** Windows 11 should work, but is not tested yet. The Mac version of StarCraft II has no bot API, so the spotter does not run on a Mac.
+- **StarCraft II**, installed with the Battle.net app (the free version is enough) and **started once**: wait for the main menu, then quit.
+
+No Git, no Python and no administrator rights are needed.
+
+1. Open PowerShell: click Start, type `PowerShell` and click **Windows PowerShell** (not "Run as administrator").
+2. Paste this line and press Enter:
+
+   ```powershell
+   powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/kouxing2000/sc2-spotter/master/install.ps1 | iex"
+   ```
+
+   In mainland China, this line instead: uv, Python and the packages then come from mirrors in China, but the script and the spotter's code still come from GitHub. raw.githubusercontent.com is often blocked there; if the line cannot connect, see [mainland China](docs/setup.md#mainland-china).
+
+   ```powershell
+   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/kouxing2000/sc2-spotter/master/install.ps1))) -China
+   ```
+
+3. The installer says what it does at each of its 7 steps. It installs [uv](https://docs.astral.sh/uv/), which brings Python, puts the latest release in `%USERPROFILE%\sc2-spotter` and installs the packages. When Blizzard's Melee map pack (the maps the spotter plays on) is missing, it shows Blizzard's AI and Machine Learning License and asks: type `yes` to accept it and download the maps. Then it checks the setup, puts an **SC2 Spotter** shortcut on the desktop and opens the start window. About 30 seconds on a fast connection, about a minute with `-China`.
+4. In the start window, pick your race, the computer and a map (**+ Add** adds an ally or another opponent), and press **START GAME**. Next time, double-click **SC2 Spotter** on the desktop.
+
+![The start window in English: a 2v2, you and our teammate (the spotter plays it) against two computers](docs/media/start-window-en.png)
+
+**To update**, run the same line again: the new version replaces the old one, and your games, settings and pictures stay.
+
+The window opens in your Windows display language; 中文 | English, right of the tabs, switches it. For the Chinese voice, add "Chinese (Simplified)" with text-to-speech in Windows' language settings ([voices](docs/setup.md#voices)). Blizzard's official race emblems do not come with the spotter: the **Assists** tab can download them from Blizzard's site, for your own use ([usage](docs/usage.md#the-start-window)).
+
+If the installer stops, it names the step and what to do. Installing by hand (Git or a ZIP), StarCraft II in another folder, mainland China, antivirus prompts, your own settings, uninstalling and troubleshooting: [docs/setup.md](docs/setup.md).
 
 ## Features
 
@@ -140,39 +175,9 @@ Groups 0–8; 9 is the spotter's (it keeps your selection there for a moment).
 
 How each feature behaves in detail: [docs/features.md](docs/features.md).
 
-## Quick start
+## Team games
 
-You need Windows (developed and tested on Windows 10), StarCraft II (the free version is enough) and Git. The Mac version of StarCraft II has no bot API, so the spotter does not run on a Mac.
-
-1. Install StarCraft II with Battle.net, in its default folder. Start it once, wait for the main menu, and quit.
-2. Download Blizzard's [Melee map pack](https://blzdistsc2-a.akamaihd.net/MapPacks/Melee.zip) and unzip it so that `C:\Program Files (x86)\StarCraft II\Maps\Melee\Simple64.SC2Map` exists. The password is `iagreetotheeula`; entering it accepts Blizzard's [AI and Machine Learning License](https://blzdistsc2-a.akamaihd.net/AI_AND_MACHINE_LEARNING_LICENSE.html).
-3. Install [uv](https://docs.astral.sh/uv/) in PowerShell, then open a new PowerShell window:
-
-   ```powershell
-   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-   ```
-
-4. Get the spotter and check the setup:
-
-   ```powershell
-   git clone https://github.com/kouxing2000/sc2-spotter.git
-   cd sc2-spotter
-   uv sync
-   uv run copilot preflight        # the last line should be: result: READY
-   uv run copilot gui --shortcut   # puts "SC2 Spotter" on the desktop
-   ```
-
-5. Double-click **SC2 Spotter** on the desktop. The window opens in your Windows display language (Chinese on a Chinese Windows, English otherwise); switch with 中文 | English, right of the tabs. Pick your race, the computer and a map (**+ Add** adds an ally or another opponent), and press **START GAME**.
-
-![The start window in English: a 2v2, you and our teammate (the spotter plays it) against two computers](docs/media/start-window-en.png)
-
-For the Chinese voice, add "Chinese (Simplified)" with text-to-speech in Windows' language settings. Other install folders, voices and more maps: [docs/setup.md](docs/setup.md).
-
-Blizzard's official race emblems do not come with the spotter. To show them on the race buttons, click **Download the official emblems from Blizzard's site** under **RACE EMBLEMS** on the **Assists** tab (or run `uv run copilot images download`): they are downloaded from Blizzard's site to your computer, for your own use ([docs/usage.md](docs/usage.md#the-start-window)).
-
-### Team games
-
-A fresh install plays 1v1 only. A team game needs a team version of the map, made once: `copilot maps make-team` copies the map into `Maps\Teams\Pinned\` with the alliances in its script (the original map is not changed). Flat64, from the Melee pack, has four start locations, enough for these:
+A fresh install plays 1v1 only. A team game needs a team version of the map, made once: `copilot maps make-team` copies the map into `Maps\Teams\Pinned\` with the alliances in its script (the original map is not changed). Flat64, from the Melee pack, has four start locations, enough for these (in PowerShell, in the spotter's folder: `cd $HOME\sc2-spotter` after the one-line install):
 
 ```powershell
 uv run copilot maps make-team Flat64 2v2              # you and a computer ally against two
@@ -184,7 +189,7 @@ Reopen the start window and **+ Add** offers the lineups the installed maps have
 
 ## In the game
 
-- **Mouse side buttons**: the front one (mouse5) turns the spotter on and off, the back one (mouse4) mutes it. Change them under `hotkeys:` in [`config/default.yaml`](config/default.yaml).
+- **Mouse side buttons**: the front one (mouse5) turns the spotter on and off, the back one (mouse4) mutes it. Change them under `hotkeys:` in your own settings, `config\user.yaml` ([your settings](docs/setup.md#your-settings)).
 - **Chat commands**: type them in the game's chat box. Each switch's command is in the tables above (`!gas remind`, `!kite off`); these are the most used:
 
 | Command | What it does |
@@ -198,7 +203,7 @@ Every command, including `!build`, `!army` and `!voice`: [docs/usage.md](docs/us
 
 ## Command line
 
-The start window's command line (**Command ▸** under **START GAME**) is the same game as a command:
+The start window's command line (**Command ▸** under **START GAME**) is the same game as a command, typed in PowerShell in the spotter's folder (`cd $HOME\sc2-spotter` after the one-line install):
 
 ```powershell
 uv run copilot play --race protoss --vs terran --difficulty Hard --ai-build Rush
@@ -214,7 +219,9 @@ Every argument, what each game records and the exit codes: [docs/usage.md](docs/
 ## Reporting a problem
 
 1. When the spotter does something wrong, type `!bug` and a short note in the chat.
-2. After the game, click "Open run folder" in the start window (or open `runs\<time>\`), and attach `copilot.log` and `summary.json` to a bug report: [open an issue](https://github.com/kouxing2000/sc2-spotter/issues/new/choose) and pick **Bug report**.
+2. After the game, click "Open run folder" in the start window (or open `runs\<time>\` in the spotter's folder, `%USERPROFILE%\sc2-spotter` after the one-line install), and attach `copilot.log` and `summary.json` to a bug report: [open an issue](https://github.com/kouxing2000/sc2-spotter/issues/new/choose) and pick **Bug report**.
+
+A game that will not start, or a start window that will not open: [troubleshooting](docs/setup.md#troubleshooting).
 
 ## Development
 

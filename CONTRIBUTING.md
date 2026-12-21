@@ -8,9 +8,11 @@ How the code fits together, and where to add a new assist, coach rule, scenario 
 
 ## Setup
 
-The spotter runs on Windows (see [docs/setup.md](docs/setup.md)).
+The spotter runs on Windows (see [docs/setup.md](docs/setup.md); players install with the one-line `install.ps1`, which gives no Git clone and leaves out the dev tools).
 
 1. Install [uv](https://docs.astral.sh/uv/). It installs Python 3.12 itself.
+
+   If your shell runs inside a packaged Windows app (an MSIX app, such as the Claude desktop app), files it writes under `AppData` are redirected into the app's own folder, where nothing outside the app sees them. Set the user environment variable `UV_PYTHON_INSTALL_DIR` to a folder outside `AppData` first (for example `C:\Users\<you>\.local\share\uv\python`).
 2. Clone the repository and install the dependencies, exactly as locked:
 
    ```powershell
@@ -20,7 +22,9 @@ The spotter runs on Windows (see [docs/setup.md](docs/setup.md)).
    ```
 
    `pyproject.toml` sets `exclude-newer = "7 days"`, so uv never resolves a release younger than a week. Commit `uv.lock` with any dependency change; CI installs with `uv sync --locked` and fails if the lock is out of date.
-3. For the game tests only: install StarCraft II and the Melee map pack ([docs/setup.md](docs/setup.md)), then check with `uv run copilot preflight` (the last line should be `result: READY`). The unit tests do not need the game.
+3. For the game tests only: install StarCraft II and the Melee map pack (`uv run copilot maps get-melee`; [docs/setup.md](docs/setup.md#maps)), then check with `uv run copilot preflight` (the last line should be `result: READY`). The unit tests do not need the game.
+
+   `uv run copilot preflight --verbose` adds the developers' `dev:` lines. The `ids` line compares burnysc2's ids with the game's list for the installed build: the repo's copy, `data/stableid-<build>.json` (from a Legacy of the Void game), when there is one, else the game's own `stableid.json` (`Documents\StarCraft II\`, rewritten from the last game's data at every start, so after a game on Blizzard's 2010 maps it is another data set). A player sees `[ok]` when every id the spotter uses is the game's (the ones that differ are named in `dev:` only), `[warn]` on a build newer than the repo has a copy for, `[skip]` when the list cannot be read, and `[FAIL]` when an id the spotter uses moved or was renamed: then no game starts, and the fix is the game's id in `copilot/ids.py` (or `copilot/compat.py` for an id newer than burnysc2), not burnysc2's enum. After a patch, save the game's `stableid.json` from a Legacy of the Void game as `data/stableid-<build>.json` ([manual-testing.md](docs/manual-testing.md#after-an-sc2-patch-or-on-a-new-machine)).
 
 ## The checks
 
@@ -98,6 +102,16 @@ It does only what is not the spotter's job. A player driven by a seed follows th
 - It sets marks like `!bug` by itself (`auto`, with the detector's name): supply blocked too long, money banked while production idles, commands refused or not echoed, the spotter and the player fighting over a unit, stale coach hints, one base over-saturated while another has room, waiting on gas with gas buildings empty, a reminder that should have come and did not. The post-game summary lists their game times, and `runs\index.jsonl` has `auto_marks`.
 - A run with no errors passes; marks are problems found, not failures. With `--strict`, any mark is a failure (every simtest in the suites uses it).
 
+Team games take the same `--mode`, `--ally` and `--teammate` as `copilot play` ([docs/usage.md](docs/usage.md#2v2)), on the team maps of [docs/setup.md](docs/setup.md#team-maps):
+
+```powershell
+uv run copilot simtest --race zerg --mode 2v2 --ally terran --vs protoss,terran --strict
+uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Easy
+uv run copilot simtest --teammate --vs zerg --difficulty Easy --minutes 7
+uv run copilot simtest --race protoss --mode 1v3 --vs zerg --map RhoskallianLE_1v3 --long   # a one-off full game, past the 4 minutes
+uv run copilot simtest --mode 2v4 --race protoss --vs random --difficulty Medium --minutes 3
+```
+
 ### Test suites, `copilot suite`
 
 Named lists of tests in [`config/suites.yaml`](config/suites.yaml), run unattended; each item is one `copilot` command (each at most 4 minutes).
@@ -122,7 +136,7 @@ uv run copilot suite lean --changed a03e504^!   # one commit's changes (or A..B,
 
 ### Spikes
 
-Spikes are in no suite; run them on their own (S1–S7 take no game lock, S8 takes one game slot). After an SC2 patch or on a new machine, run S1 and S7; S3 needs a person at the keyboard; after changing the voice or hotkeys, run S6; once you have team maps, run S8. What to do in the ones that need a person: [docs/manual-testing.md](docs/manual-testing.md#after-an-sc2-patch-or-on-a-new-machine). S8 (team games) needs a team map first: `uv run copilot maps make-team Flat64 2v2`.
+Spikes are in no suite; run them on their own (S1–S7 take no game lock, S8 takes one game slot). After an SC2 patch or on a new machine, run S1 and S7; S3 needs a person at the keyboard; after changing the voice or hotkeys, run S6; once you have team maps, run S8. What to do in the ones that need a person: [docs/manual-testing.md](docs/manual-testing.md#after-an-sc2-patch-or-on-a-new-machine). S8 (team games) needs a team map first: `uv run copilot maps make-team Flat64 2v2`, then `uv run python -m spikes.s8_teams --map Flat64_2v2`.
 
 ### Merging branches: `copilot integrate`
 

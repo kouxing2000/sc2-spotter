@@ -48,7 +48,7 @@ If the error came before the game had a folder, attach `runs\crash-<time>.log` i
 - Windows version (`winver`):
 - StarCraft II version (the `game binary` line of `uv run copilot preflight`, for example `Base98745`):
 - Game language (`localeidassets` in `Documents\StarCraft II\Variables.txt`, for example enUS):
-- SC2 Spotter version or commit (`git rev-parse --short HEAD`):
+- SC2 Spotter version (the one-line install: the `# version:` line of `.install-manifest.txt` in its folder; a Git clone: `git rev-parse --short HEAD`):
 - Output of `uv run copilot preflight`:
 
 ```text

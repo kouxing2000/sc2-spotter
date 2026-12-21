@@ -115,7 +115,9 @@ Start a game from a console window (`uv run copilot play`) and click or drag ins
 
 ## After an SC2 patch or on a new machine
 
-Run the spikes again: `uv run copilot spike` lists them.
+First `uv run copilot preflight --verbose`: its `ids` line compares burnysc2's ids with the game's list. On a new build there is no repo copy yet (`[warn]`, and `dev:` says what to save): after a game on a Legacy of the Void map such as Simple64, copy `Documents\StarCraft II\stableid.json` to `data/stableid-<build>.json` and run it again ([CONTRIBUTING.md](../CONTRIBUTING.md#setup)).
+
+Then run the spikes again: `uv run copilot spike` lists them.
 
 - Unattended: `uv run copilot spike s1` (the environment) and `uv run copilot spike s7` (step time).
 - With a person: `s2` (you and the bot control the same side), `s3` (your commands are visible to the bot; follow the steps on screen for about three minutes), `s5` (type `!test` in the chat), `s6` (side buttons, keys and the voice, check 3 above).

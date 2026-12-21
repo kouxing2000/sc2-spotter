@@ -62,7 +62,7 @@ Line counts are rounded; the biggest modules are marked.
 | --- | --- |
 | `teams.py` | Lineups (1v2 ... 3v3), the map a lineup needs, where the enemies start. |
 | `team_maps.py`, `mpq.py` | Team maps made in code (`copilot maps make-team`): alliances, and for the teammate shared control, written into the map script of an `.SC2Map` (an MPQ archive). |
-| `start_pins.py` | Each team game's start locations, drawn at random at launch and written into a copy of the map. |
+| `start_pins.py` | Each team game's start locations, drawn at random at launch and written into a copy of the map (`start_loc` in each player's row: spike S10ac); the replay opens only while that copy is beside it (S10ad). |
 | `map_preview.py`, `map_survey.py`, `map_terrain.py` | A map's minimap and start locations for the window; the terrain survey that picks maps one player can hold against several. |
 
 ### The start window
@@ -130,8 +130,9 @@ In a game a person plays, a behavior that raises an error is switched off for th
 
 1. `config/default.yaml`: every section. Each behavior's section is required, and its priority, colour and label live only there. A Python default, where a field has one, equals the YAML's (`tests/test_config_defaults.py`).
 2. `config/races/<race>.yaml`, merged under `races.<race>`: the race's settings (a `RaceConfig`, or the race's own subclass, `SETTINGS` in `copilot/races/<race>.py`) and its overrides of the shared `behaviors`, `macro`, `lease` and `autotest` sections, applied for the race played (`Config.for_race`).
-3. An override file, `--config my.yaml`, deep-merged onto both.
-4. Command-line flags, `--assist id=value` and the start window's choices (`with_overrides`, validated again). Each run folder keeps the result as `config.snapshot.yaml`.
+3. The player's own settings, `config/user.yaml` (not in git; `config/user.example.yaml` shows how), when it exists and the command reads it: `play`, `gui` and the games it starts, `keytest`, `builds`, `runs`, never the test commands. It is validated on its own first, so a typo is a `SettingsFileError` that names the file and each key (`copilot/main.py` passes it in; tests empty `SC2_COPILOT_USER_CONFIG`, so a test never reads the settings of whoever runs it).
+4. An override file, `--config my.yaml`, deep-merged onto all of these.
+5. Command-line flags, `--assist id=value` and the start window's choices (`with_overrides`, validated again). Each run folder keeps the result as `config.snapshot.yaml`.
 
 Words are not in `Config`. The coach's lines are `config/messages.<language>.yaml` plus `config/races/<race>.<language>.yaml` (unit and upgrade names); the window's are `config/ui.<language>.yaml`. The two languages, `zh` and `en`, have the same keys and placeholders (`tests/test_languages.py`); `game.language` or `--lang` picks one.
 

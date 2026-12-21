@@ -6,9 +6,44 @@
 
 对电脑打星际争霸 II 时的陪练：和你一起操作你这一方，兵需要时短暂接管一下，替你做日常的运营，并用语音带你走一套 build order。
 
+**[快速开始](#快速开始)：在 PowerShell 里粘贴一行，一分钟左右装好。** · [功能](#功能) · [安装和常见问题](docs/setup.zh.md) · [使用](docs/usage.zh.md)
+
 ![微操：陪练把机枪兵拉出灵能风暴，再对着毒爆虫散开](docs/media/micro.gif)
 
 > 本项目和暴雪娱乐没有关系，也没有得到暴雪的认可或支持；StarCraft 是暴雪娱乐的商标。陪练只在本地、对电脑的离线局里运行，所有状态和指令都走暴雪官方的 bot API：不读游戏内存，不模拟键盘鼠标，不连 Battle.net，不能用在天梯上。
+
+## 快速开始
+
+需要：
+
+- **Windows 10。** Windows 11 应该也行，但还没测试过。Mac 版的 StarCraft II 没有 bot API，陪练在 Mac 上跑不起来。
+- **StarCraft II**：用 Battle.net 安装（免费版就行），并且**启动过一次**：进到主菜单再退出。
+
+不需要 Git，不需要 Python，也不需要管理员权限。
+
+1. 打开 PowerShell：点开始菜单，输入 `PowerShell`，点 **Windows PowerShell**（不要选“以管理员身份运行”）。
+2. 粘贴下面这一行，按回车：
+
+   ```powershell
+   powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/kouxing2000/sc2-spotter/master/install.ps1 | iex"
+   ```
+
+   在中国大陆用下面这一行：uv、Python 和依赖包从国内镜像下载，但安装脚本和陪练的代码还是从 GitHub 下载。raw.githubusercontent.com 在国内经常连不上；这一行连不上的话，见[国内网络](docs/setup.zh.md#国内网络)。
+
+   ```powershell
+   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/kouxing2000/sc2-spotter/master/install.ps1))) -China
+   ```
+
+3. 安装程序一共 7 步，每一步都说它在做什么。它装上 [uv](https://docs.astral.sh/uv/)（uv 会带上 Python），把最新的发布版放到 `%USERPROFILE%\sc2-spotter`，装好依赖包。还没有暴雪的 Melee 地图包（陪练用的地图）时，它显示暴雪的 AI and Machine Learning License（人工智能与机器学习许可）并问你：输入 `yes` 表示接受，然后下载地图。最后它检查环境，在桌面上放一个 **SC2 Spotter** 快捷方式，并打开开局窗口。网络快时大约 30 秒，加 `-China` 大约一分钟。
+4. 在开局窗口里选你的种族、电脑和地图（**+ 添加** 加一个盟友或对手），按 **开始游戏**。以后双击桌面上的 **SC2 Spotter** 就行。
+
+![中文的开局窗口：2v2，你和我们的队友（陪练来打）对两个电脑](docs/media/start-window-zh.png)
+
+**更新**：再运行一次同样的那一行。新版本替换旧版本，你的对局记录、设置和图片都留着。
+
+窗口用 Windows 的显示语言打开；标签页右边的 中文 | English 可以切换。中文语音：在 Windows 的语言设置里添加“中文（简体）”，勾选“文本到语音转换”（见[语音](docs/setup.zh.md#语音)）。陪练不带暴雪的官方种族图标：**辅助** 页可以从暴雪官网下载，只供你自己用（见[使用](docs/usage.zh.md#开局窗口)）。
+
+安装程序停下来时，会说停在哪一步、该怎么做。手动安装（Git 或 ZIP）、星际2装在别的文件夹、国内网络、杀毒软件的提示、你自己的设置、卸载和常见问题：见 [docs/setup.zh.md](docs/setup.zh.md)。
 
 ## 功能
 
@@ -140,39 +175,9 @@
 
 每个功能具体怎么做：[docs/features.zh.md](docs/features.zh.md)。
 
-## 快速开始
+## 组队局
 
-需要 Windows（在 Windows 10 上开发和测试）、StarCraft II（免费版就行）和 Git。Mac 版的 StarCraft II 没有 bot API，陪练在 Mac 上跑不起来。
-
-1. 用 Battle.net 安装 StarCraft II，装在默认位置。启动一次，进到主菜单再退出。
-2. 下载 Blizzard 的 [Melee 地图包](https://blzdistsc2-a.akamaihd.net/MapPacks/Melee.zip)，解压后要能看到 `C:\Program Files (x86)\StarCraft II\Maps\Melee\Simple64.SC2Map`。解压密码是 `iagreetotheeula`，输入它即表示同意 Blizzard 的 [AI and Machine Learning License](https://blzdistsc2-a.akamaihd.net/AI_AND_MACHINE_LEARNING_LICENSE.html)。
-3. 在 PowerShell 里安装 [uv](https://docs.astral.sh/uv/)，然后新开一个 PowerShell 窗口：
-
-   ```powershell
-   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-   ```
-
-4. 取代码、检查环境：
-
-   ```powershell
-   git clone https://github.com/kouxing2000/sc2-spotter.git
-   cd sc2-spotter
-   uv sync
-   uv run copilot preflight        # 最后一行应是 result: READY
-   uv run copilot gui --shortcut   # 桌面上多一个 “SC2 Spotter”
-   ```
-
-5. 双击桌面上的 **SC2 Spotter**。第一次打开时，窗口用 Windows 的显示语言（中文 Windows 显示中文，其他显示英文），标签页右边的 中文 | English 可以切换。选你的种族、电脑和地图（**+ 添加** 加一个盟友或对手），按 **开始游戏**。
-
-![中文的开局窗口：2v2，你和我们的队友（陪练来打）对两个电脑](docs/media/start-window-zh.png)
-
-中文语音：在 Windows 的语言设置里添加“中文（简体）”，勾选“文本到语音转换”。装在别的位置、语音、更多地图：[docs/setup.zh.md](docs/setup.zh.md)。
-
-陪练不带暴雪的官方种族图标。想在种族按钮上用它们，点 **辅助** 页 **种族图案** 下面的 **从暴雪官网下载官方种族图标**（或者运行 `uv run copilot images download`）：从暴雪官网下载到你的电脑上，只供你自己用（[docs/usage.zh.md](docs/usage.zh.md#开局窗口)）。
-
-### 组队局
-
-刚装好只能打 1v1。组队局要用地图的队伍版，做一次就行：`copilot maps make-team` 把地图复制到 `Maps\Teams\Pinned\`，在它的脚本里写好同盟（原图不动）。Melee 包里的 Flat64 有四个出生点，够做这几种：
+刚装好只能打 1v1。组队局要用地图的队伍版，做一次就行：`copilot maps make-team` 把地图复制到 `Maps\Teams\Pinned\`，在它的脚本里写好同盟（原图不动）。Melee 包里的 Flat64 有四个出生点，够做这几种（在陪练文件夹里的 PowerShell 运行；一行命令装的，先 `cd $HOME\sc2-spotter`）：
 
 ```powershell
 uv run copilot maps make-team Flat64 2v2              # 你和一个电脑盟友打两个
@@ -184,7 +189,7 @@ uv run copilot maps make-team Flat64 1v3              # 你一个人打三个（
 
 ## 游戏里
 
-- **鼠标侧键**：前侧键（mouse5）开关整个陪练，后侧键（mouse4）静音。在 [`config/default.yaml`](config/default.yaml) 的 `hotkeys:` 里改。
+- **鼠标侧键**：前侧键（mouse5）开关整个陪练，后侧键（mouse4）静音。在你自己的设置 `config\user.yaml` 的 `hotkeys:` 里改（见[你自己的设置](docs/setup.zh.md#你自己的设置)）。
 - **聊天命令**：在游戏聊天框里输入。每个开关的命令在上面的表里（`!gas remind`、`!kite off`）；最常用的是：
 
 | 命令 | 作用 |
@@ -198,7 +203,7 @@ uv run copilot maps make-team Flat64 1v3              # 你一个人打三个（
 
 ## 命令行
 
-开局窗口 **开始游戏** 下面 **命令 ▸** 点开的那一行就是同一局的命令：
+开局窗口 **开始游戏** 下面 **命令 ▸** 点开的那一行就是同一局的命令，在陪练文件夹里的 PowerShell 里运行（一行命令装的，先 `cd $HOME\sc2-spotter`）：
 
 ```powershell
 uv run copilot play --race protoss --vs terran --difficulty Hard --ai-build Rush
@@ -214,7 +219,9 @@ uv run copilot runs                                         # 最近 20 局
 ## 报告问题
 
 1. 陪练做错时，在聊天框里打 `!bug` 加一句备注。
-2. 打完后在开局窗口点“打开对局文件夹”（或打开 `runs\<时间>\`），把 `copilot.log` 和 `summary.json` 附到问题报告里：[新建 issue](https://github.com/kouxing2000/sc2-spotter/issues/new/choose)，选 **Bug report**。
+2. 打完后在开局窗口点“打开对局文件夹”（或打开陪练文件夹里的 `runs\<时间>\`；一行命令装的，陪练文件夹是 `%USERPROFILE%\sc2-spotter`），把 `copilot.log` 和 `summary.json` 附到问题报告里：[新建 issue](https://github.com/kouxing2000/sc2-spotter/issues/new/choose)，选 **Bug report**。
+
+游戏开不起来，或者开局窗口打不开：见[常见问题](docs/setup.zh.md#常见问题)。
 
 ## 开发
 
