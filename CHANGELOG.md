@@ -4,6 +4,8 @@ All notable changes to SC2 Spotter are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-21
+
 ### Added
 
 - A one-line install for Windows, no Git and no administrator rights needed: `powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/kouxing2000/sc2-spotter/master/install.ps1 | iex"` ([`install.ps1`](install.ps1)). It installs uv if needed, downloads the latest release into `%USERPROFILE%\sc2-spotter` (`-Dir`), installs Python and the packages (`uv sync --no-dev`), offers the Melee map pack (after Blizzard's license), runs `copilot preflight`, makes the desktop shortcut and opens the start window. Every step says what it does, in English or Chinese. Running the same line again updates: the new code replaces the old, files the new version no longer has are removed, and your `runs\`, pictures, `config\user.yaml` and `.venv` stay. `-China` uses mirrors for mainland China (uv from a PyPI mirror, packages from USTC's PyPI mirror, Python from NJU's); `-Ref`, `-ZipPath`, `-AcceptMapLicense`, `-NoShortcut`, `-NoLaunch`, `-Lang` are the other options.
@@ -105,5 +107,6 @@ The first public release: a practice partner for StarCraft II games against the 
 - After a StarCraft II patch the first start may download game data before the API opens; run `copilot preflight` again.
 - Most games played by a person so far were Protoss and Terran; Zerg has had the least real play (the automated tests cover all three races).
 
-[Unreleased]: https://github.com/kouxing2000/sc2-spotter/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/kouxing2000/sc2-spotter/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/kouxing2000/sc2-spotter/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/kouxing2000/sc2-spotter/releases/tag/v0.1.0
