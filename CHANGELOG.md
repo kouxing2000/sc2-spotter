@@ -80,4 +80,4 @@ The first public release: a practice partner for StarCraft II games against the 
 - After a StarCraft II patch the first start may download game data before the API opens; run `copilot preflight` again.
 - Most games played by a person so far were Protoss and Terran; Zerg has had the least real play (the automated tests cover all three races).
 
-[0.1.0]: https://github.com/kouxing2000/sc2_assist/releases/tag/v0.1.0
+[0.1.0]: https://github.com/kouxing2000/sc2-spotter/releases/tag/v0.1.0

@@ -14,8 +14,8 @@ The spotter runs on Windows (see [docs/setup.md](docs/setup.md)).
 2. Clone the repository and install the dependencies, exactly as locked:
 
    ```powershell
-   git clone https://github.com/kouxing2000/sc2_assist.git
-   cd sc2_assist
+   git clone https://github.com/kouxing2000/sc2-spotter.git
+   cd sc2-spotter
    uv sync --locked
    ```
 

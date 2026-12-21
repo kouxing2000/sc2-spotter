@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/kouxing2000/sc2_assist"
+Repository = "https://github.com/kouxing2000/sc2-spotter"
 
 [project.scripts]
 copilot = "copilot.main:main"

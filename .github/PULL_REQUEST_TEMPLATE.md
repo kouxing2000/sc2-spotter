@@ -1,7 +1,7 @@
 <!--
 Thanks for the pull request. English or Chinese are both fine. 中文也可以。
 The rules and the checks are in CONTRIBUTING.md:
-https://github.com/kouxing2000/sc2_assist/blob/master/CONTRIBUTING.md
+https://github.com/kouxing2000/sc2-spotter/blob/master/CONTRIBUTING.md
 Delete the sections that do not apply.
 -->
 

@@ -2,7 +2,7 @@
 
 [English](README.md) | **中文**
 
-[![CI](https://github.com/kouxing2000/sc2_assist/actions/workflows/ci.yml/badge.svg)](https://github.com/kouxing2000/sc2_assist/actions/workflows/ci.yml)
+[![CI](https://github.com/kouxing2000/sc2-spotter/actions/workflows/ci.yml/badge.svg)](https://github.com/kouxing2000/sc2-spotter/actions/workflows/ci.yml)
 
 对电脑打星际争霸 II 时的陪练：和你一起操作你这一方，兵需要时短暂接管一下，替你做日常的运营，并用语音带你走一套 build order。
 
@@ -155,8 +155,8 @@
 4. 取代码、检查环境：
 
    ```powershell
-   git clone https://github.com/kouxing2000/sc2_assist.git
-   cd sc2_assist
+   git clone https://github.com/kouxing2000/sc2-spotter.git
+   cd sc2-spotter
    uv sync
    uv run copilot preflight        # 最后一行应是 result: READY
    uv run copilot gui --shortcut   # 桌面上多一个 “SC2 Spotter”
@@ -214,7 +214,7 @@ uv run copilot runs                                         # 最近 20 局
 ## 报告问题
 
 1. 陪练做错时，在聊天框里打 `!bug` 加一句备注。
-2. 打完后在开局窗口点“打开对局文件夹”（或打开 `runs\<时间>\`），把 `copilot.log` 和 `summary.json` 附到问题报告里：[新建 issue](https://github.com/kouxing2000/sc2_assist/issues/new/choose)，选 **Bug report**。
+2. 打完后在开局窗口点“打开对局文件夹”（或打开 `runs\<时间>\`），把 `copilot.log` 和 `summary.json` 附到问题报告里：[新建 issue](https://github.com/kouxing2000/sc2-spotter/issues/new/choose)，选 **Bug report**。
 
 ## 开发
 

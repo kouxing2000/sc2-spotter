@@ -34,8 +34,8 @@ If your shell runs inside a packaged Windows app (an MSIX app, such as the Claud
 ## 4. The code
 
 ```powershell
-git clone https://github.com/kouxing2000/sc2_assist.git
-cd sc2_assist
+git clone https://github.com/kouxing2000/sc2-spotter.git
+cd sc2-spotter
 uv sync
 ```
 

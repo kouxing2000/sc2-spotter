@@ -34,8 +34,8 @@ Python 3.12 由 uv 自动准备。
 ## 4. 代码
 
 ```powershell
-git clone https://github.com/kouxing2000/sc2_assist.git
-cd sc2_assist
+git clone https://github.com/kouxing2000/sc2-spotter.git
+cd sc2-spotter
 uv sync
 ```
 

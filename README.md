@@ -2,7 +2,7 @@
 
 **English** | [中文](README.zh.md)
 
-[![CI](https://github.com/kouxing2000/sc2_assist/actions/workflows/ci.yml/badge.svg)](https://github.com/kouxing2000/sc2_assist/actions/workflows/ci.yml)
+[![CI](https://github.com/kouxing2000/sc2-spotter/actions/workflows/ci.yml/badge.svg)](https://github.com/kouxing2000/sc2-spotter/actions/workflows/ci.yml)
 
 An assistant for StarCraft II games against the computer: it plays your side with you, steps in for a moment when a unit needs it (like a spotter at the gym, who lets you lift on your own and takes the bar only when you are about to drop it), takes care of routine macro, and coaches you through a build order by voice.
 
@@ -155,8 +155,8 @@ You need Windows (developed and tested on Windows 10), StarCraft II (the free ve
 4. Get the spotter and check the setup:
 
    ```powershell
-   git clone https://github.com/kouxing2000/sc2_assist.git
-   cd sc2_assist
+   git clone https://github.com/kouxing2000/sc2-spotter.git
+   cd sc2-spotter
    uv sync
    uv run copilot preflight        # the last line should be: result: READY
    uv run copilot gui --shortcut   # puts "SC2 Spotter" on the desktop
@@ -214,7 +214,7 @@ Every argument, what each game records and the exit codes: [docs/usage.md](docs/
 ## Reporting a problem
 
 1. When the spotter does something wrong, type `!bug` and a short note in the chat.
-2. After the game, click "Open run folder" in the start window (or open `runs\<time>\`), and attach `copilot.log` and `summary.json` to a bug report: [open an issue](https://github.com/kouxing2000/sc2_assist/issues/new/choose) and pick **Bug report**.
+2. After the game, click "Open run folder" in the start window (or open `runs\<time>\`), and attach `copilot.log` and `summary.json` to a bug report: [open an issue](https://github.com/kouxing2000/sc2-spotter/issues/new/choose) and pick **Bug report**.
 
 ## Development
 
