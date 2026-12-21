@@ -136,7 +136,7 @@ gui_intro: "星际2按“画面”“屏幕”选的方式打开。要结束一�
 gui_open_summary: "打开总结"
 gui_open_folder: "打开对局文件夹"
 gui_open_log: "打开日志"
-gui_no_maps: "星际2的 Maps 文件夹里没找到地图：见 docs/setup.zh.md 的“加地图”。"
+gui_no_maps: "星际2的 Maps 文件夹里没找到地图。在陪练文件夹里打开 PowerShell，运行 uv run copilot maps get-melee（同意暴雪的许可后装上它的地图包）；详见 docs/setup.zh.md 的“加地图”。"
 gui_no_sc2: "没找到星际2。已经装了？从 Battle.net 启动一次游戏（之后陪练就找得到），或者在 PowerShell 里运行 setx SC2PATH \"D:\\Games\\StarCraft II\"（换成你的文件夹）；然后重新打开这个窗口。还没装：见 docs/setup.zh.md。"
 gui_micro: "微操   on / off"            # the values as the buttons and !commands spell them
 gui_coach_group: "教练和编队   on / off"

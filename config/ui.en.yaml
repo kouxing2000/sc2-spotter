@@ -141,7 +141,7 @@ gui_intro: "StarCraft II opens as DISPLAY and SCREEN say. To stop a game, leave 
 gui_open_summary: "Open summary"
 gui_open_folder: "Open run folder"
 gui_open_log: "Open log"
-gui_no_maps: "No maps found in the StarCraft II Maps folder: see docs/setup.md, Adding maps."
+gui_no_maps: "No maps found in the StarCraft II Maps folder. In PowerShell, in the spotter's folder: uv run copilot maps get-melee (Blizzard's map pack, after you accept its license); more in docs/setup.md, Adding maps."
 gui_no_sc2: "StarCraft II was not found. Installed? Start it once from the Battle.net app (then the spotter finds it), or in PowerShell run setx SC2PATH \"D:\\Games\\StarCraft II\" with your folder; then open this window again. Not installed yet: see docs/setup.md."
 gui_micro: "MICRO   on / off"
 gui_coach_group: "COACH AND CONTROL GROUP   on / off"

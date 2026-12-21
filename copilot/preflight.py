@@ -80,7 +80,10 @@ FROM_BATTLE_NET = "Battle.net's record of the install (ExecuteInfo.txt)"
 NOT_FOUND = "not found"
 # what a player does when the spotter needs a newer version of itself (the ids check)
 ISSUES_URL = "https://github.com/kouxing2000/sc2-spotter/issues"
-UPDATE = "update the spotter (in its folder: git pull, then uv sync)"
+UPDATE = (
+    "update the spotter (run the install line from the README again; "
+    "a Git clone: git pull, then uv sync)"
+)
 EXAMPLE_ROOT = {"Windows": r"D:\Games\StarCraft II", "macOS": "/Applications/StarCraft II"}
 
 
@@ -296,7 +299,9 @@ def _install_maps_fix(root: Path, layout: Layout) -> str:
             )
         return f'mkdir -p "{target}" && cp -R "{MAP_STAGING_DIR}" "{target}/"'
     return (
-        f"download {MAP_PACK_URL} (zip password: {MAP_PACK_PASSWORD}), unzip it, "
+        "in the spotter's folder run: uv run copilot maps get-melee (it shows Blizzard's "
+        f"license and installs the map pack); or by hand: download {MAP_PACK_URL} "
+        f"(zip password: {MAP_PACK_PASSWORD}), unzip it, "
         f'then copy the Melee folder that holds Simple64.SC2Map into "{target}"'
     )
 
