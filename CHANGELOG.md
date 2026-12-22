@@ -4,6 +4,8 @@ All notable changes to SC2 Spotter are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-22
+
 ### Fixed
 
 - The start window in Chinese is drawn in a Simplified Chinese font (Microsoft YaHei UI). It named none, so on an English Windows Tk took a Traditional Chinese one: 关 and other characters in another shape, commas and colons in the middle of the line. The log under Start draws its Chinese the same way, in either language.
@@ -112,6 +114,7 @@ The first public release: a practice partner for StarCraft II games against the 
 - After a StarCraft II patch the first start may download game data before the API opens; run `copilot preflight` again.
 - Most games played by a person so far were Protoss and Terran; Zerg has had the least real play (the automated tests cover all three races).
 
-[Unreleased]: https://github.com/kouxing2000/sc2-spotter/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/kouxing2000/sc2-spotter/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/kouxing2000/sc2-spotter/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/kouxing2000/sc2-spotter/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/kouxing2000/sc2-spotter/releases/tag/v0.1.0
