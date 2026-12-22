@@ -29,7 +29,13 @@ ACCENT = "#3db4ff"
 ACCENT_DARK = "#1d7fc0"
 LOG_BG = "#08121c"
 LOG_FG = "#cfe3f5"
-FONT = "Segoe UI"
+FONT = "Segoe UI"  # it has no Chinese characters: a window in Chinese is in chinese_font's
+# Simplified Chinese fonts, the first one installed is used (Chinese Windows may list YaHei by
+# its Chinese name). Without one named, Tk takes any installed font that has the characters: on
+# Windows a Traditional Chinese one (JhengHei: other shapes, the punctuation centred)
+CHINESE_FONTS = ("Microsoft YaHei UI", "Microsoft YaHei", "微软雅黑", "PingFang SC")
+# Tk's own fonts a widget is in when its style names none (the dropdowns' and entries' fields)
+TK_FONTS = ("TkDefaultFont", "TkTextFont", "TkMenuFont")
 # the start window's two sides: ours in the accent blue, the enemy's red
 OURS = ACCENT
 ENEMY = "#ef6a5a"
@@ -65,10 +71,28 @@ def points(root: Any) -> float:
     return float(root.winfo_fpixels("1p"))
 
 
-def apply_theme(root: Any) -> Any:
-    """ttk's clam theme in the dark colors above; returns the Style."""
+def chinese_font(root: Any) -> str:
+    """The font family for Chinese words: the first of CHINESE_FONTS installed, else FONT."""
+    import tkinter.font as tkfont
+
+    installed = set(tkfont.families(root))
+    return next((family for family in CHINESE_FONTS if family in installed), FONT)
+
+
+def ui_font(widget: Any) -> str:
+    """The font family of the window's words, for its language (apply_theme set it)."""
+    return str(widget.tk.call("font", "configure", "TkDefaultFont", "-family"))
+
+
+def apply_theme(root: Any, language: str = "en") -> Any:
+    """ttk's clam theme in the dark colors above, its words in a font that has `language`'s
+    characters (ui_font); returns the Style."""
+    import tkinter.font as tkfont
     from tkinter import ttk
 
+    family = chinese_font(root) if language == "zh" else FONT
+    for name in TK_FONTS:
+        tkfont.nametofont(name, root=root).configure(family=family)
     style = ttk.Style(root)
     style.theme_use("clam")
     root.configure(background=BG)
@@ -84,15 +108,15 @@ def apply_theme(root: Any) -> Any:
         selectbackground=ACCENT_DARK,
         selectforeground="#ffffff",
         insertcolor=FG,
-        font=(FONT, 10),
+        font=(family, 10),
     )
     style.configure("Panel.TFrame", background=PANEL)
     style.configure("TLabel", background=BG, foreground=FG)
     style.configure("Panel.TLabel", background=PANEL, foreground=FG)
     style.configure("Muted.TLabel", background=PANEL, foreground=MUTED)
-    style.configure("Title.TLabel", background=PANEL, foreground=FG, font=(FONT, 12, "bold"))
-    style.configure("Section.TLabel", background=PANEL, foreground=ACCENT, font=(FONT, 9, "bold"))
-    style.configure("Headline.TLabel", background=BG, foreground=FG, font=(FONT, 11, "bold"))
+    style.configure("Title.TLabel", background=PANEL, foreground=FG, font=(family, 12, "bold"))
+    style.configure("Section.TLabel", background=PANEL, foreground=ACCENT, font=(family, 9, "bold"))
+    style.configure("Headline.TLabel", background=BG, foreground=FG, font=(family, 11, "bold"))
     style.configure("Status.TLabel", background=BG, foreground=MUTED)
     arrow = max(12, int(9 * points(root)))  # the clam arrow is tiny on a scaled display
     style.configure(
@@ -117,7 +141,7 @@ def apply_theme(root: Any) -> Any:
     root.option_add("*TCombobox*Listbox.foreground", FG)
     root.option_add("*TCombobox*Listbox.selectBackground", ACCENT_DARK)
     root.option_add("*TCombobox*Listbox.selectForeground", "#ffffff")
-    root.option_add("*TCombobox*Listbox.font", (FONT, 10))
+    root.option_add("*TCombobox*Listbox.font", (family, 10))
     style.configure("TButton", background=FIELD, foreground=FG, padding=(12, 5))
     style.map(
         "TButton",
@@ -129,7 +153,7 @@ def apply_theme(root: Any) -> Any:
         background=ACCENT,
         foreground="#04121f",
         bordercolor=ACCENT,
-        font=(FONT, 13, "bold"),
+        font=(family, 13, "bold"),
         padding=(30, 10),
     )
     style.map(
@@ -159,7 +183,7 @@ def apply_theme(root: Any) -> Any:
         bordercolor=BORDER,
         lightcolor=BG,
         padding=(16, 4),
-        font=(FONT, 10, "bold"),
+        font=(family, 10, "bold"),
     )
     style.map(
         "TNotebook.Tab",
@@ -183,7 +207,7 @@ def apply_theme(root: Any) -> Any:
             # the switches narrower: the 2v2 ally's is a player's name
             padding=(5, 1) if value == "mode" else (9, 1),
             anchor="center",
-            font=(FONT, 9),
+            font=(family, 9),
         )
         style.map(
             name,
@@ -198,30 +222,32 @@ def apply_theme(root: Any) -> Any:
         )
     # the start window's side cards: each side's title in its color, the small column words
     # over the computers' rows, a + (dim when it would change the map: it still works) and a x
-    style.configure("Ours.TLabel", background=PANEL, foreground=OURS, font=(FONT, 10, "bold"))
-    style.configure("Enemy.TLabel", background=PANEL, foreground=ENEMY, font=(FONT, 10, "bold"))
+    style.configure("Ours.TLabel", background=PANEL, foreground=OURS, font=(family, 10, "bold"))
+    style.configure("Enemy.TLabel", background=PANEL, foreground=ENEMY, font=(family, 10, "bold"))
     for name, color in (("Add.TButton", ACCENT), ("Switch.Add.TButton", MUTED)):
-        style.configure(name, foreground=color, padding=(8, 0), font=(FONT, 9, "bold"))
+        style.configure(name, foreground=color, padding=(8, 0), font=(family, 9, "bold"))
         style.map(
             name,
             foreground=[("disabled", mix(MUTED, PANEL, 0.45)), ("active", "#ffffff")],
             background=[("disabled", PANEL), ("pressed", ACCENT_DARK), ("active", "#24476d")],
         )
-    style.configure("Remove.TButton", foreground=MUTED, padding=(6, 0), font=(FONT, 9))
+    style.configure("Remove.TButton", foreground=MUTED, padding=(6, 0), font=(family, 9))
     style.map(
         "Remove.TButton",
         foreground=[("disabled", mix(MUTED, PANEL, 0.45)), ("active", "#ffffff")],
         background=[("disabled", PANEL), ("pressed", mix(ENEMY, PANEL, 0.4)), ("active", ENEMY)],
     )
     # the folded command line's "Command >" (a small line that opens something)
-    style.configure("Fold.TLabel", background=BG, foreground=MUTED, font=(FONT, 8))
-    style.configure("FoldHover.TLabel", background=BG, foreground=ACCENT, font=(FONT, 8))
+    style.configure("Fold.TLabel", background=BG, foreground=MUTED, font=(family, 8))
+    style.configure("FoldHover.TLabel", background=BG, foreground=ACCENT, font=(family, 8))
     style.configure("Changed.TLabel", background=PANEL, foreground=ACCENT)  # an assist changed
-    style.configure("Small.TLabel", background=PANEL, foreground=MUTED, font=(FONT, 8))
+    style.configure("Small.TLabel", background=PANEL, foreground=MUTED, font=(family, 8))
     # a Small line that opens something: under the mouse it looks like a link
-    style.configure("Link.TLabel", background=PANEL, foreground=ACCENT, font=(FONT, 8, "underline"))
+    style.configure(
+        "Link.TLabel", background=PANEL, foreground=ACCENT, font=(family, 8, "underline")
+    )
     # a Small line that is an offer (download the official emblems): in the accent color at once
-    style.configure("Offer.TLabel", background=PANEL, foreground=ACCENT, font=(FONT, 8))
+    style.configure("Offer.TLabel", background=PANEL, foreground=ACCENT, font=(family, 8))
     return style
 
 
@@ -263,10 +289,15 @@ class Header:
             text=self.title.upper(),
             anchor="w",
             fill="#ffffff",
-            font=(FONT, 19, "bold"),
+            font=(ui_font(c), 19, "bold"),
         )
         c.create_text(
-            left + u, 37 * u, text=self.subtitle, anchor="w", fill="#a9c7e4", font=(FONT, 10)
+            left + u,
+            37 * u,
+            text=self.subtitle,
+            anchor="w",
+            fill="#a9c7e4",
+            font=(ui_font(c), 10),
         )
 
 
@@ -356,7 +387,7 @@ class RaceChip:
             text=self.name,
             anchor="w",
             fill=name_color,
-            font=(FONT, 9, weight),
+            font=(ui_font(c), 9, weight),
         )
 
 
@@ -389,7 +420,8 @@ def emblem(c: Any, race: str, x: float, y: float, r: float, color: str, back: st
             )  # fmt: skip
     else:  # random: a question mark in a ring
         c.create_oval(x - r, y - r, x + r, y + r, outline=color, width=max(2, r * 0.14))
-        c.create_text(x, y, text="?", fill=color, font=(FONT, max(8, int(r / 1.1)), "bold"))
+        size = max(8, int(r / 1.1))
+        c.create_text(x, y, text="?", fill=color, font=(ui_font(c), size, "bold"))
 
 
 class LevelMeter:
@@ -456,7 +488,7 @@ class Tip:
             text=self.text,
             background=TIP_BG,
             foreground=FG,
-            font=(FONT, 9),
+            font=(ui_font(top), 9),
             justify="left",
             wraplength=int(260 * unit),
             padx=int(6 * unit),
@@ -530,15 +562,16 @@ class PopMenu:
         box = tk.Frame(top, background=FIELD, pady=int(3 * u))
         box.pack(padx=1, pady=1, fill="both")
         self.lines = []
+        family = ui_font(top)
         for i, item in enumerate(self.items):
             line = tk.Frame(box, background=FIELD, padx=int(10 * u), pady=int(4 * u))
             line.pack(fill="x")
-            name = tk.Label(line, text=item.text, font=(FONT, 10), anchor="w", justify="left")
+            name = tk.Label(line, text=item.text, font=(family, 10), anchor="w", justify="left")
             name.pack(fill="x")
             note = tk.Label(
                 line,
                 text=item.note,
-                font=(FONT, 8),
+                font=(family, 8),
                 anchor="w",
                 justify="left",
                 wraplength=int(self.WRAP_POINTS * u),

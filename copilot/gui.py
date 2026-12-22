@@ -136,7 +136,6 @@ from copilot.gui_theme import (
     BORDER,
     ENEMY,
     FIELD,
-    FONT,
     LOG_BG,
     LOG_FG,
     MUTED,
@@ -149,7 +148,9 @@ from copilot.gui_theme import (
     Scrolled,
     Tip,
     apply_theme,
+    chinese_font,
     points,
+    ui_font,
 )
 from copilot.images import (
     CACHE_DIR,
@@ -225,6 +226,8 @@ if TYPE_CHECKING:
 GUI_LOG = REPO_ROOT / "runs" / "start-gui.log"  # the last game's output (overwritten)
 POLL_MS = 300
 LOG_LINES = 2000  # the window keeps this many lines of the game's output
+# runs of Chinese in it (characters, punctuation), which its own font does not have
+CHINESE = re.compile("([\u3000-\u303f\u3400-\u9fff\uff00-\uffef]+)")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SHORTCUT_NAME = "SC2 Spotter.lnk"
 # the shortcut's name before the rename: `--shortcut` replaces one of this checkout's
@@ -389,7 +392,7 @@ def chip_widths(root: Any, words: Words) -> dict[str, float]:
     the chosen one) beside the emblem; the same in every row, so the rows' chips line up."""
     import tkinter.font as tkfont
 
-    bold = tkfont.Font(root=root, family=FONT, size=9, weight="bold")
+    bold = tkfont.Font(root=root, family=ui_font(root), size=9, weight="bold")
     unit = points(root)
     return {r: RaceChip.ICON + 3 + int(bold.measure(words.race(r))) / unit + 6 for r in RACES}
 
@@ -482,12 +485,12 @@ def screen_items(
 
 def fitting_chars(root: Any, texts: Sequence[str], least: int) -> int:
     """A dropdown's width in characters (the field font's "0"s) that shows the longest of
-    `texts` whole, in its field (TkTextFont) and in its list (the theme's FONT): no wider than
+    `texts` whole, in its field (TkTextFont) and in its list (the theme's ui_font): no wider than
     it needs, so the status line beside it keeps its room."""
     import tkinter.font as tkfont
 
     field = tkfont.nametofont("TkTextFont", root=root)
-    listed = tkfont.Font(root=root, family=FONT, size=10)
+    listed = tkfont.Font(root=root, family=ui_font(root), size=10)
     zero = max(1, int(field.measure("0")))
     widest = max((max(field.measure(t), listed.measure(t)) for t in texts), default=0)
     return max(least, -(-int(widest) // zero) + 1)
@@ -790,7 +793,7 @@ class LauncherWindow:
         self.kept_allies = first.allies
 
         root.title(t("gui_title"))
-        apply_theme(root)
+        apply_theme(root, self.language)
         u = self.unit = points(root)
         # Tk drops an image nobody refers to: every PhotoImage shown is kept on self
         # the window, the taskbar, the header: images/icon.png, else the copilot's (StarCraft
@@ -964,6 +967,7 @@ class LauncherWindow:
         scroll = ttk.Scrollbar(log_frame, orient="vertical", command=self.log.yview)
         scroll.grid(row=0, column=1, sticky="ns")
         self.log.configure(yscrollcommand=scroll.set, state="disabled")
+        self.log.tag_configure("chinese", font=(chinese_font(root), 9))  # Consolas has none
 
         actions = ttk.Frame(outer, padding=(pad, int(8 * u), pad, 0))
         actions.grid(row=6, column=0, sticky="ew")
@@ -1363,7 +1367,7 @@ class LauncherWindow:
         texts = self.lists.get(str(box))
         if not texts:
             return
-        listed = tkfont.Font(root=self.root, family=FONT, size=10)
+        listed = tkfont.Font(root=self.root, family=ui_font(self.root), size=10)
         need = max(int(listed.measure(text)) for text in texts) + int(14 * self.unit)
         if len(texts) > int(box.cget("height") or 10):  # a scrollbar beside them
             need += int(14 * self.unit)
@@ -2162,7 +2166,8 @@ class LauncherWindow:
         if not lines:
             return
         self.log.configure(state="normal")
-        self.log.insert("end", "\n".join(lines) + "\n")
+        for i, part in enumerate(CHINESE.split("\n".join(lines) + "\n")):
+            self.log.insert("end", part, "chinese" if i % 2 else "")
         extra = int(self.log.index("end-1c").split(".")[0]) - LOG_LINES
         if extra > 0:
             self.log.delete("1.0", f"{extra + 1}.0")

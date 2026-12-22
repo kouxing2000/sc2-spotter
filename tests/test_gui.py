@@ -1348,3 +1348,44 @@ def test_the_language_switch_builds_the_window_again(
     assert chinese.switch_language() is chinese
     english = switched(chinese, "en")
     assert english.language == "en" and english.choices().race == "zerg"
+
+
+def test_a_chinese_window_is_in_a_simplified_chinese_font(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Segoe UI has no Chinese, and Tk then takes any font that has it (a Traditional one on
+    Windows): the Chinese window names one everywhere, the fields' own font too, and English
+    goes back to Segoe UI. The first of CHINESE_FONTS installed; none: Segoe UI as before."""
+    import tkinter.font as tkfont
+    from tkinter import ttk
+
+    from copilot.gui_theme import CHINESE_FONTS, FONT, chinese_font, ui_font
+
+    def fields() -> str:
+        return str(root.tk.call("font", "configure", "TkTextFont", "-family"))
+
+    installed = [FONT, "Microsoft JhengHei UI", "Microsoft YaHei", "Microsoft YaHei UI"]
+    monkeypatch.setattr(tkfont, "families", lambda *_a, **_kw: tuple(installed))
+    window = make_window(root, maps_dir, tmp_path, cfg=config(), language="zh")
+    assert ui_font(root) == fields() == "Microsoft YaHei UI" == CHINESE_FONTS[0]
+    assert "Microsoft YaHei UI" in str(ttk.Style(root).lookup("Section.TLabel", "font"))
+    english = switched(window, "en")
+    assert english.language == "en" and ui_font(root) == fields() == FONT
+    installed.remove("Microsoft YaHei UI")
+    assert chinese_font(root) == "Microsoft YaHei"
+    installed.remove("Microsoft YaHei")
+    assert chinese_font(root) == FONT
+
+
+def test_the_logs_chinese_is_in_the_chinese_font(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    """The log's font (Consolas) has no Chinese either: a build review's Chinese names are
+    tagged, in an English window too, and the text stays as it was."""
+    from copilot.gui_theme import chinese_font
+
+    window = make_window(root, maps_dir, tmp_path, cfg=config(), language="en")
+    window.append(["@14 PYLON  水晶塔 / Pylon", "done", "领主，人族"])
+    assert window.log_text().splitlines() == ["@14 PYLON  水晶塔 / Pylon", "done", "领主，人族"]
+    ranges = [str(i) for i in window.log.tag_ranges("chinese")]
+    tagged = [window.log.get(a, b) for a, b in zip(ranges[::2], ranges[1::2], strict=True)]
+    assert tagged == ["水晶塔", "领主，人族"]
+    assert chinese_font(root) in str(window.log.tag_cget("chinese", "font"))
