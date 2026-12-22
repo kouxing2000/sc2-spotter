@@ -1389,3 +1389,14 @@ def test_the_logs_chinese_is_in_the_chinese_font(root: Any, maps_dir: Path, tmp_
     tagged = [window.log.get(a, b) for a, b in zip(ranges[::2], ranges[1::2], strict=True)]
     assert tagged == ["水晶塔", "领主，人族"]
     assert chinese_font(root) in str(window.log.tag_cget("chinese", "font"))
+
+
+def test_the_log_keeps_its_last_2000_lines(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    """Not only the few it shows at a time: a game's output can be scrolled back to."""
+    window = make_window(root, maps_dir, tmp_path, cfg=config(), language="en")
+    lines = [f"line {i}" for i in range(gui.LOG_KEPT + 100)]
+    window.append(lines[:50])
+    assert window.log_text().splitlines() == lines[:50]
+    window.append(lines[50:])
+    assert gui.LOG_KEPT == 2000
+    assert window.log_text().splitlines() == lines[100:]

@@ -7,6 +7,7 @@ All notable changes to SC2 Spotter are recorded here. The format follows [Keep a
 ### Fixed
 
 - The start window in Chinese is drawn in a Simplified Chinese font (Microsoft YaHei UI). It named none, so on an English Windows Tk took a Traditional Chinese one: 关 and other characters in another shape, commas and colons in the middle of the line. The log under Start draws its Chinese the same way, in either language.
+- The log under Start keeps the last 2,000 lines of the game's output, so you can scroll back through it. It kept only the last 4 (the whole output was in `runs\start-gui.log` all along).
 
 ## [0.1.1] - 2026-12-21
 

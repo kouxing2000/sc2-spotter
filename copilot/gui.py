@@ -225,7 +225,7 @@ if TYPE_CHECKING:
 
 GUI_LOG = REPO_ROOT / "runs" / "start-gui.log"  # the last game's output (overwritten)
 POLL_MS = 300
-LOG_LINES = 2000  # the window keeps this many lines of the game's output
+LOG_KEPT = 2000  # the window keeps this many lines of the game's output
 # runs of Chinese in it (characters, punctuation), which its own font does not have
 CHINESE = re.compile("([\u3000-\u303f\u3400-\u9fff\uff00-\uffef]+)")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -2168,7 +2168,7 @@ class LauncherWindow:
         self.log.configure(state="normal")
         for i, part in enumerate(CHINESE.split("\n".join(lines) + "\n")):
             self.log.insert("end", part, "chinese" if i % 2 else "")
-        extra = int(self.log.index("end-1c").split(".")[0]) - LOG_LINES
+        extra = int(self.log.index("end-1c").split(".")[0]) - 1 - LOG_KEPT
         if extra > 0:
             self.log.delete("1.0", f"{extra + 1}.0")
         self.log.see("end")
